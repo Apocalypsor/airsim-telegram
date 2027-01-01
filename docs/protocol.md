@@ -92,7 +92,7 @@ POST /v1/pair
 | `GET /api/calls/:id` | 一通电话的当前状态 |
 | `POST /api/calls` | 拨出，`id` 由页面生成 |
 
-出错时返回 `{"error":"<代码>","message":"<给用户看的中文>"}`。
+出错时返回 `{"code":"<代码>","message":"<给用户看的中文>"}`。
 
 ### 实时连接
 

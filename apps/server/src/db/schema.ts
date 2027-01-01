@@ -1,0 +1,83 @@
+import type { Battery, CallOutcome, CallPhase, Sim } from "@server/types";
+import {
+  index,
+  integer,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+
+export const phones = sqliteTable("phones", {
+  id: text("id").primaryKey(),
+  /** Stable per Android installation, so pairing again keeps the history. */
+  agentId: text("agent_id").notNull().unique(),
+  secretHash: text("secret_hash").notNull(),
+  name: text("name").notNull(),
+  model: text("model").notNull(),
+  battery: text("battery", { mode: "json" }).$type<Battery>(),
+  sims: text("sims", { mode: "json" }).$type<Sim[]>().notNull(),
+  lastSeenAt: integer("last_seen_at"),
+  /** Set when unbound. The row stays so that binding again restores history. */
+  removedAt: integer("removed_at"),
+});
+
+export const messages = sqliteTable(
+  "messages",
+  {
+    id: text("id").primaryKey(),
+    phoneId: text("phone_id")
+      .notNull()
+      .references(() => phones.id),
+    /** The phone's ID of a received SMS; uploads are retried with the same one. */
+    deliveryId: text("delivery_id"),
+    peer: text("peer").notNull(),
+    name: text("name").notNull(),
+    direction: text("direction").$type<"in" | "out">().notNull(),
+    body: text("body").notNull(),
+    sim: text("sim").notNull(),
+    simId: text("sim_id"),
+    status: text("status")
+      .$type<"received" | "sending" | "sent" | "failed">()
+      .notNull(),
+    error: text("error"),
+    unread: integer("unread", { mode: "boolean" }).notNull(),
+    at: integer("at").notNull(),
+    telegramMessageId: integer("telegram_message_id"),
+  },
+  (table) => [
+    uniqueIndex("messages_delivery").on(table.phoneId, table.deliveryId),
+    index("messages_thread").on(table.phoneId, table.peer, table.at),
+    index("messages_telegram").on(table.telegramMessageId),
+  ],
+);
+
+export const calls = sqliteTable(
+  "calls",
+  {
+    id: text("id").primaryKey(),
+    phoneId: text("phone_id")
+      .notNull()
+      .references(() => phones.id),
+    /** The phone's own name for the call; every command must repeat it. */
+    agentCallId: text("agent_call_id").notNull(),
+    generation: integer("generation").notNull(),
+    secretHash: text("secret_hash").notNull(),
+    direction: text("direction").$type<"in" | "out">().notNull(),
+    number: text("number").notNull(),
+    name: text("name").notNull(),
+    sim: text("sim").notNull(),
+    phase: text("phase").$type<CallPhase>().notNull(),
+    answeredOn: text("answered_on").$type<"app" | "phone">(),
+    outcome: text("outcome").$type<CallOutcome>(),
+    error: text("error"),
+    at: integer("at").notNull(),
+    answeredAt: integer("answered_at"),
+    endedAt: integer("ended_at"),
+    telegramMessageId: integer("telegram_message_id"),
+  },
+  (table) => [index("calls_at").on(table.at)],
+);
+
+export type PhoneRow = typeof phones.$inferSelect;
+export type MessageRow = typeof messages.$inferSelect;
+export type CallRow = typeof calls.$inferSelect;
