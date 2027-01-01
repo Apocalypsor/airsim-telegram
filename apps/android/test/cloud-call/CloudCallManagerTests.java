@@ -1,4 +1,4 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
 import org.json.JSONObject;
 
@@ -571,7 +571,8 @@ public final class CloudCallManagerTests {
         String id = java.util.UUID.randomUUID().toString();
         var registration = new JSONObject().put("relay_url", "https://relay.example.test");
         var descriptor =
-                Class.forName("com.airsim.phonecontrol.StandaloneCloudMediaManager$Descriptor");
+                Class.forName(
+                        "moe.dov.telesim.phonecontrol.StandaloneCloudMediaManager$Descriptor");
         var incoming = descriptor.getDeclaredMethod("incoming", JSONObject.class, String.class);
         incoming.setAccessible(true);
         var first = incoming.invoke(null, registration, id);
@@ -668,11 +669,11 @@ public final class CloudCallManagerTests {
             try (var bridge = server.accept()) {
                 check(
                         new String(
-                                        bridge.getInputStream().readNBytes(11),
+                                        bridge.getInputStream().readNBytes(12),
                                         java.nio.charset.StandardCharsets.US_ASCII)
-                                .equals("AIRSIMRX01\n"),
+                                .equals("TELESIMRX01\n"),
                         "early PCM handshake begins");
-                // Do not send AIRSIMREADY: the PCM thread is blocked while Telecom connects.
+                // Do not send TELESIMREADY: the PCM thread is blocked while Telecom connects.
                 call.setStateForTest(android.telecom.Call.STATE_ACTIVE);
                 f.relay.failCallState = true;
                 try {
@@ -741,7 +742,7 @@ public final class CloudCallManagerTests {
                     try (var socket = server.accept()) {
                         socket.setSoTimeout(3000);
                         check(
-                                socket.getInputStream().readNBytes(11).length == 11,
+                                socket.getInputStream().readNBytes(12).length == 12,
                                 "PCM handshake requested");
                         socket.getOutputStream()
                                 .write(
@@ -870,7 +871,7 @@ public final class CloudCallManagerTests {
                             try (socket) {
                                 hellos.add(
                                         new String(
-                                                socket.getInputStream().readNBytes(11),
+                                                socket.getInputStream().readNBytes(12),
                                                 java.nio.charset.StandardCharsets.US_ASCII));
                                 if (attempt == 1 && scenario != 0) {
                                     duplexWaiting.countDown();
@@ -886,7 +887,7 @@ public final class CloudCallManagerTests {
                                 }
                                 socket.getOutputStream()
                                         .write(
-                                                "AIRSIMREADY"
+                                                "TELESIMREADY"
                                                         .getBytes(
                                                                 java.nio.charset.StandardCharsets
                                                                         .US_ASCII));
@@ -916,7 +917,7 @@ public final class CloudCallManagerTests {
             check(
                     PCMRelayTelemetry.sample(id).ingress().receiveOnly(),
                     "early audio must be marked RX-only");
-            check(hellos.get(0).equals("AIRSIMRX01\n"), "early bridge must be recvonly");
+            check(hellos.get(0).equals("TELESIMRX01\n"), "early bridge must be recvonly");
             check(
                     owner.text.stream().anyMatch(v -> v.contains("early_media_ready_v1")),
                     "capability ACK required");
@@ -930,7 +931,7 @@ public final class CloudCallManagerTests {
                                     && owner.text.stream()
                                             .anyMatch(v -> v.contains("\"status\":\"active\"")),
                     "active duplex transition");
-            check(hellos.get(1).equals("AIRSIMPCM1\n"), "active must reopen duplex bridge");
+            check(hellos.get(1).equals("TELESIMPCM1\n"), "active must reopen duplex bridge");
             if (scenario != 0) {
                 check(
                         duplexWaiting.await(2, java.util.concurrent.TimeUnit.SECONDS),
@@ -974,7 +975,7 @@ public final class CloudCallManagerTests {
                                             && "ready".equals(PCMRelayTelemetry.sample(id).phase()),
                             "EOF at RX-only teardown must retry duplex on the same socket");
                     check(
-                            hellos.get(2).equals("AIRSIMPCM1\n")
+                            hellos.get(2).equals("TELESIMPCM1\n")
                                     && BridgeLog.read()
                                             .contains("standalone_pcm_handoff_retry attempt=1"),
                             "use the short handoff retry only for a transient duplex handshake"
@@ -1420,7 +1421,7 @@ public final class CloudCallManagerTests {
 
     /** A phone with its own private files directory. */
     static android.content.Context context() throws Exception {
-        var files = java.nio.file.Files.createTempDirectory("airsim-cloud-call").toFile();
+        var files = java.nio.file.Files.createTempDirectory("telesim-cloud-call").toFile();
         return new android.content.Context() {
             @Override
             public java.io.File getFilesDir() {
@@ -1469,7 +1470,8 @@ public final class CloudCallManagerTests {
             manager = constructor.newInstance(new android.content.Context());
             set(manager, "controls", (java.util.concurrent.Executor) Runnable::run);
             var type =
-                    Class.forName("com.airsim.phonecontrol.StandaloneCloudMediaManager$Descriptor");
+                    Class.forName(
+                            "moe.dov.telesim.phonecontrol.StandaloneCloudMediaManager$Descriptor");
             var descriptorConstructor = type.getDeclaredConstructors()[0];
             descriptorConstructor.setAccessible(true);
             descriptor =
@@ -1483,7 +1485,7 @@ public final class CloudCallManagerTests {
                             androidID);
             var sessionType =
                     Class.forName(
-                            "com.airsim.phonecontrol.StandaloneCloudMediaManager$CloudSession");
+                            "moe.dov.telesim.phonecontrol.StandaloneCloudMediaManager$CloudSession");
             var sessionConstructor =
                     sessionType.getDeclaredConstructor(StandaloneCloudMediaManager.class, type);
             sessionConstructor.setAccessible(true);

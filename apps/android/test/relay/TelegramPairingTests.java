@@ -1,4 +1,4 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
 import org.json.JSONObject;
 
@@ -82,23 +82,23 @@ public final class TelegramPairingTests {
         equal(
                 new TelegramPairing.Link("https://sim.example.com", "12345678"),
                 TelegramPairing.link(
-                        "airsim-telegram://pair?server=https%3A%2F%2Fsim.example.com&code=12345678"));
+                        "telesim://pair?server=https%3A%2F%2Fsim.example.com&code=12345678"));
         equal(
                 new TelegramPairing.Link("https://sim.example.com:8443", "12345678"),
                 TelegramPairing.link(
-                        "airsim-telegram://pair?code=1234%205678&server=https://sim.example.com:8443/&x=1"));
+                        "telesim://pair?code=1234%205678&server=https://sim.example.com:8443/&x=1"));
         for (String invalid :
                 new String[] {
-                    "airsim-telegram://pair?server=http%3A%2F%2Fsim.example.com&code=12345678",
-                    "airsim-telegram://pair?server=sim.example.com&code=12345678",
-                    "airsim-telegram://pair?server=https://user@sim.example.com&code=12345678",
-                    "airsim-telegram://pair?server=https://sim.example.com",
-                    "airsim-telegram://pair?server=https://sim.example.com&code=1234",
-                    "airsim-telegram://pair?code=12345678",
-                    "airsim-telegram://pair",
-                    "airsim-telegram://other?server=https://sim.example.com&code=12345678",
+                    "telesim://pair?server=http%3A%2F%2Fsim.example.com&code=12345678",
+                    "telesim://pair?server=sim.example.com&code=12345678",
+                    "telesim://pair?server=https://user@sim.example.com&code=12345678",
+                    "telesim://pair?server=https://sim.example.com",
+                    "telesim://pair?server=https://sim.example.com&code=1234",
+                    "telesim://pair?code=12345678",
+                    "telesim://pair",
+                    "telesim://other?server=https://sim.example.com&code=12345678",
                     "https://pair?server=https://sim.example.com&code=12345678",
-                    "airsim-telegram://pair?server=%ZZ&code=12345678",
+                    "telesim://pair?server=%ZZ&code=12345678",
                     "not a uri"
                 }) {
             if (TelegramPairing.link(invalid) != null)
@@ -129,7 +129,7 @@ public final class TelegramPairingTests {
         refused(503, "<html>", "服务器暂时出错（HTTP 503），请稍后再试");
         // Another web server, a redirect, or a reply without credentials must not look like a wrong
         // code.
-        String other = "这个地址不是 AirSIM Telegram 服务器，请检查服务器地址";
+        String other = "这个地址不是 TeleSIM 服务器，请检查服务器地址";
         refused(404, "<html>Not found</html>", other);
         refused(301, "", other);
         refused(200, "<html>Welcome</html>", other);

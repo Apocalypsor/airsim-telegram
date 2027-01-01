@@ -1,4 +1,4 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
 import android.content.Context;
 import android.os.IBinder;
@@ -105,7 +105,7 @@ public final class PCMOwnershipTests {
         var next = new Server();
         var exit = new CountDownLatch(1);
         set(owner, "exitProcess", (Runnable) exit::countDown);
-        set(owner, "serviceContext", new Context("airsim.test.ownership"));
+        set(owner, "serviceContext", new Context("telesim.test.ownership"));
         Context.audio.mode = 2;
         Server dead = new Server();
         dead.alive = false;
@@ -158,7 +158,7 @@ public final class PCMOwnershipTests {
         var current = new Server();
         var exit = new CountDownLatch(1);
         set(owner, "exitProcess", (Runnable) exit::countDown);
-        set(owner, "serviceContext", new Context("airsim.test.ownership"));
+        set(owner, "serviceContext", new Context("telesim.test.ownership"));
         startFailure(owner, old);
         var child = new Child();
         set(owner, "bridgeProcess", child);
@@ -219,8 +219,8 @@ public final class PCMOwnershipTests {
 
     private static ShizukuBridgeUserService configured() throws Exception {
         var service = new ShizukuBridgeUserService();
-        set(service, "sourceApk", "/test/airsim.apk");
-        set(service, "packageName", "airsim.test.ownership");
+        set(service, "sourceApk", "/test/telesim.apk");
+        set(service, "packageName", "telesim.test.ownership");
         return service;
     }
 

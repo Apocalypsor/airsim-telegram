@@ -1,4 +1,4 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
 import android.content.Context;
 import android.content.pm.PackageInfo;
@@ -55,7 +55,7 @@ public final class CoreTests {
         String report =
                 CrashReportFormatter.format(
                         "0.9.6",
-                        "moe.dov.airsimtelegram",
+                        "moe.dov.telesim",
                         "samsung",
                         "SM-F766U",
                         35,
@@ -69,7 +69,7 @@ public final class CoreTests {
                 !report.contains("13800000000") && !report.contains("private-value"),
                 "sanitized report");
 
-        var directory = java.nio.file.Files.createTempDirectory("airsim-crash-test").toFile();
+        var directory = java.nio.file.Files.createTempDirectory("telesim-crash-test").toFile();
         CrashReportStore.write(directory, report);
         check(CrashReportStore.hasReport(directory), "stored");
         equal(report, CrashReportStore.read(directory));
@@ -282,11 +282,11 @@ public final class CoreTests {
                 27_671,
                 command,
                 "CLASSPATH=/data/app/~~x/" + apk + "-y/base.apk\0",
-                "moe.dov.airsimtelegram");
+                "moe.dov.telesim");
     }
 
     private static void staleBridgeProcesses() {
-        String bridge = "com.airsim.bridge.PhoneAudioBridge", app = "moe.dov.airsimtelegram";
+        String bridge = "moe.dov.telesim.bridge.PhoneAudioBridge", app = "moe.dov.telesim";
         check(stale(11_414, bridge, "7580", app), "our old bridge");
         check(!stale(27_671, bridge, "7580", app), "the live bridge");
         check(!stale(11_415, "com.example.UnrelatedService", "7580", app), "another program");
@@ -474,7 +474,7 @@ public final class CoreTests {
                 DialerRoleSetupPolicy.Action.SETTINGS,
                 DialerRoleSetupPolicy.afterPrivilegedAttempt(false));
 
-        String app = "moe.dov.airsimtelegram";
+        String app = "moe.dov.telesim";
         check(
                 PrivilegedBridgeProtocol.isDialerRoleHolder(
                         "com.android.contacts\n" + app + "\n", app),
@@ -484,7 +484,7 @@ public final class CoreTests {
                 "another package");
         fails(
                 IllegalArgumentException.class,
-                () -> PrivilegedBridgeProtocol.dialerRoleGrantCommand("com.airsim;id"));
+                () -> PrivilegedBridgeProtocol.dialerRoleGrantCommand("moe.dov.telesim;id"));
     }
 
     private static void logPresentation() {

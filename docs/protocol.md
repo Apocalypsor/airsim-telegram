@@ -21,7 +21,7 @@ POST /v1/pair
 
 配对码 8 位数字，10 分钟内有效，只能用一次。同一台手机（`agent_id` 相同）重新配对会换掉旧凭据，保留历史记录。
 
-打开 `airsim-telegram://pair?server=<https 地址>&code=<配对码>` 时，安卓 App 只预填表单，必须由用户点“绑定”。
+打开 `telesim://pair?server=<https 地址>&code=<配对码>` 时，安卓 App 只预填表单，必须由用户点“绑定”。
 
 ### 上报
 

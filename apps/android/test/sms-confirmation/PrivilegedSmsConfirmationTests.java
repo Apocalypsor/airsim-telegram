@@ -1,4 +1,4 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
 import android.app.PendingIntent;
 import android.content.Context;

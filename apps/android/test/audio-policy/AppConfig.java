@@ -1,4 +1,4 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
 final class AppConfig {
     static String volumePolicy = "minimum_nonzero_volume";

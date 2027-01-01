@@ -1,4 +1,4 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
 import java.io.File;
 import java.io.IOException;
@@ -12,7 +12,7 @@ public final class CommandJournalTests {
     }
 
     public static void main(String[] args) throws Exception {
-        File directory = Files.createTempDirectory("airsim-journal").toFile();
+        File directory = Files.createTempDirectory("telesim-journal").toFile();
         File file = new File(directory, "journal");
         String first = UUID.randomUUID().toString(), second = UUID.randomUUID().toString();
         var journal = new CommandJournal(file);

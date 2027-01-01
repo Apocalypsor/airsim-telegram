@@ -1,10 +1,10 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
 import java.nio.file.*;
 
 public final class DiagnosticAndDialTests {
     public static void main(String[] args) throws Exception {
-        var cache = Files.createTempDirectory("airsim-export-test");
+        var cache = Files.createTempDirectory("telesim-export-test");
         try {
             String payload = "中文诊断😀\n".repeat(150_000);
             var first =
@@ -21,9 +21,9 @@ public final class DiagnosticAndDialTests {
                     "new export cannot replace previously granted snapshot");
             for (String name :
                     new String[] {
-                        "../airsim-debug.log",
+                        "../telesim-debug.log",
                         "../preferences.xml",
-                        "AirSIM-../secret.txt",
+                        "TeleSIM-../secret.txt",
                         "anything.txt",
                         first.getAbsolutePath()
                     }) {
@@ -35,7 +35,7 @@ public final class DiagnosticAndDialTests {
                 }
                 check(rejected, "must reject path: " + name);
             }
-            String linkName = "AirSIM-11111111-1111-1111-1111-111111111111.txt";
+            String linkName = "TeleSIM-11111111-1111-1111-1111-111111111111.txt";
             Files.createSymbolicLink(
                     first.toPath().getParent().resolve(linkName), cache.resolve("private.txt"));
             boolean rejected = false;

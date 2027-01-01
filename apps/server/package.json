@@ -1,5 +1,5 @@
 {
-  "name": "@airsim-telegram/server",
+  "name": "@telesim/server",
   "private": true,
   "type": "module",
   "dependencies": {

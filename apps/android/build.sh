@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds build/apk/airsim-telegram-debug.apk, or the signed release APK. See README.md for the variables.
+# Builds build/apk/telesim-debug.apk, or the signed release APK. See README.md for the variables.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")" && pwd)
@@ -7,19 +7,19 @@ SDK=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/opt/homebrew/share/android-commandlinet
 TOOLS="$SDK/build-tools/35.0.0"
 ANDROID_JAR="$SDK/platforms/android-35/android.jar"
 if [ -n "${JAVA_HOME:-}" ]; then export PATH="$JAVA_HOME/bin:$PATH"; fi
-VARIANT=${AIRSIM_ANDROID_BUILD_VARIANT:-debug}
+VARIANT=${TELESIM_ANDROID_BUILD_VARIANT:-debug}
 DEPS="$ROOT/build/dependencies"
 OUT="$ROOT/build/apk"
 
 case "$VARIANT" in
   debug) ;;
   release)
-    : "${AIRSIM_ANDROID_KEYSTORE:?set AIRSIM_ANDROID_KEYSTORE for a release build}"
-    : "${AIRSIM_ANDROID_KEY_ALIAS:?set AIRSIM_ANDROID_KEY_ALIAS for a release build}"
-    : "${AIRSIM_ANDROID_KEYSTORE_PASSWORD:?set AIRSIM_ANDROID_KEYSTORE_PASSWORD for a release build}"
-    : "${AIRSIM_ANDROID_KEY_PASSWORD:?set AIRSIM_ANDROID_KEY_PASSWORD for a release build}"
+    : "${TELESIM_ANDROID_KEYSTORE:?set TELESIM_ANDROID_KEYSTORE for a release build}"
+    : "${TELESIM_ANDROID_KEY_ALIAS:?set TELESIM_ANDROID_KEY_ALIAS for a release build}"
+    : "${TELESIM_ANDROID_KEYSTORE_PASSWORD:?set TELESIM_ANDROID_KEYSTORE_PASSWORD for a release build}"
+    : "${TELESIM_ANDROID_KEY_PASSWORD:?set TELESIM_ANDROID_KEY_PASSWORD for a release build}"
     ;;
-  *) echo "AIRSIM_ANDROID_BUILD_VARIANT must be debug or release" >&2; exit 1 ;;
+  *) echo "TELESIM_ANDROID_BUILD_VARIANT must be debug or release" >&2; exit 1 ;;
 esac
 
 rm -rf "$OUT"
@@ -57,24 +57,24 @@ if [ "$VARIANT" = release ]; then
   sed 's/android:debuggable="true"/android:debuggable="false"/' "$ROOT/AndroidManifest.xml" > "$MANIFEST"
 fi
 LINK=(-o "$OUT/unsigned.apk" -I "$ANDROID_JAR" --manifest "$MANIFEST" --replace-version)
-if [ -n "${AIRSIM_VERSION_NAME:-}" ]; then LINK+=(--version-name "$AIRSIM_VERSION_NAME"); fi
-if [ -n "${AIRSIM_VERSION_CODE:-}" ]; then LINK+=(--version-code "$AIRSIM_VERSION_CODE"); fi
+if [ -n "${TELESIM_VERSION_NAME:-}" ]; then LINK+=(--version-name "$TELESIM_VERSION_NAME"); fi
+if [ -n "${TELESIM_VERSION_CODE:-}" ]; then LINK+=(--version-code "$TELESIM_VERSION_CODE"); fi
 "$TOOLS/aapt2" compile --dir "$ROOT/res" -o "$OUT/resources.zip"
 "$TOOLS/aapt2" link "${LINK[@]}" "$OUT/resources.zip"
 (cd "$OUT/dex" && zip -q "$OUT/unsigned.apk" classes*.dex)
 "$TOOLS/zipalign" -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 
-APK="$OUT/airsim-telegram-$VARIANT.apk"
+APK="$OUT/telesim-$VARIANT.apk"
 if [ "$VARIANT" = debug ]; then
   KEYSTORE="$ROOT/build/debug.keystore"
   if [ ! -f "$KEYSTORE" ]; then
     keytool -genkeypair -keystore "$KEYSTORE" -storepass android -keypass android -alias androiddebugkey \
-      -dname "CN=AirSIM Debug" -keyalg RSA -keysize 2048 -validity 3650 >/dev/null 2>&1
+      -dname "CN=TeleSIM Debug" -keyalg RSA -keysize 2048 -validity 3650 >/dev/null 2>&1
   fi
   SIGN=(--ks "$KEYSTORE" --ks-pass pass:android)
 else
-  SIGN=(--ks "$AIRSIM_ANDROID_KEYSTORE" --ks-key-alias "$AIRSIM_ANDROID_KEY_ALIAS"
-    --ks-pass env:AIRSIM_ANDROID_KEYSTORE_PASSWORD --key-pass env:AIRSIM_ANDROID_KEY_PASSWORD)
+  SIGN=(--ks "$TELESIM_ANDROID_KEYSTORE" --ks-key-alias "$TELESIM_ANDROID_KEY_ALIAS"
+    --ks-pass env:TELESIM_ANDROID_KEYSTORE_PASSWORD --key-pass env:TELESIM_ANDROID_KEY_PASSWORD)
 fi
 "$TOOLS/apksigner" sign "${SIGN[@]}" --out "$APK" "$OUT/aligned.apk"
 "$TOOLS/apksigner" verify --print-certs "$APK"

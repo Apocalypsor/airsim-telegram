@@ -25,7 +25,7 @@ export const startServer = (
   const database = openDatabase(
     config.dataDirectory === ":memory:"
       ? ":memory:"
-      : resolve(config.dataDirectory, "airsim-telegram.sqlite"),
+      : resolve(config.dataDirectory, "telesim.sqlite"),
   );
   const events = new Events();
   const commands = new CommandQueue();

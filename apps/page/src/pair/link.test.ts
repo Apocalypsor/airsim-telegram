@@ -9,7 +9,7 @@ test("hands the server and code to the app", () => {
   expect(link).toMatchObject({ server: "sim.example.test", code: "0123 4567" });
 
   const app = new URL(link?.app ?? "");
-  expect(app.protocol + app.host).toBe("airsim-telegram:pair");
+  expect(app.protocol + app.host).toBe("telesim:pair");
   expect(app.searchParams.get("server")).toBe("https://sim.example.test");
   expect(app.searchParams.get("code")).toBe("01234567");
 });

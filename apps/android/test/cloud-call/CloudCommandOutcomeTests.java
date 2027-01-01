@@ -1,15 +1,15 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
-import static com.airsim.phonecontrol.CloudCallManagerTests.check;
-import static com.airsim.phonecontrol.CloudCallManagerTests.field;
-import static com.airsim.phonecontrol.CloudCallManagerTests.set;
+import static moe.dov.telesim.phonecontrol.CloudCallManagerTests.check;
+import static moe.dov.telesim.phonecontrol.CloudCallManagerTests.field;
+import static moe.dov.telesim.phonecontrol.CloudCallManagerTests.set;
 
 import android.os.Handler;
 import android.telecom.Call;
 
-import com.airsim.phonecontrol.CloudCallManagerTests.Fixture;
-import com.airsim.phonecontrol.CloudCallManagerTests.GatewayFixture;
-import com.airsim.phonecontrol.CloudCallManagerTests.QueuedExecutor;
+import moe.dov.telesim.phonecontrol.CloudCallManagerTests.Fixture;
+import moe.dov.telesim.phonecontrol.CloudCallManagerTests.GatewayFixture;
+import moe.dov.telesim.phonecontrol.CloudCallManagerTests.QueuedExecutor;
 
 import org.json.JSONObject;
 

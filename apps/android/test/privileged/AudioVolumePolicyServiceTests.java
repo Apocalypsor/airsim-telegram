@@ -1,4 +1,4 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
 /** Executes the actual privileged policy switch; synthetic AudioManager, no devices/audio. */
 public final class AudioVolumePolicyServiceTests {

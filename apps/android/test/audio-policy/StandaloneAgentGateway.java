@@ -1,4 +1,4 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
 /** Call events are covered by the cloud-call suite. */
 final class StandaloneAgentGateway {

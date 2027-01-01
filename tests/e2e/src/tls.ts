@@ -7,7 +7,7 @@ export const createCertificates = async (directory: string) => {
   mkdirSync(directory, { recursive: true });
   const file = (name: string) => join(directory, name);
 
-  await $`openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=AirSIM Telegram E2E" -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign -keyout ${file("ca.key")} -out ${file("ca.pem")}`.quiet();
+  await $`openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=TeleSIM E2E" -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign -keyout ${file("ca.key")} -out ${file("ca.pem")}`.quiet();
   await $`openssl req -newkey rsa:2048 -nodes -subj "/CN=localhost" -keyout ${file("server.key")} -out ${file("server.csr")}`.quiet();
   await Bun.write(
     file("server.ext"),

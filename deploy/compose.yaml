@@ -1,7 +1,7 @@
 services:
-  airsim-telegram:
-    image: ghcr.io/apocalypsor/airsim-telegram:latest
-    container_name: airsim-telegram
+  telesim:
+    image: ghcr.io/apocalypsor/telesim:latest
+    container_name: telesim
     restart: unless-stopped
     env_file: .env
     volumes:

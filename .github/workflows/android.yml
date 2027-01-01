@@ -31,6 +31,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: apk-debug
-          path: apps/android/build/apk/airsim-telegram-debug.apk
+          path: apps/android/build/apk/telesim-debug.apk
           if-no-files-found: error
           retention-days: 7

@@ -28,7 +28,7 @@ const identified = <T extends Parameters<typeof t.Object>[0]>(fields: T) =>
     { additionalProperties: true },
   );
 
-/** The interface AirSIM's Android agent speaks. See docs/protocol.md. */
+/** The interface the Android agent speaks. See docs/protocol.md. */
 export const agentRoutes = ({
   phones,
   messages,

@@ -11,7 +11,7 @@ if [ -n "${JAVA_HOME:-}" ]; then export PATH="$JAVA_HOME/bin:$PATH"; fi
 JSON="$ROOT/build/dependencies/json.jar"
 CLASSES="$ROOT/build/apk/classes"
 OUT="$ROOT/build/test"
-APP=src/com/airsim/phonecontrol
+APP=src/moe/dov/telesim/phonecontrol
 SELECTED=" $* "
 
 "$ROOT/build.sh" >/dev/null
@@ -39,7 +39,7 @@ suite() {
   for test in "$ROOT/test/$name"/*Tests.java; do
     package=$(sed -n 's/^package \(.*\);.*/\1/p' "$test")
     test=$(basename "$test" .java)
-    java -ea:com.airsim... -Xmx256m -cp "$out/classes:$classpath" "$package.$test" > "$out/$test.log" 2>&1 \
+    java -ea:moe.dov.telesim... -Xmx256m -cp "$out/classes:$classpath" "$package.$test" > "$out/$test.log" 2>&1 \
       || { cat "$out/$test.log" >&2; echo "FAIL $name/$test" >&2; exit 1; }
     echo "ok $name/$test"
   done

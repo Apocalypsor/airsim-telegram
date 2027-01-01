@@ -1,4 +1,4 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
 public final class CallScreenActivity {
     public static final String EXTRA_CALL_ID = "call_id";

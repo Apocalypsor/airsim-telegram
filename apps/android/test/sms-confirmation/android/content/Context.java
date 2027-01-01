@@ -7,7 +7,7 @@ public class Context {
     public boolean rejectRegistration;
 
     public String getPackageName() {
-        return "com.airsim.fixture";
+        return "moe.dov.telesim.fixture";
     }
 
     public Intent registerReceiver(BroadcastReceiver receiver, IntentFilter filter) {

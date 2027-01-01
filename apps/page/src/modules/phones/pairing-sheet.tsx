@@ -35,7 +35,7 @@ export const PairingSheet = ({ open, phones, onClose }: PairingSheetProps) => (
       <SheetHeader className="p-5 pb-0">
         <SheetTitle>绑定手机</SheetTitle>
         <SheetDescription className="pr-8 text-[15px]">
-          用安卓手机的相机扫二维码，或在 AirSIM Telegram 里填下面两项。
+          用安卓手机的相机扫二维码，或在 TeleSIM 里填下面两项。
         </SheetDescription>
       </SheetHeader>
       <PairingCode phones={phones} onPaired={onClose} />

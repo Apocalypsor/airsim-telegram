@@ -1,6 +1,6 @@
 import { CALLER_HZ, toneSamples } from "./tone";
 
-const HELLO_BYTES = 11;
+const HELLO_BYTES = 12;
 const RATE = 8000;
 const FRAME_SAMPLES = 160;
 const FRAME_MS = 20;
@@ -12,7 +12,7 @@ interface Line {
 }
 
 /**
- * Stands in for AirSIM's privileged audio process on 127.0.0.1:7580, which
+ * Stands in for the app's privileged audio process on 127.0.0.1:7580, which
  * needs a real modem. The app connects to it exactly as it does on a phone:
  * the caller is a steady tone, and what the app plays to the caller is kept.
  */
@@ -39,7 +39,7 @@ export const startAudioBridge = () => {
         if (line.hello.length < HELLO_BYTES) return;
 
         sessions += 1;
-        socket.write("AIRSIMREADY");
+        socket.write("TELESIMREADY");
         line.timer = setInterval(() => {
           const samples = toneSamples(
             CALLER_HZ,

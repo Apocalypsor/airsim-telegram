@@ -1,4 +1,4 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
 import java.nio.file.*;
 
@@ -6,7 +6,7 @@ public final class IsolationRecoveryJournalTests {
     private static int checks;
 
     public static void main(String[] args) throws Exception {
-        Path directory = Files.createTempDirectory("airsim-isolation-test-");
+        Path directory = Files.createTempDirectory("telesim-isolation-test-");
         Path file = directory.resolve("recovery.state");
         try {
             var journal = new IsolationRecoveryJournal(file, "boot-one");

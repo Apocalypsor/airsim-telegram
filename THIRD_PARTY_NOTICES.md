@@ -40,6 +40,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## 图标
+
+App 和网页的图标是 [Icons8](https://icons8.com) 的 Phone Message（Liquid Glass Color 风格），按署名条款使用。
+
 ## 服务端和小程序
 
 npm 依赖列在 `apps/server/package.json` 和 `apps/page/package.json`，版本固定在 `bun.lock`，许可证在各自的包里。

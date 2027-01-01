@@ -1,4 +1,4 @@
-package com.airsim.bridge;
+package moe.dov.telesim.bridge;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -257,13 +257,15 @@ public final class BridgeUnitTests {
         ByteArrayOutputStream response = new ByteArrayOutputStream();
         BridgeProtocol.acceptHandshake(
                 new ByteArrayInputStream(BridgeProtocol.CLIENT_HELLO), response);
-        check(response.toString(StandardCharsets.US_ASCII).equals("AIRSIMREADY"), "ready response");
+        check(
+                response.toString(StandardCharsets.US_ASCII).equals("TELESIMREADY"),
+                "ready response");
         check(BridgeProtocol.FRAME_BYTES == 320, "frame bytes");
 
         boolean failed = false;
         try {
             BridgeProtocol.acceptHandshake(
-                    new ByteArrayInputStream("AIRSIMPCM2\n".getBytes(StandardCharsets.US_ASCII)),
+                    new ByteArrayInputStream("TELESIMPCM2\n".getBytes(StandardCharsets.US_ASCII)),
                     new ByteArrayOutputStream());
         } catch (IllegalArgumentException expected) {
             failed = true;
@@ -340,7 +342,7 @@ public final class BridgeUnitTests {
                     initialized[0] = true;
                 });
         check(
-                initialized[0] && ready.toString(StandardCharsets.US_ASCII).equals("AIRSIMREADY"),
+                initialized[0] && ready.toString(StandardCharsets.US_ASCII).equals("TELESIMREADY"),
                 "successful audio startup did not preserve protocol");
     }
 
@@ -396,7 +398,7 @@ public final class BridgeUnitTests {
         java.lang.reflect.Method packageForUID;
         try {
             packageForUID =
-                    Class.forName("com.airsim.bridge.ShellAttributionContext")
+                    Class.forName("moe.dov.telesim.bridge.ShellAttributionContext")
                             .getDeclaredMethod("packageNameForUid", int.class);
         } catch (ReflectiveOperationException missing) {
             throw new AssertionError(

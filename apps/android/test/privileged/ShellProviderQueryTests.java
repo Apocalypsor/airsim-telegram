@@ -1,4 +1,4 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
 import android.app.ActivityManager;
 import android.content.AttributionSource;
@@ -165,7 +165,7 @@ public final class ShellProviderQueryTests {
     private static void acquired(FakeActivityManager manager, int user) {
         equal("sms", manager.acquiredAuthority, "acquired authority");
         equal(user, manager.acquiredUser, "acquired for user " + user);
-        equal("airsim", manager.acquiredTag, "acquire tag");
+        equal("telesim", manager.acquiredTag, "acquire tag");
         if (manager.acquiredToken == null) throw new AssertionError("acquired without a token");
     }
 

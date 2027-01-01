@@ -1,4 +1,4 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
 /** Replace only the external privileged Binder/AudioManager boundary. */
 final class ShizukuBridgeManager {

@@ -1,4 +1,4 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
 /** UI/background observer is tested independently from call audio policy. */
 final class CallDiagnostics {

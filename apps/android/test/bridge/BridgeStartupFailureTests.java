@@ -1,4 +1,4 @@
-package com.airsim.bridge;
+package moe.dov.telesim.bridge;
 
 import android.media.AudioAttributes;
 import android.media.AudioManager;
@@ -160,7 +160,7 @@ public final class BridgeStartupFailureTests {
             throw new AssertionError("silence counted as carrier audio");
         if (!BridgeProtocol.readMediaHello(
                 new java.io.ByteArrayInputStream(
-                        "AIRSIMRX01\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII))))
+                        "TELESIMRX01\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII))))
             throw new AssertionError("receive-only hello not distinct");
         if (BridgeProtocol.readMediaHello(
                 new java.io.ByteArrayInputStream(BridgeProtocol.CLIENT_HELLO)))

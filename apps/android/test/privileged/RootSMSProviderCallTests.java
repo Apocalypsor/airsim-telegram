@@ -1,4 +1,4 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
 import android.app.ActivityManager;
 import android.content.AttributionSource;
@@ -8,7 +8,7 @@ import android.os.Process;
 
 public final class RootSMSProviderCallTests {
     static final Bundle RESULT = new Bundle();
-    static final String AUTHORITY = "com.airsim.test.root-sms-callbacks";
+    static final String AUTHORITY = "moe.dov.telesim.test.root-sms-callbacks";
     static int calls;
     static boolean fail;
 

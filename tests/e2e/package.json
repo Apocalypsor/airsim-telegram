@@ -1,5 +1,5 @@
 {
-  "name": "@airsim-telegram/e2e",
+  "name": "@telesim/e2e",
   "private": true,
   "type": "module",
   "scripts": {

@@ -1,4 +1,4 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
 /** How long a hung-up call keeps the phone's own speaker quiet. */
 public final class RemoteOutputTailTests {

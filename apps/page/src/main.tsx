@@ -25,7 +25,7 @@ const App = () => {
     return (
       <FullPageNotice
         title="请从 Telegram 打开"
-        description="这个页面只能在 Telegram 里使用。打开你的机器人，点聊天框旁边的“电话短信”。"
+        description="这个页面只能在 Telegram 里使用。打开你的机器人，点聊天框旁边的“面板”。"
       />
     );
 

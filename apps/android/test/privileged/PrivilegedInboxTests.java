@@ -1,4 +1,4 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
 import android.app.ActivityManager;
 import android.content.AttributionSource;
@@ -130,7 +130,7 @@ public final class PrivilegedInboxTests {
 
     private static String recent(long afterId, long cutoff, int limit) throws Exception {
         ShizukuBridgeUserService service = new ShizukuBridgeUserService();
-        CONTEXT.set(service, new Context("com.airsim.test"));
+        CONTEXT.set(service, new Context("moe.dov.telesim.test"));
         return (String) RECENT.invoke(service, afterId, cutoff, limit);
     }
 

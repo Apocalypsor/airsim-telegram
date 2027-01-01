@@ -7,6 +7,6 @@ export const pairingLink = ({ hash, host, origin }: Location) => {
   return {
     server: host,
     code: `${code.slice(0, 4)} ${code.slice(4)}`,
-    app: `airsim-telegram://pair?${query}`,
+    app: `telesim://pair?${query}`,
   };
 };

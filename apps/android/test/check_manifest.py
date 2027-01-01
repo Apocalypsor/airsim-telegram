@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ANDROID = "{http://schemas.android.com/apk/res/android}"
-PACKAGE = "moe.dov.airsimtelegram"
+PACKAGE = "moe.dov.telesim"
 
 manifest = ET.parse(ROOT / "AndroidManifest.xml").getroot()
 app = manifest.find("application")
@@ -18,7 +18,7 @@ def check(condition, message):
 
 
 def component(tag, name):
-    found = [x for x in app.findall(tag) if x.get(ANDROID + "name") == f"com.airsim.phonecontrol.{name}"]
+    found = [x for x in app.findall(tag) if x.get(ANDROID + "name") == f"moe.dov.telesim.phonecontrol.{name}"]
     check(len(found) == 1, f"{name} is not declared")
     return found[0]
 
@@ -44,7 +44,7 @@ check(
     "ROLE_DIALER needs a plain ACTION_DIAL filter",
 )
 check(
-    component("service", "AirSIMInCallService").get(ANDROID + "permission") == "android.permission.BIND_INCALL_SERVICE",
+    component("service", "TeleSIMInCallService").get(ANDROID + "permission") == "android.permission.BIND_INCALL_SERVICE",
     "only Telecom may bind the call service",
 )
 call_screen = component("activity", "CallScreenActivity")
@@ -85,7 +85,7 @@ check(
         "DefaultMMSReceiver",
         "IncomingSMSReceiver",
         "RespondViaMessageService",
-        "AirSIMInCallService",
+        "TeleSIMInCallService",
         "BootReceiver",
         "SmsConfirmationAccessibilityService",
         "ShizukuProvider",

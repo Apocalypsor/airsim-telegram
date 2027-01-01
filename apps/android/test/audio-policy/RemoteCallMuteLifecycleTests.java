@@ -1,4 +1,4 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
 import android.telecom.Call;
 
@@ -281,7 +281,7 @@ public final class RemoteCallMuteLifecycleTests {
             check(f.audio.muted, "remote call should initially mute");
             android.os.Handler.deferForTest = true;
             try {
-                AirSIMInCallService.refreshAudioPolicy();
+                TeleSIMInCallService.refreshAudioPolicy();
                 f.destroy();
                 android.os.Handler.runPendingForTest();
                 check(
@@ -297,7 +297,7 @@ public final class RemoteCallMuteLifecycleTests {
     }
 
     private static final class Fixture implements AutoCloseable {
-        final AirSIMInCallService service = new AirSIMInCallService();
+        final TeleSIMInCallService service = new TeleSIMInCallService();
         final ShizukuBridgeManager.Platform audio = ShizukuBridgeManager.INSTANCE.platform;
         final Call call;
         final String id;

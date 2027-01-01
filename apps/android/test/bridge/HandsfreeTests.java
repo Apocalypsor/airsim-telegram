@@ -1,4 +1,4 @@
-package com.airsim.bridge;
+package moe.dov.telesim.bridge;
 
 import android.media.AudioAttributes;
 import android.media.AudioManager;
@@ -72,7 +72,7 @@ public final class HandsfreeTests {
         check(!verifier.consume(12345, 4001, proof), "replay");
         try {
             BridgeProtocol.readMediaHello(
-                    new java.io.ByteArrayInputStream("AIRSIMHF01\n".getBytes()));
+                    new java.io.ByteArrayInputStream("TELESIMHF01\n".getBytes()));
             throw new AssertionError("unsigned request allowed");
         } catch (IllegalArgumentException expected) {
             checks++;
@@ -135,7 +135,7 @@ public final class HandsfreeTests {
 
     private static void testMixedHandshake(HandsfreePermit signer, HandsfreePermit verifier)
             throws Exception {
-        byte[] header = "AIRSIMHF03\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        byte[] header = "TELESIMHF03\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
         try {
             BridgeProtocol.readMediaHello(new java.io.ByteArrayInputStream(header));
             throw new AssertionError("unsigned mixed session accepted");
@@ -322,7 +322,7 @@ public final class HandsfreeTests {
             worker.start();
             client.getOutputStream()
                     .write(
-                            (mixed ? "AIRSIMHF03\n" : "AIRSIMHF01\n")
+                            (mixed ? "TELESIMHF03\n" : "TELESIMHF01\n")
                                     .getBytes(java.nio.charset.StandardCharsets.US_ASCII));
             client.getOutputStream().write(signer.issue(client.getLocalPort(), 1000));
             DataInputStream input = new DataInputStream(client.getInputStream());

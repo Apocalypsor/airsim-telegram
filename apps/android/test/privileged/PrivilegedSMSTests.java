@@ -1,4 +1,4 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
 import android.content.Context;
 import android.os.Binder;
@@ -99,7 +99,7 @@ public final class PrivilegedSMSTests {
         reset(36);
         Process.uid = 0;
         equal("ok:1", send("test", 7), "root process still accepted");
-        equal("com.airsim.test", SmsManager.sentPackage, "root retains supplied context");
+        equal("moe.dov.telesim.test", SmsManager.sentPackage, "root retains supplied context");
         cases++;
 
         reset(36);
@@ -109,7 +109,7 @@ public final class PrivilegedSMSTests {
         cases++;
         reset(31);
         ShizukuBridgeUserService preflightService = new ShizukuBridgeUserService();
-        CONTEXT.set(preflightService, new Context("com.airsim.test"));
+        CONTEXT.set(preflightService, new Context("moe.dov.telesim.test"));
         Method confirmed =
                 ShizukuBridgeUserService.class.getDeclaredMethod(
                         "sendSms",
@@ -158,7 +158,7 @@ public final class PrivilegedSMSTests {
 
     private static String send(String text, int subscription) throws Exception {
         ShizukuBridgeUserService service = new ShizukuBridgeUserService();
-        CONTEXT.set(service, new Context("com.airsim.test"));
+        CONTEXT.set(service, new Context("moe.dov.telesim.test"));
         String result = (String) SEND.invoke(service, "test-destination", text, subscription);
         equal(10001, Binder.callingUid, "caller identity restored");
         equal(Binder.clears, Binder.restores, "identity tokens balanced");

@@ -8,7 +8,7 @@
     />
     <meta name="color-scheme" content="light dark" />
     <meta name="robots" content="noindex" />
-    <link rel="icon" href="data:," />
+    <link rel="icon" href="/src/icon.png" />
     <link rel="stylesheet" href="/src/pair/pair.css" />
     <title>绑定手机</title>
     <script type="module" src="/src/pair/main.ts"></script>
@@ -17,7 +17,7 @@
     <main id="valid" hidden>
       <h1>绑定这台手机</h1>
       <p>绑定后，这台手机的电话和短信会转到你的 Telegram。</p>
-      <a id="open" class="button" href="airsim-telegram://pair">打开 AirSIM Telegram</a>
+      <a id="open" class="button" href="telesim://pair">打开 TeleSIM</a>
       <p id="missing" role="status" class="notice" hidden>
         没有反应？可能还没有安装 App，请看下面的步骤。
       </p>
@@ -33,7 +33,7 @@
       </dl>
       <h2>还没有安装 App？</h2>
       <ol>
-        <li>先在这台手机上安装 AirSIM Telegram。</li>
+        <li>先在这台手机上安装 TeleSIM。</li>
         <li>装好后回到这个页面，再点一次上面的按钮。</li>
         <li>也可以在 App 里点“绑定 Telegram 机器人”，手动填入服务器地址和配对码。</li>
       </ol>

@@ -1,4 +1,4 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
 final class BridgeNotification {
     static void clearCall(android.content.Context context, String id) {}

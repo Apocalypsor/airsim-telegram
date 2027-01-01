@@ -1,4 +1,4 @@
-# airsim-telegram
+# TeleSIM
 
 把安卓手机的电话和短信接到 Telegram。手机放家里插着 SIM 卡，iPhone 上只用 Telegram 就能收发短信、打电话、接电话，不用装别的 App。
 

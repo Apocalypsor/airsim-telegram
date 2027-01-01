@@ -1,4 +1,4 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
 public final class WebSocketPeerCloseTests {
     private static void check(boolean ok) {

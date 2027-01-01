@@ -4,7 +4,7 @@ public class Context {
     private final String packageName;
 
     public Context() {
-        this("com.airsim.test");
+        this("moe.dov.telesim.test");
     }
 
     public Context(String packageName) {

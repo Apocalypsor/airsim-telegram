@@ -91,7 +91,7 @@ export const startHarness = async (
 export const withDirectory = async (
   run: (directory: string) => Promise<void>,
 ) => {
-  const directory = mkdtempSync(join(tmpdir(), "airsim-telegram-"));
+  const directory = mkdtempSync(join(tmpdir(), "telesim-"));
   try {
     await run(directory);
   } finally {

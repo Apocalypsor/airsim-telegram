@@ -11,14 +11,14 @@ COPY apps/page/package.json apps/page/package.json
 COPY tests/e2e/package.json tests/e2e/package.json
 
 FROM manifests AS page
-RUN bun install --frozen-lockfile --ignore-scripts --filter @airsim-telegram/page --filter @airsim-telegram/server
+RUN bun install --frozen-lockfile --ignore-scripts --filter @telesim/page --filter @telesim/server
 COPY tsconfig.json ./
 COPY apps apps
 RUN bun run build
 
 # The server has no native dependencies, so one install fits every platform.
 FROM manifests AS dependencies
-RUN bun install --frozen-lockfile --ignore-scripts --production --filter @airsim-telegram/server
+RUN bun install --frozen-lockfile --ignore-scripts --production --filter @telesim/server
 
 FROM oven/bun:${BUN_VERSION}-alpine
 LABEL org.opencontainers.image.licenses="PolyForm-Noncommercial-1.0.0"

@@ -75,19 +75,19 @@ jobs:
       - name: Build
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          AIRSIM_ANDROID_KEYSTORE: ${{ runner.temp }}/release.keystore
-          AIRSIM_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          AIRSIM_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          AIRSIM_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          AIRSIM_ANDROID_BUILD_VARIANT: release
-          AIRSIM_VERSION_CODE: ${{ github.run_number }}
+          TELESIM_ANDROID_KEYSTORE: ${{ runner.temp }}/release.keystore
+          TELESIM_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          TELESIM_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          TELESIM_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          TELESIM_ANDROID_BUILD_VARIANT: release
+          TELESIM_VERSION_CODE: ${{ github.run_number }}
         run: |
           umask 077
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$AIRSIM_ANDROID_KEYSTORE"
-          AIRSIM_VERSION_NAME="${GITHUB_REF_NAME#v}" ./apps/android/build.sh
-          rm -f "$AIRSIM_ANDROID_KEYSTORE"
-          cp apps/android/build/apk/airsim-telegram-release.apk "airsim-telegram-$GITHUB_REF_NAME.apk"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$TELESIM_ANDROID_KEYSTORE"
+          TELESIM_VERSION_NAME="${GITHUB_REF_NAME#v}" ./apps/android/build.sh
+          rm -f "$TELESIM_ANDROID_KEYSTORE"
+          cp apps/android/build/apk/telesim-release.apk "telesim-$GITHUB_REF_NAME.apk"
       - uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
-          files: airsim-telegram-*.apk
+          files: telesim-*.apk
           generate_release_notes: true

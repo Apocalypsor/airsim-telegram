@@ -1,6 +1,6 @@
 # 部署
 
-服务端是一个 Docker 镜像：`ghcr.io/apocalypsor/airsim-telegram`，支持 amd64 和 arm64。
+服务端是一个 Docker 镜像：`ghcr.io/apocalypsor/telesim`，支持 amd64 和 arm64。
 
 ## 准备
 
@@ -43,15 +43,15 @@ curl http://127.0.0.1:8787/healthz
 
 用 Tailscale Service，它有自己的名字和 IP。按这个顺序做，先登记后定义的话，后台收不到申请：
 
-1. 在 [后台的 Services 页](https://login.tailscale.com/admin/services) 定义一个服务，例如 `airsim`，端口 `tcp:443`。
+1. 在 [后台的 Services 页](https://login.tailscale.com/admin/services) 定义一个服务，例如 `telesim`，端口 `tcp:443`。
 2. 在运行服务端的主机上登记，这台主机要有标签（tag）：
 
    ```sh
-   tailscale serve --service=svc:airsim --https=443 http://127.0.0.1:8787
+   tailscale serve --service=svc:telesim --https=443 http://127.0.0.1:8787
    ```
 
 3. 没有设置自动批准的话，在后台批准这台主机。
-4. `PUBLIC_URL` 填 `https://airsim.<tailnet 名>.ts.net`。第一次访问要等十几秒签发证书。
+4. `PUBLIC_URL` 填 `https://telesim.<tailnet 名>.ts.net`。第一次访问要等十几秒签发证书。
 
 打开小程序的设备要连着 Tailscale，接电话时也一样。这台主机如果就是家里的路由器，局域网里的安卓手机不装 Tailscale 也能连上。不要用 `tailscale serve --https=…` 直接挂在主机自己的名字上，那样局域网设备连不上。
 
@@ -62,12 +62,12 @@ curl http://127.0.0.1:8787/healthz
 ```yaml
 ingress:
   - hostname: sim.example.com
-    service: http://airsim-telegram:8787
+    service: http://telesim:8787
 ```
 
 用容器名访问时，要让 `cloudflared` 和这个容器在同一个 Docker 网络里，此时可以删掉 `compose.yaml` 里的 `ports`。
 
-启动后机器人左下角会出现“电话短信”按钮。发 `/pair` 绑定手机，安卓端步骤见 [安卓说明](../apps/android/README.md)。
+启动后机器人左下角会出现“面板”按钮。发 `/pair` 绑定手机，安卓端步骤见 [安卓说明](../apps/android/README.md)。
 
 ## 环境变量
 
@@ -83,7 +83,7 @@ ingress:
 ## 更新、备份、回退
 
 - 更新：`docker compose pull && docker compose up -d`。数据库会自动升级。正在通话时更新会断开声音，20 秒内没恢复就会挂断。
-- 备份：停掉容器再复制 `data/`，或者用 `sqlite3 data/airsim-telegram.sqlite ".backup backup.sqlite"`。运行时直接复制文件可能得到不完整的数据库。
+- 备份：停掉容器再复制 `data/`，或者用 `sqlite3 data/telesim.sqlite ".backup backup.sqlite"`。运行时直接复制文件可能得到不完整的数据库。
 - 回退：把镜像标签换成旧的版本号，并恢复更新前的备份。
 
 ## 排查

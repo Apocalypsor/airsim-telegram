@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { $, type Subprocess } from "bun";
 import { until } from "./until";
 
-const PACKAGE = "moe.dov.airsimtelegram";
-const ACTIVITY = `${PACKAGE}/com.airsim.phonecontrol.MainActivity`;
+const PACKAGE = "moe.dov.telesim";
+const ACTIVITY = `${PACKAGE}/moe.dov.telesim.phonecontrol.MainActivity`;
 const IMAGE = `system-images;android-35;google_apis;${process.arch === "arm64" ? "arm64-v8a" : "x86_64"}`;
 const PORT = 5584;
 

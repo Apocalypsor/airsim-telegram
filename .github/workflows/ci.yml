@@ -56,7 +56,7 @@ jobs:
         with:
           context: .
           file: deploy/Dockerfile
-          tags: airsim-telegram:ci
+          tags: telesim:ci
           outputs: type=docker,dest=/tmp/image.tar
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -98,8 +98,8 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
           E2E_SERIAL: emulator-5554
-          E2E_IMAGE: airsim-telegram:ci
-          E2E_APK: /tmp/apk/airsim-telegram-debug.apk
+          E2E_IMAGE: telesim:ci
+          E2E_APK: /tmp/apk/telesim-debug.apk
         with:
           api-level: 35
           target: google_apis

@@ -1,4 +1,4 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
 import java.net.InetAddress;
 import java.net.Socket;
@@ -31,7 +31,7 @@ public final class HandsfreeHelloTests {
 
     static boolean normal(Socket s, String id) throws Exception {
         return new String(HandsfreeHello.duplex(s, id), StandardCharsets.US_ASCII)
-                .equals("AIRSIMPCM1\n");
+                .equals("TELESIMPCM1\n");
     }
 
     public static void main(String[] args) throws Exception {
@@ -53,9 +53,9 @@ public final class HandsfreeHelloTests {
         byte[] request = HandsfreeHello.duplex(peer, "id");
         check(
                 requests[0] == 1
-                        && request.length == 59
-                        && new String(request, 0, 11, StandardCharsets.US_ASCII)
-                                .equals("AIRSIMHF01\n"));
+                        && request.length == 60
+                        && new String(request, 0, 12, StandardCharsets.US_ASCII)
+                                .equals("TELESIMHF01\n"));
         check(HandsfreeHello.Route.supportsMixed(34, "RMX3888", false));
         check(HandsfreeHello.Route.supportsMixed(33, "rmx3888", false));
         check(!HandsfreeHello.Route.supportsMixed(32, "RMX3888", true));
@@ -76,18 +76,18 @@ public final class HandsfreeHelloTests {
                 () -> mixed[0] ? HandsfreeHello.Route.MIXED : HandsfreeHello.Route.SYSTEM);
         request = HandsfreeHello.duplex(peer, "id");
         check(
-                request.length == 59
-                        && new String(request, 0, 11, StandardCharsets.US_ASCII)
-                                .equals("AIRSIMHF03\n"));
-        check(java.util.Arrays.equals(java.util.Arrays.copyOfRange(request, 11, 59), permit));
+                request.length == 60
+                        && new String(request, 0, 12, StandardCharsets.US_ASCII)
+                                .equals("TELESIMHF03\n"));
+        check(java.util.Arrays.equals(java.util.Arrays.copyOfRange(request, 12, 60), permit));
         peer.local = false;
         check(normal(peer, "id"));
         peer.local = true;
         check(normal(peer, ""));
         mixed[0] = false;
         check(
-                new String(HandsfreeHello.duplex(peer, "id"), 0, 11, StandardCharsets.US_ASCII)
-                        .equals("AIRSIMHF01\n"));
+                new String(HandsfreeHello.duplex(peer, "id"), 0, 12, StandardCharsets.US_ASCII)
+                        .equals("TELESIMHF01\n"));
         HandsfreeHello.install((id, port) -> "unsupported", () -> HandsfreeHello.Route.MIXED);
         check(normal(peer, "id"));
         HandsfreeHello.install(

@@ -1,8 +1,8 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
-import static com.airsim.phonecontrol.CloudSMSStatus.Result.*;
+import static moe.dov.telesim.phonecontrol.CloudSMSStatus.Result.*;
 
-import com.airsim.phonecontrol.StandaloneRelayClient.Response;
+import moe.dov.telesim.phonecontrol.StandaloneRelayClient.Response;
 
 import java.util.ArrayList;
 import java.util.List;

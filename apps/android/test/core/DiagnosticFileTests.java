@@ -1,4 +1,4 @@
-package com.airsim.phonecontrol;
+package moe.dov.telesim.phonecontrol;
 
 import android.content.Context;
 
@@ -10,7 +10,7 @@ import java.util.Comparator;
 
 public final class DiagnosticFileTests {
     public static void main(String[] args) throws Exception {
-        Path directory = Files.createTempDirectory("airsim-diagnostic-file-test");
+        Path directory = Files.createTempDirectory("telesim-diagnostic-file-test");
         try {
             Context context =
                     new Context() {
@@ -23,10 +23,10 @@ public final class DiagnosticFileTests {
             BridgeLog.initialize(context);
             equal("暂无 Debug 日志", BridgeLog.read());
             Files.write(
-                    directory.resolve("airsim-debug.previous.log"),
+                    directory.resolve("telesim-debug.previous.log"),
                     "旧日志：蓝牙\n".getBytes(StandardCharsets.UTF_8));
             Files.write(
-                    directory.resolve("airsim-debug.log"),
+                    directory.resolve("telesim-debug.log"),
                     "新日志：已连接\n".getBytes(StandardCharsets.UTF_8));
             equal("旧日志：蓝牙\n新日志：已连接\n", BridgeLog.read());
             CrashReportStore.write(directory.toFile(), "异常：测试\n");

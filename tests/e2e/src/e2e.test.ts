@@ -27,10 +27,7 @@ const artifacts = resolve(import.meta.dir, "../artifacts");
 const cache = resolve(import.meta.dir, "../.cache");
 const apk = resolve(
   process.env.E2E_APK ??
-    join(
-      import.meta.dir,
-      "../../../apps/android/build/apk/airsim-telegram-debug.apk",
-    ),
+    join(import.meta.dir, "../../../apps/android/build/apk/telesim-debug.apk"),
 );
 
 let telegram: ReturnType<typeof startFakeTelegram>;
@@ -149,7 +146,7 @@ test("绑定：配对码错误时说明原因，正确时绑定成功", async ()
   expect(text).toContain(`服务器地址：localhost:${WEB_PORT}`);
 
   const link = (value: string) =>
-    `airsim-telegram://pair?server=${encodeURIComponent(ORIGIN)}&code=${value}`;
+    `telesim://pair?server=${encodeURIComponent(ORIGIN)}&code=${value}`;
   await android.open(link("00000000"));
   await android.tap("绑定");
   await until("提示配对码错误", () => android.find("配对码不对"));

@@ -7,7 +7,7 @@ export const OWNER = 1001;
 export const BOT_TOKEN = "42:e2e";
 
 const root = resolve(import.meta.dir, "../../..");
-const CONTAINER = "airsim-telegram-e2e";
+const CONTAINER = "telesim-e2e";
 
 interface Options {
   directory: string;

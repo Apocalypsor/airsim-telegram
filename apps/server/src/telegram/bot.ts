@@ -98,14 +98,14 @@ export class TelegramBot {
 
   private async setUp() {
     await this.bot.api.setMyCommands([
-      { command: "start", description: "打开电话和短信" },
+      { command: "start", description: "打开面板" },
       { command: "pair", description: "绑定一台安卓手机" },
     ]);
     await this.bot.api.setChatMenuButton({
       chat_id: this.owner,
       menu_button: {
         type: "web_app",
-        text: "电话短信",
+        text: "面板",
         web_app: { url: this.pageUrl() },
       },
     });
@@ -132,7 +132,7 @@ export class TelegramBot {
       const { code } = phones.codes.create();
       const { host } = new URL(config.publicUrl);
       const text = [
-        "在安卓手机的 AirSIM Telegram 里点“绑定 Telegram 机器人”，填入：",
+        "在安卓手机的 TeleSIM 里点“绑定 Telegram 机器人”，填入：",
         "",
         `服务器地址：${host}`,
         `配对码：${code.slice(0, 4)} ${code.slice(4)}`,

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="moe.dov.airsimtelegram"
+    package="moe.dov.telesim"
     android:versionCode="1"
     android:versionName="0.2.0">
     <queries>
@@ -32,11 +32,11 @@
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
 
     <application
-        android:name="com.airsim.phonecontrol.StandaloneBridgeApplication"
+        android:name="moe.dov.telesim.phonecontrol.StandaloneBridgeApplication"
         android:allowBackup="false"
         android:debuggable="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="AirSIM Telegram"
+        android:label="TeleSIM"
         android:networkSecurityConfig="@xml/network_security_config"
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
@@ -45,25 +45,25 @@
 
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
-            android:authorities="moe.dov.airsimtelegram.shizuku"
+            android:authorities="moe.dov.telesim.shizuku"
             android:enabled="true"
             android:exported="true"
             android:multiprocess="false"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
         <provider
-            android:name="com.airsim.phonecontrol.RootSMSCallbackProvider"
-            android:authorities="moe.dov.airsimtelegram.root-sms-callbacks"
+            android:name="moe.dov.telesim.phonecontrol.RootSMSCallbackProvider"
+            android:authorities="moe.dov.telesim.root-sms-callbacks"
             android:exported="true"
             android:grantUriPermissions="false" />
 
         <provider
-            android:name="com.airsim.phonecontrol.DiagnosticExportProvider"
-            android:authorities="moe.dov.airsimtelegram.diagnostic-exports"
+            android:name="moe.dov.telesim.phonecontrol.DiagnosticExportProvider"
+            android:authorities="moe.dov.telesim.diagnostic-exports"
             android:exported="false"
             android:grantUriPermissions="true" />
 
-        <activity android:name="com.airsim.phonecontrol.LocalSMSActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+        <activity android:name="moe.dov.telesim.phonecontrol.LocalSMSActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.SENDTO" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -72,26 +72,26 @@
                 <data android:scheme="mms" /><data android:scheme="mmsto" />
             </intent-filter>
         </activity>
-        <activity android:name="com.airsim.phonecontrol.LocalContactsActivity" android:exported="false" />
-        <activity android:name="com.airsim.phonecontrol.LocalMMSActivity" android:exported="false" />
-        <provider android:name="com.airsim.phonecontrol.MMSFileProvider" android:authorities="moe.dov.airsimtelegram.mms-files" android:exported="false" android:grantUriPermissions="true" />
-        <receiver android:name="com.airsim.phonecontrol.DefaultSMSReceiver" android:exported="true" android:permission="android.permission.BROADCAST_SMS">
+        <activity android:name="moe.dov.telesim.phonecontrol.LocalContactsActivity" android:exported="false" />
+        <activity android:name="moe.dov.telesim.phonecontrol.LocalMMSActivity" android:exported="false" />
+        <provider android:name="moe.dov.telesim.phonecontrol.MMSFileProvider" android:authorities="moe.dov.telesim.mms-files" android:exported="false" android:grantUriPermissions="true" />
+        <receiver android:name="moe.dov.telesim.phonecontrol.DefaultSMSReceiver" android:exported="true" android:permission="android.permission.BROADCAST_SMS">
             <intent-filter><action android:name="android.provider.Telephony.SMS_DELIVER" /></intent-filter>
         </receiver>
-        <receiver android:name="com.airsim.phonecontrol.DefaultMMSReceiver" android:exported="true" android:permission="android.permission.BROADCAST_WAP_PUSH">
+        <receiver android:name="moe.dov.telesim.phonecontrol.DefaultMMSReceiver" android:exported="true" android:permission="android.permission.BROADCAST_WAP_PUSH">
             <intent-filter><action android:name="android.provider.Telephony.WAP_PUSH_DELIVER" /><data android:mimeType="application/vnd.wap.mms-message" /></intent-filter>
         </receiver>
-        <receiver android:name="com.airsim.phonecontrol.LocalSMSActionReceiver" android:exported="false" />
-        <receiver android:name="com.airsim.phonecontrol.LocalSMSResultReceiver" android:exported="false" />
-        <receiver android:name="com.airsim.phonecontrol.LocalMMSResultReceiver" android:exported="false" />
-        <service android:name="com.airsim.phonecontrol.RespondViaMessageService" android:exported="true" android:permission="android.permission.SEND_RESPOND_VIA_MESSAGE">
+        <receiver android:name="moe.dov.telesim.phonecontrol.LocalSMSActionReceiver" android:exported="false" />
+        <receiver android:name="moe.dov.telesim.phonecontrol.LocalSMSResultReceiver" android:exported="false" />
+        <receiver android:name="moe.dov.telesim.phonecontrol.LocalMMSResultReceiver" android:exported="false" />
+        <service android:name="moe.dov.telesim.phonecontrol.RespondViaMessageService" android:exported="true" android:permission="android.permission.SEND_RESPOND_VIA_MESSAGE">
             <intent-filter>
                 <action android:name="android.intent.action.RESPOND_VIA_MESSAGE" /><category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="sms" /><data android:scheme="smsto" /><data android:scheme="mms" /><data android:scheme="mmsto" />
             </intent-filter>
         </service>
 
-        <activity android:name="com.airsim.phonecontrol.MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+        <activity android:name="moe.dov.telesim.phonecontrol.MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -109,21 +109,21 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="airsim-telegram" android:host="pair" />
+                <data android:scheme="telesim" android:host="pair" />
             </intent-filter>
         </activity>
         <activity
-            android:name="com.airsim.phonecontrol.CallScreenActivity"
+            android:name="moe.dov.telesim.phonecontrol.CallScreenActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:showWhenLocked="true"
             android:turnScreenOn="true" />
         <receiver
-            android:name="com.airsim.phonecontrol.CallNotificationActionReceiver"
+            android:name="moe.dov.telesim.phonecontrol.CallNotificationActionReceiver"
             android:exported="false" />
 
         <service
-            android:name="com.airsim.phonecontrol.AirSIMInCallService"
+            android:name="moe.dov.telesim.phonecontrol.TeleSIMInCallService"
             android:exported="true"
             android:permission="android.permission.BIND_INCALL_SERVICE">
             <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true" />
@@ -131,12 +131,12 @@
             <intent-filter><action android:name="android.telecom.InCallService" /></intent-filter>
         </service>
         <service
-            android:name="com.airsim.phonecontrol.StandaloneAgentService"
+            android:name="moe.dov.telesim.phonecontrol.StandaloneAgentService"
             android:exported="false"
             android:foregroundServiceType="remoteMessaging" />
 
         <receiver
-            android:name="com.airsim.phonecontrol.BootReceiver"
+            android:name="moe.dov.telesim.phonecontrol.BootReceiver"
             android:enabled="true"
             android:exported="true">
             <intent-filter>
@@ -145,7 +145,7 @@
             </intent-filter>
         </receiver>
         <service
-            android:name="com.airsim.phonecontrol.SmsNotificationListenerService"
+            android:name="moe.dov.telesim.phonecontrol.SmsNotificationListenerService"
             android:exported="false"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
@@ -153,9 +153,9 @@
             </intent-filter>
         </service>
         <service
-            android:name="com.airsim.phonecontrol.SmsConfirmationAccessibilityService"
+            android:name="moe.dov.telesim.phonecontrol.SmsConfirmationAccessibilityService"
             android:exported="true"
-            android:label="AirSIM 短信辅助操控"
+            android:label="TeleSIM 短信辅助操控"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
@@ -165,7 +165,7 @@
                 android:resource="@xml/sms_confirmation_accessibility" />
         </service>
 
-        <receiver android:name="com.airsim.phonecontrol.IncomingSMSReceiver"
+        <receiver android:name="moe.dov.telesim.phonecontrol.IncomingSMSReceiver"
             android:exported="true"
             android:permission="android.permission.BROADCAST_SMS">
             <intent-filter>

@@ -1,5 +1,5 @@
 {
-  "name": "@airsim-telegram/page",
+  "name": "@telesim/page",
   "private": true,
   "type": "module",
   "scripts": {
