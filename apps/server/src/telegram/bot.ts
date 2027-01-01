@@ -130,20 +130,22 @@ export class TelegramBot {
 
     this.bot.command("pair", async (context) => {
       const { code } = phones.codes.create();
-      await context.reply(
-        [
-          "在安卓手机的 AirSIM Telegram 里点“绑定 Telegram 机器人”，填入：",
-          "",
-          `服务器地址：${new URL(config.publicUrl).host}`,
-          `配对码：${code.slice(0, 4)} ${code.slice(4)}`,
-          "",
-          "10 分钟内有效，只能用一次。",
-        ].join("\n"),
-        {
-          link_preview_options: { is_disabled: true },
-          reply_markup: new InlineKeyboard().copyText("复制配对码", code),
-        },
-      );
+      const { host } = new URL(config.publicUrl);
+      const text = [
+        "在安卓手机的 AirSIM Telegram 里点“绑定 Telegram 机器人”，填入：",
+        "",
+        `服务器地址：${host}`,
+        `配对码：${code.slice(0, 4)} ${code.slice(4)}`,
+        "",
+        "10 分钟内有效，只能用一次。",
+      ].join("\n");
+      await context.reply(text, {
+        // Otherwise Telegram links it together with the label in front of it.
+        entities: [
+          { type: "code", offset: text.indexOf(host), length: host.length },
+        ],
+        reply_markup: new InlineKeyboard().copyText("复制配对码", code),
+      });
     });
 
     this.bot.callbackQuery(/^reject:(.+)$/, async (context) => {
