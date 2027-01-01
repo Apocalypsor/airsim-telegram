@@ -8,9 +8,7 @@ data/
 !.env.example
 
 # Android
-android/*/build/
-android-standalone/build/
-__pycache__/
+apps/android/build/
 *.apk
 *.keystore
 *.jks

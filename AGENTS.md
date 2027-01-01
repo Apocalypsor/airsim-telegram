@@ -6,7 +6,7 @@
 
 - `apps/server`：服务端。Bun、Elysia、Drizzle、`bun:sqlite`。
 - `apps/page`：Telegram Mini App。React、shadcn/ui、TanStack Router 和 Query、Tailwind。
-- `android`、`android-standalone`：从 AirSIM 导入的安卓源码，路径与上游一致，只发布 standalone。
+- `apps/android`：安卓端。Java，改自 AirSIM，不用 Gradle，`build.sh` 直接调 Android SDK 工具。
 - `tests/e2e`：端到端测试。
 - `docs`：当前有效的规划、协议、部署和验收说明。不写历史过程。
 
@@ -22,8 +22,8 @@
 | `bun run test` | 服务端和页面的单元测试 |
 | `bun run build` | 构建 Mini App |
 | `bun run db:generate` | 改了 `schema.ts` 后生成迁移，迁移要一起提交 |
-| `./android-standalone/build.sh` | 构建 debug APK |
-| `./android-standalone/test.sh` | 安卓测试，别和构建同时跑，它们共用输出目录 |
+| `./apps/android/build.sh` | 构建 debug APK |
+| `./apps/android/test.sh` | 构建并跑安卓单元测试，后面加套件名只跑那几个。别和构建同时跑，它们共用输出目录 |
 | `bun run e2e` | 端到端测试，会自己启动模拟器 |
 
 提交前至少跑 `bun lint`、`bun typecheck` 和改动涉及的测试。
@@ -32,7 +32,7 @@
 
 [规划](docs/plan.md#可靠性规则)里的可靠性规则。改到相关代码时，对应的测试必须还在并通过。另外：
 
-- **两端一起改。** 手机接口的生产方在 `android`，消费方在 `apps/server`；应用接口反过来。改一边必须改另一边、`docs/protocol.md` 和测试。
+- **两端一起改。** 手机接口的一端在 `apps/android`，另一端在 `apps/server`；应用接口的两端是 `apps/server` 和 `apps/page`。改一边必须改另一边、`docs/protocol.md` 和测试。服务端更新比手机快，要兼容已发布的安卓版本。
 - **通话身份要写明。** 每个通话操作都带通话 ID，不从“最近的连接”猜是哪一通。
 - **日志不写隐私。** 不写电话号码、短信正文、联系人、密钥、`initData`、机器人 token。通话和手机只写 ID 前 8 位。
 - **不连上游的服务器。** 不能出现 `remotepilot.site`，也不向上游仓库检查更新。
@@ -57,9 +57,10 @@
 
 ## 安卓约定
 
-- 改动尽量小而集中，方便以后合并上游。不重排、不格式化上游代码。
-- 上游的音频、机型适配和重连代码没有真机证据不要动。
-- 上游的 shell 测试会检查源码文本。行为变了就改断言，不要为了通过测试保留没用的代码。
+- 只留 Telegram 用得上的功能，不加局域网、蓝牙直连这类第二条通道。
+- 音频、机型适配和重连代码没有真机证据不要动。
+- 来自 AirSIM 的代码保持原有格式，不整体重排。
+- 测试在 `test/<套件>`，在电脑上直接跑 App 的真实代码。套件里不是 `*Tests` 的文件用来替换安卓系统类，方法签名要和真实的一致；`test/stubs` 是共用的。
 - 需要 Android SDK 35、Build Tools 35.0.0 和 JDK 17 或更新版本。
 
 ## 提交

@@ -21,7 +21,7 @@
 ## 开始使用
 
 1. [部署服务端](docs/deploy.md)：建机器人，启动 Docker 镜像，配好 https 域名。
-2. [安装安卓端](android-standalone/README.md)：装 APK，开 Shizuku，设为默认电话应用。
+2. [安装安卓端](apps/android/README.md)：装 APK，开 Shizuku，设为默认电话应用。
 3. 给机器人发 `/pair`，把服务器地址和配对码填进安卓 App。
 4. 按 [真机验收](docs/device-checklist.md) 打一通电话试试。
 
@@ -34,15 +34,22 @@ bun install
 bun lint && bun typecheck && bun run test
 bun run build
 
-./android-standalone/build.sh
-bun run e2e        # 自动启动一个临时安卓模拟器
+./apps/android/test.sh   # 构建 debug APK，再跑安卓单元测试
+bun run e2e              # 自动启动一个临时安卓模拟器
 ```
+
+| 目录 | 内容 |
+| --- | --- |
+| `apps/server` | 服务端 |
+| `apps/page` | Telegram 小程序 |
+| `apps/android` | 安卓端 |
+| `tests/e2e` | 端到端测试 |
 
 - [规划](docs/plan.md)：做什么、不做什么、为什么这样设计
 - [协议](docs/protocol.md)：手机、服务端、小程序之间的接口
 - [AGENTS.md](AGENTS.md)：代码约定
 
-推送到 `main` 会跑完全部测试并更新 `latest` 镜像。推送 `v0.1.0` 这样的标签会发布带版本号的镜像和签名 APK。
+推送到 `main` 会跑代码检查和单元测试，通过后更新 `latest` 镜像。推送 `v0.1.0` 这样的标签会再跑安卓和端到端测试，通过后发布带版本号的镜像和签名 APK。
 
 ## 许可证
 

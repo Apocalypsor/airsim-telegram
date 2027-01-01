@@ -70,9 +70,8 @@ export class FakePhone {
 
   heartbeat() {
     return this.post("/v1/events/heartbeat", {
-      event: "agent_heartbeat",
       device_name: "测试手机",
-      battery: { percent: 81, charging: true, observed_at_ms: Date.now() },
+      battery: { percent: 81, charging: true },
       sim_slots: [
         {
           id: "sim-a",
@@ -80,7 +79,7 @@ export class FakePhone {
           label: "卡一",
           number: "+12125550100",
           carrier_name: "T-Mobile",
-          signal: { level: 3, observed_at_ms: Date.now() },
+          signal: { level: 3 },
           is_default_voice: true,
         },
         { id: "sim-b", slot_index: 1, label: "卡二", is_default_sms: true },
@@ -125,7 +124,6 @@ export class FakePhone {
 
   receiveSms(fields: object = {}) {
     return this.post("/v1/events/sms", {
-      event: "incoming_sms",
       delivery_id: randomUUID(),
       sender: "+12125550199",
       content: "你好",
@@ -144,13 +142,10 @@ export class FakePhone {
       call_secret: randomUUID(),
     };
     const response = await this.post("/v2/events/call", {
-      event: "incoming_call",
       ...call,
       number,
       caller_name: "",
       slot_index: 0,
-      issued_at: new Date().toISOString(),
-      expires_at: new Date(Date.now() + 90_000).toISOString(),
     });
     if (response.status !== 202) throw new Error(`ring ${response.status}`);
     return call;
@@ -158,10 +153,7 @@ export class FakePhone {
 
   report(call: CallDescriptor, phase: string) {
     return this.post("/v2/events/call-state", {
-      event: "call_state",
-      call_id: call.call_id,
       call_uuid: call.call_uuid,
-      generation: call.generation,
       phase,
     });
   }

@@ -2,7 +2,7 @@
 
 ## 目标
 
-把一台安卓手机的电话和短信接到 Telegram：手机继续跑 AirSIM 的安卓 agent，iPhone 上不装任何 App，只用 Telegram 机器人和 Mini App。
+把一台安卓手机的电话和短信接到 Telegram：手机上跑改自 AirSIM 的安卓 App，iPhone 上不装任何 App，只用 Telegram 机器人和 Mini App。
 
 自用项目，只服务一个 Telegram 账号，可以绑定多台手机。
 
@@ -20,13 +20,13 @@
 
 - 不做 CallKit 式的锁屏响铃。Mini App 做不到，需要时再加 Telegram 小号方案。
 - 不做多用户、群组、彩信转发。
-- 不做 iPhone App、Apple Watch、蓝牙直连。
+- 不做 iPhone App、Apple Watch，也不做局域网和蓝牙直连。手机只连自己的服务端。
 
 ## 架构
 
 ```mermaid
 flowchart LR
-  SIM[运营商] <--> A[安卓 agent]
+  SIM[运营商] <--> A[安卓 App]
   A <-->|HTTPS + WSS| S[服务端]
   S -->|Bot API| T[Telegram 聊天]
   T -->|打开| M[Mini App]
@@ -38,7 +38,7 @@ flowchart LR
 | --- | --- |
 | `apps/server` | 服务端：Bun、Elysia、Drizzle、SQLite |
 | `apps/page` | Mini App：React、shadcn/ui、TanStack Router 和 Query、Tailwind |
-| `android`、`android-standalone` | 从 AirSIM 导入的安卓源码，路径与上游一致 |
+| `apps/android` | 安卓 App：Java，改自 AirSIM，用 shell 脚本直接构建 |
 | `tests/e2e` | 端到端测试：安卓模拟器 + 真浏览器 + 假 Telegram + 假音频桥 |
 
 服务端一个进程、一个端口，同时提供手机接口、Mini App 接口和静态页面，打包成一个 Docker 镜像。
@@ -47,11 +47,13 @@ flowchart LR
 
 **服务端用 TypeScript，不用 Go。** 一路通话每个方向每秒 50 帧、每帧 320 字节，服务端只转发不编解码。`apps/server/src/calls/load.test.ts` 持续验证转发延迟，够用就不换语言。
 
-**沿用 AirSIM 的手机协议。** 安卓端有大量针对重连、重复命令和机型差异的处理，都建立在这套协议上。换协议等于重写这些处理。服务端只实现安卓 agent 实际会用到的部分，见 [协议](protocol.md)。
+**沿用 AirSIM 的手机协议。** 安卓端有大量针对重连、重复命令和机型差异的处理，都建立在这套协议上。换协议等于重写这些处理。两端都只保留实际会用到的部分，见 [协议](protocol.md)。
 
 **接听逻辑放服务端。** 上游由 iPhone App 负责重发 `answer`、处理音频通道重建。这里改由服务端负责，网页只发“接听”“挂断”，只收状态和声音，页面重开也不影响通话。
 
-**安卓源码保留上游路径。** 首个提交是原样导入，之后的改动都能用 `git diff` 看清，也方便以后合并上游的机型适配。
+**安卓端不再跟随上游。** AirSIM 里的 iPhone 直连、局域网、蓝牙、虚拟机和手表功能这里都用不到，留着只会增加代码、权限和出错的地方，所以全部删掉，源码也挪到了自己的目录。代价是不能直接合并上游更新，需要新的机型适配时手动移植。首个提交是原样导入，删掉的代码都能从那里找回。
+
+**安卓端不用 Gradle。** 只有五个依赖包，脚本固定了版本和校验值，一次构建几秒钟。
 
 **机器人用长轮询。** 不需要再暴露一个 webhook 地址，也没有密钥要配。
 
@@ -74,7 +76,7 @@ flowchart LR
 | 层 | 范围 | 在哪跑 |
 | --- | --- | --- |
 | 单元 | 协议、状态机、签名、音频重采样 | `bun test`，每次提交 |
-| 安卓 JVM | 上游测试加配对改动 | 改到安卓代码时和发版前 |
+| 安卓单元 | App 的真实代码，只替换安卓系统类 | 改到安卓代码时和发版前 |
 | 端到端 | 真安卓 App（模拟器）↔ 真服务端镜像 ↔ 真浏览器 | 发版前，或手动运行 CI |
 | 真机 | iPhone 麦克风、Moto 通话声音、真实推送 | 手动，见 [真机验收](device-checklist.md) |
 

@@ -3,8 +3,7 @@ name: Android
 on:
   pull_request:
     paths: &paths
-      - android/**
-      - android-standalone/**
+      - apps/android/**
       - .github/workflows/android.yml
   push:
     branches: [main]
@@ -26,11 +25,11 @@ jobs:
           java-version: "17"
       - uses: android-actions/setup-android@v4
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-      - run: ./android-standalone/test.sh
-      - run: ./android-standalone/build.sh
+      # Builds the debug APK first.
+      - run: ./apps/android/test.sh
       - uses: actions/upload-artifact@v7
         with:
           name: apk-debug
-          path: android-standalone/build/android/airsim-telegram-debug.apk
+          path: apps/android/build/apk/airsim-telegram-debug.apk
           if-no-files-found: error
           retention-days: 7

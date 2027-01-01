@@ -83,9 +83,9 @@ jobs:
         run: |
           umask 077
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$AIRSIM_ANDROID_KEYSTORE"
-          AIRSIM_VERSION_NAME="${GITHUB_REF_NAME#v}" ./android-standalone/build.sh
+          AIRSIM_VERSION_NAME="${GITHUB_REF_NAME#v}" ./apps/android/build.sh
           rm -f "$AIRSIM_ANDROID_KEYSTORE"
-          cp android-standalone/build/android/airsim-telegram-release.apk "airsim-telegram-$GITHUB_REF_NAME.apk"
+          cp apps/android/build/apk/airsim-telegram-release.apk "airsim-telegram-$GITHUB_REF_NAME.apk"
       - uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           files: airsim-telegram-*.apk

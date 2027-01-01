@@ -67,7 +67,7 @@ ingress:
 
 用容器名访问时，要让 `cloudflared` 和这个容器在同一个 Docker 网络里，此时可以删掉 `compose.yaml` 里的 `ports`。
 
-启动后机器人左下角会出现“电话短信”按钮。发 `/pair` 绑定手机，安卓端步骤见 [安卓说明](../android-standalone/README.md)。
+启动后机器人左下角会出现“电话短信”按钮。发 `/pair` 绑定手机，安卓端步骤见 [安卓说明](../apps/android/README.md)。
 
 ## 环境变量
 

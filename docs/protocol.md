@@ -37,7 +37,9 @@ POST /v1/pair
 
 手机时间不准也不丢短信：晚于服务器当前时间的按收到时算。
 
-来电字段：`call_id`、`call_uuid`、`generation`、`call_secret`、`number`、`caller_name`、`slot_index`、`issued_at`、`expires_at`。
+来电字段：`call_id`、`call_uuid`、`generation`、`call_secret`、`number`、`caller_name`、`slot_index`。通话状态字段：`call_uuid`、`phase`。
+
+多出来的字段一律忽略，旧版安卓 App 会多发几个。
 
 未知通话返回 404，已结束的通话返回 410，手机据此停止重试。`ended` 可能上报两次。未接来电由服务端根据状态判断，手机不单独上报。
 

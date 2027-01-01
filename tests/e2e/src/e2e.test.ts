@@ -29,7 +29,7 @@ const apk = resolve(
   process.env.E2E_APK ??
     join(
       import.meta.dir,
-      "../../../android-standalone/build/android/airsim-telegram-debug.apk",
+      "../../../apps/android/build/apk/airsim-telegram-debug.apk",
     ),
 );
 

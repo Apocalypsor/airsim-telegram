@@ -1,0 +1,60 @@
+# AirSIM Telegram 安卓端
+
+装在插着 SIM 卡的安卓手机上，把电话和短信接到你自己的 Telegram 机器人。需要 Android 10 或更新版本，以及已[部署好的服务端](../../docs/deploy.md)。
+
+这是 [AirSIM](https://github.com/kai-wu-cortex/AirSIM) 的非官方修改版，源码来自上游提交 `018ef09`，只保留了接 Telegram 用得上的功能，与 AirSIM 项目无关联。沿用 [PolyForm Noncommercial 1.0.0](../../LICENSE)，仅限非商业使用。
+
+## 安装和设置
+
+1. **安装 APK。** 从仓库的 Releases 下载 `airsim-telegram-v*.apk`，这是用固定签名打包的，以后可以直接覆盖升级。包名是 `moe.dov.airsimtelegram`，可以和原版 AirSIM 同时安装，但不要让两个 App 同时管理电话，原版要先停用。
+
+   ```sh
+   adb install -r airsim-telegram-v0.1.0.apk
+   ```
+
+2. **启动 Shizuku。** 通话声音需要 [Shizuku](https://shizuku.rikka.app/zh-hans/download/) 或 KernelSU Root。启动 Shizuku 后，在本 App 里授权。没有 Root 的手机重启后要重新启动 Shizuku。HyperOS 3 上的 Shizuku 13.6.0 会让音频桥反复退出，请用 13.5.4。
+3. **设为默认电话应用。** 按 App 提示操作。不设置就不能接听、挂断和拨号。
+4. **授予权限。** 电话、短信和通知是必需的。授予通讯录权限后，Telegram 里会显示联系人姓名。
+5. **绑定机器人。** 在 Telegram 机器人里获取配对码，点开配对链接，或在 App 的“绑定 Telegram 机器人”里填写服务器地址和 8 位配对码，然后点“绑定”。首页显示“已连接 @机器人”就完成了。
+6. **加入电池白名单。** 在系统设置里把本 App 的电池用量设为“无限制”，有自启动开关的也要打开，否则锁屏后可能断开。
+
+换服务器或机器人时，在“管理绑定”里选“重新绑定”。如果首页提示“已在 Telegram 端解除绑定”，也要重新绑定。通话期间不能更改绑定。
+
+## 检查通话声音
+
+1. 首页的“PCM 音频桥”应显示“进程运行”，“权限通道”应显示已连接。
+2. 打一通测试电话，双方轮流说话，确认两边都能听到。
+3. 听不到时，在首页的“Agent 自动检测”里点有问题的节点查看原因，或点“导出流程与日志”。
+
+音频桥没有运行时，App 会拒绝从 Telegram 接听，电话继续响铃，不会接起来没有声音。
+
+## 构建和测试
+
+需要 JDK 17 或更新版本、Android SDK Platform 35、Build Tools 35.0.0、Python 3、`zip` 和 `unzip`。macOS 和 Linux 都可以。
+
+```sh
+export JAVA_HOME=/path/to/jdk
+export ANDROID_SDK_ROOT=/path/to/android-sdk   # 也可以用 ANDROID_HOME
+
+./apps/android/build.sh             # 输出 apps/android/build/apk/airsim-telegram-debug.apk
+./apps/android/test.sh              # 先构建，再跑全部单元测试
+./apps/android/test.sh relay core   # 只跑这两个套件
+```
+
+构建和测试共用输出目录，不要同时运行。
+
+debug 版信任手机里用户安装的 CA 证书，方便连测试服务器；release 版只信任系统证书。两种版本都只用 HTTPS 连接服务器。
+
+构建 release 版要设置签名，输出 `airsim-telegram-release.apk`：
+
+| 环境变量                           | 内容                           |
+| ---------------------------------- | ------------------------------ |
+| `AIRSIM_ANDROID_BUILD_VARIANT`     | `release`                      |
+| `AIRSIM_ANDROID_KEYSTORE`          | keystore 的绝对路径            |
+| `AIRSIM_ANDROID_KEY_ALIAS`         | 密钥别名                       |
+| `AIRSIM_ANDROID_KEYSTORE_PASSWORD` | keystore 密码                  |
+| `AIRSIM_ANDROID_KEY_PASSWORD`      | 密钥密码                       |
+| `AIRSIM_VERSION_NAME`              | 可选，版本名，如 `0.2.0`       |
+| `AIRSIM_VERSION_CODE`              | 可选，版本号，每次发布都要增大 |
+
+覆盖安装必须用同一个签名。keystore 和密码不要提交到仓库。

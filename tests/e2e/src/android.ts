@@ -76,7 +76,7 @@ export class Android {
   }) {
     if (!existsSync(options.apk))
       throw new Error(
-        `找不到 APK：${options.apk}，先运行 android-standalone/build.sh`,
+        `找不到 APK：${options.apk}，先运行 apps/android/build.sh`,
       );
 
     await this.adb("wait-for-device");
