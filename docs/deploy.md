@@ -29,13 +29,33 @@ curl http://127.0.0.1:8787/healthz
 
 数据都在 `data/`，包括短信正文和通话记录。
 
-## 公网入口
+## https 入口
 
-服务端自己不提供 https，前面要有反向代理或 Cloudflare Tunnel，把整个域名转到 `8787` 端口。要求：
+服务端不需要暴露在公网：它主动去连 Telegram，只有安卓手机和打开小程序的设备要能访问它。但地址必须是证书有效的 https。
+
+服务端自己不提供 https，前面要有 Tailscale、反向代理或 Cloudflare Tunnel，把整个域名转到 `8787` 端口。要求：
 
 - 支持 WebSocket，并且占用整个域名，不能放在子路径下。
 - 不能挡住 `/v1`、`/v2` 和 `/api`。不要给这个域名加 Cloudflare Access 之类的登录页，手机和 Telegram 都过不去；服务端自己会验证身份。
 - WebSocket 空闲超时大于 30 秒。服务端每 10 秒发一次心跳。
+
+### 只在内网：Tailscale
+
+用 Tailscale Service，它有自己的名字和 IP。按这个顺序做，先登记后定义的话，后台收不到申请：
+
+1. 在 [后台的 Services 页](https://login.tailscale.com/admin/services) 定义一个服务，例如 `airsim`，端口 `tcp:443`。
+2. 在运行服务端的主机上登记，这台主机要有标签（tag）：
+
+   ```sh
+   tailscale serve --service=svc:airsim --https=443 http://127.0.0.1:8787
+   ```
+
+3. 没有设置自动批准的话，在后台批准这台主机。
+4. `PUBLIC_URL` 填 `https://airsim.<tailnet 名>.ts.net`。第一次访问要等十几秒签发证书。
+
+打开小程序的设备要连着 Tailscale，接电话时也一样。这台主机如果就是家里的路由器，局域网里的安卓手机不装 Tailscale 也能连上。不要用 `tailscale serve --https=…` 直接挂在主机自己的名字上，那样局域网设备连不上。
+
+### 公网：Cloudflare Tunnel
 
 `cloudflared` 的规则示例：
 
@@ -55,7 +75,7 @@ ingress:
 | --- | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | 是 | 机器人 token |
 | `TELEGRAM_OWNER_ID` | 是 | 唯一能使用的 Telegram 账号 |
-| `PUBLIC_URL` | 是 | 公网地址，`https://` 开头，不带路径 |
+| `PUBLIC_URL` | 是 | 手机和小程序访问的地址，`https://` 开头，不带路径 |
 | `TELEGRAM_API_URL` | 否 | 自建 Bot API 服务器时填写 |
 | `PORT` | 否 | 默认 `8787` |
 | `DATA_DIR` | 否 | 镜像内默认 `/data` |
