@@ -1,6 +1,6 @@
 # 部署
 
-服务端是一个 Docker 镜像：`ghcr.io/apocalypsor/telesim`，支持 amd64 和 arm64。
+服务端是一个公开的 Docker 镜像：`ghcr.io/apocalypsor/telesim`，支持 amd64 和 arm64，不用登录就能拉取。
 
 ## 准备
 
@@ -10,12 +10,6 @@
 4. 准备一个域名，例如 `sim.example.com`。
 
 ## 启动
-
-仓库是私有的，镜像也是。服务器第一次拉取前要登录，token 需要 `read:packages` 权限：
-
-```sh
-docker login ghcr.io -u <GitHub 用户名>
-```
 
 把 [`deploy`](../deploy) 里的 `compose.yaml` 和 `.env.example` 放到服务器的一个目录里：
 
