@@ -18,6 +18,8 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class CallRepository {
     private static final Map<String, Call> CALLS = new ConcurrentHashMap<>();
     private static final Map<Call, String> IDS = new ConcurrentHashMap<>();
+    /** Calls Telecom stopped reporting while they were live: their end was never seen. */
+    private static final java.util.Set<String> UNOBSERVED = ConcurrentHashMap.newKeySet();
     private static final Object OUTGOING_LOCK = new Object();
     private static final java.util.Set<OutgoingCallObservation> OUTGOING =
             java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
@@ -85,6 +87,11 @@ public final class CallRepository {
                 }
                 return candidate;
             }
+        }
+
+        /** Whether a call that Telecom has not reported yet can still be this one. */
+        boolean pending() {
+            synchronized (OUTGOING_LOCK) { return !closed && !overflow && System.nanoTime() < deadline; }
         }
 
         @Override public void close() {
@@ -171,6 +178,19 @@ public final class CallRepository {
         return call == null ? -1 : call.getState();
     }
 
+    /** Call before Telecom unbinds us: Android then reports every live call as disconnected. */
+    static void stopObserving() {
+        for (Map.Entry<String, Call> entry : CALLS.entrySet()) {
+            if (entry.getValue().getState() != Call.STATE_DISCONNECTED) UNOBSERVED.add(entry.getKey());
+        }
+    }
+
+    /** Proof that a call we once held is over, not merely out of sight. */
+    static boolean ended(String callId) {
+        int state = state(callId);
+        return (state < 0 || state == Call.STATE_DISCONNECTED) && !UNOBSERVED.contains(callId);
+    }
+
     /** Privacy-safe Telecom state for feedback diagnostics; never includes numbers or IDs. */
     public static String diagnosticState() {
         for (Call call : CALLS.values()) {
@@ -237,6 +257,11 @@ public final class CallRepository {
     }
 
     public static ActionResult execute(Context context, AgentCommand command) {
+        return execute(context, command, false);
+    }
+
+    /** With {@code unlessAnswered}, a hang-up leaves a call alone that somebody has picked up by then. */
+    static ActionResult execute(Context context, AgentCommand command, boolean unlessAnswered) {
         if (!command.isSupported()) return ActionResult.failure("unsupported action");
         if ("dial".equals(command.action)) {
             if (command.number.isEmpty()) return ActionResult.failure("number missing");
@@ -253,6 +278,7 @@ public final class CallRepository {
 		AtomicReference<Throwable> invocationError = new AtomicReference<>();
         new Handler(Looper.getMainLooper()).post(() -> {
             try {
+                if (unlessAnswered && connected(call)) throw new IllegalStateException("call answered elsewhere");
                 switch (command.action) {
                     case "answer" -> {
                         // A retry for this exact Telecom call must not re-answer or
@@ -306,7 +332,7 @@ public final class CallRepository {
             // never deliver the terminal callback. Ask Telecom to end the same
             // call once before reporting failure; never reboot/restart audio.
             if ("end".equals(command.action) && !IDS.containsKey(call)) return ActionResult.success();
-            if ("end".equals(command.action)) {
+            if ("end".equals(command.action) && !(unlessAnswered && connected(call))) {
                 try {
                     TelecomManager telecom = context.getSystemService(TelecomManager.class);
                     if (telecom != null) {
@@ -327,6 +353,10 @@ public final class CallRepository {
         } catch (Exception error) {
             return ActionResult.failure(error.getClass().getSimpleName() + ": " + error.getMessage());
         }
+    }
+
+    private static boolean connected(Call call) {
+        return call.getState() == Call.STATE_ACTIVE || call.getState() == Call.STATE_HOLDING;
     }
 
     public static ActionResult executeRemote(

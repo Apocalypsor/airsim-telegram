@@ -154,7 +154,8 @@ final class StandaloneWebSocket implements Closeable {
 
     void setReadTimeout(int timeoutMillis) throws IOException { socket.setSoTimeout(timeoutMillis); }
 
-    private void write(int opcode, byte[] payload) throws Exception {
+    /** Also called by read() for pongs, while another thread may be sending. */
+    private synchronized void write(int opcode, byte[] payload) throws Exception {
         relayLease.checkCurrent();
         if (payload.length > MAX_FRAME) throw new IOException("WebSocket frame too large");
         ByteArrayOutputStream header = new ByteArrayOutputStream();

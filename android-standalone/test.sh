@@ -64,6 +64,7 @@ assert_not_contains "$S" 'relay.postJSON(registration, "/v1/events/sms", event, 
 assert_contains "$S" 'smsStore.markCloudSent(id)' 'delivered SMS must leave the queue'
 assert_contains "$S" 'smsStore.markCloudRejected(id)' 'rejected SMS must not be labelled delivered'
 assert_contains "$S" 'worker.execute(this::smsLoop)' 'SMS must not block heartbeat or HTTP polling'
+assert_contains "$S" 'commandLanes.run(' 'commands must not run on the thread that answers server pings'
 assert_contains "$S" 'smsTransport, snapshot.epoch()' 'SMS HTTP must be cancellable'
 assert_contains "$S" 'android.os.SystemClock::elapsedRealtime' 'SMS cooldown must sample after failure'
 assert_contains "$S" 'registrationRecovery.onFailure(smsError, android.os.SystemClock.elapsedRealtime());' \

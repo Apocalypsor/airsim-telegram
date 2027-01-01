@@ -109,6 +109,10 @@ sh "$ROOT/test-telegram.sh"
   "$ROOT"/src/com/airsim/phonecontrol/RelayCommandRetryState.java \
   "$ROOT"/src/com/airsim/phonecontrol/RelayCommandConfiguration.java \
   "$ROOT"/src/com/airsim/phonecontrol/StandaloneWebSocket.java \
+  "$ROOT"/src/com/airsim/phonecontrol/CommandLanes.java \
+  "$ROOT"/src/com/airsim/phonecontrol/CommandJournal.java \
+  "$ROOT"/test/com/airsim/phonecontrol/CommandJournalTests.java \
+  "$ROOT"/test/com/airsim/phonecontrol/BridgeLog.java \
   "$ROOT"/src/com/airsim/phonecontrol/RelayEgressGate.java \
   "$ROOT"/test/android/util/Base64.java \
   "$ROOT"/test/com/airsim/phonecontrol/StandaloneCommandLifecycleTests.java \
@@ -119,6 +123,7 @@ sh "$ROOT/test-telegram.sh"
 "$JAVA" -cp "$OUT" com.airsim.phonecontrol.RelayCommandRetryTests
 "$JAVA" -cp "$OUT" com.airsim.phonecontrol.WebSocketPeerCloseTests
 "$JAVA" -cp "$OUT" com.airsim.phonecontrol.StandaloneCommandLifecycleTests
+"$JAVA" -cp "$OUT" com.airsim.phonecontrol.CommandJournalTests
 "$JAVAC" --release 17 -d "$OUT" \
   "$ROOT"/src/com/airsim/phonecontrol/RelayHTTPException.java \
   "$ROOT"/src/com/airsim/phonecontrol/RelayRegistrationRecovery.java \

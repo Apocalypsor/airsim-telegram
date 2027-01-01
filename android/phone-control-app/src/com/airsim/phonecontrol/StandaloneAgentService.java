@@ -15,13 +15,10 @@ import java.net.URI;
 import java.net.SocketTimeoutException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -40,7 +37,7 @@ public final class StandaloneAgentService extends Service {
     // CallKit latency must not wait behind heartbeat/registration/command I/O.
     private final ExecutorService eventWorker = Executors.newSingleThreadExecutor();
     private final Object callEventLock = new Object();
-    private final Set<String> completedCommands = new LinkedHashSet<>();
+    private final CommandLanes commandLanes = new CommandLanes();
     private final NotificationUpdateGate notificationGate = new NotificationUpdateGate();
     private volatile boolean running;
     private StandaloneAgentStore store;
@@ -335,18 +332,12 @@ public final class StandaloneAgentService extends Service {
             JSONObject command = commands.getJSONObject(index);
             if (!agentID(registration).equals(command.optString("target_agent_id"))) continue;
             String commandID = command.optString("command_id", "").toLowerCase();
-            if (commandID.isBlank() || completedCommands.contains(commandID)) continue;
+            if (commandID.isBlank()) continue;
             JSONObject result;
             try {
-                String expires = command.optString("expires_at", "");
-                if (expires.isEmpty() || Instant.now().isAfter(Instant.parse(expires))) {
-                    result = new JSONObject().put("command_id", commandID).put("status", "failed")
-                            .put("error", "云端命令已过期");
-                } else {
-                    if (!commandConfiguration.isCurrent(snapshot)) return;
-                    result = StandaloneAgentGateway.get(this).executeCloudCommand(command,
-                            () -> generation.isCurrent() && commandConfiguration.isCurrent(snapshot));
-                }
+                // The gateway also judges expiry: a repeat must report what the first run did.
+                result = StandaloneAgentGateway.get(this).executeCloudCommand(command,
+                        () -> generation.isCurrent() && commandConfiguration.isCurrent(snapshot));
             } catch (Exception error) {
                 result = new JSONObject().put("command_id", commandID).put("status", "failed")
                         .put("error", DebugRedactor.sanitize(error.getMessage()));
@@ -358,7 +349,6 @@ public final class StandaloneAgentService extends Service {
             if (!commandConfiguration.isCurrent(snapshot)) return;
             if (!generation.isCurrent()) return;
             relay.postJSON(registration, "/v2/commands/complete", completion, 12_000);
-            rememberCompleted(commandID);
         }
     }
 
@@ -398,6 +388,7 @@ public final class StandaloneAgentService extends Service {
                 socket.setReadTimeout(20_000);
                 BridgeLog.info("standalone_command_channel_connected");
                 final var commandSnapshot = snapshot;
+                final var owner = socket;
                 while (running && generation.isCurrent() && commandConfiguration.isCurrent(snapshot)) {
                     try {
                         StandaloneWebSocket.Message message = socket.read();
@@ -406,9 +397,10 @@ public final class StandaloneAgentService extends Service {
                         if (!commandConfiguration.isCurrent(snapshot)) break;
                         if (!generation.isCurrent()) break;
                         if (!agentID(registration).equals(command.optString("target_agent_id"))) continue;
-                        JSONObject result = StandaloneAgentGateway.get(this).executeCloudCommand(command,
-                                () -> generation.isCurrent() && commandConfiguration.isCurrent(commandSnapshot));
-                        socket.writeText(result.toString());
+                        commandLanes.run("send_sms".equals(command.optString("type")), owner,
+                                () -> StandaloneAgentGateway.get(this).executeCloudCommand(command,
+                                        () -> generation.isCurrent() && commandConfiguration.isCurrent(commandSnapshot))
+                                        .toString());
                     } catch (SocketTimeoutException timeout) {
                         socket.writePing("command-keepalive".getBytes(StandardCharsets.US_ASCII));
                     }
@@ -590,13 +582,6 @@ public final class StandaloneAgentService extends Service {
                 .put("device_secret", registration.getString("device_secret"));
     }
 
-    private void rememberCompleted(String commandID) {
-        completedCommands.add(commandID);
-        while (completedCommands.size() > 128) {
-            completedCommands.remove(completedCommands.iterator().next());
-        }
-    }
-
     private void update(String detail) {
         long now = System.currentTimeMillis();
         if (!notificationGate.shouldPublish(detail, now)) return;
@@ -616,6 +601,7 @@ public final class StandaloneAgentService extends Service {
         StandaloneWebSocket socket = commandSocket;
         if (socket != null) socket.close();
         worker.shutdownNow();
+        commandLanes.stop();
         SIMSlotObserver.stop(this);
         SimSlotJson.stopSignals();
         StandaloneCloudMediaManager.get(this).close();

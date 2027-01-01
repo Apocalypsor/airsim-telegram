@@ -9,5 +9,6 @@ public class InCallService extends android.content.Context {
     public CallAudioState getCallAudioState(){return null;}
     public void setMuted(boolean muted) {}
     public void setAudioRoute(int route) {}
+    public boolean onUnbind(android.content.Intent intent) { return false; }
     public void onDestroy() {}
 }

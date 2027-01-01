@@ -237,6 +237,11 @@ public final class AirSIMInCallService extends InCallService {
         return handle == null ? "" : CallerNumber.display(handle.toString());
     }
 
+    @Override public boolean onUnbind(Intent intent) {
+        CallRepository.stopObserving();
+        return super.onUnbind(intent);
+    }
+
     @Override public void onDestroy() {
         outputTail.clear();
 		BridgeLog.info("incall_service_destroyed");

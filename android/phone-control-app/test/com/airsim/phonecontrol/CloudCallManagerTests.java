@@ -237,12 +237,11 @@ public final class CloudCallManagerTests {
                     case "configuration" -> "command_configuration_changed";
                     case "ended" -> "call_ended";
                     case "replaced" -> "call_mismatch";
+                    case "active" -> "answered_on_phone";
                     default -> "";
                 };
                 check(expected.equals(result.optString("error")) && answers[0] == 0,
                         "must recheck " + change + " after waiting for the bridge, without another answer");
-                if (change.equals("active")) check("completed".equals(result.optString("status")),
-                        "an already active call confirms without answering again");
             } finally { CallRepository.remove(call); }
         }
     }
@@ -277,7 +276,7 @@ public final class CloudCallManagerTests {
                 .put("early_media_version", 1);
     }
 
-    private static void readControl(Object session, StandaloneWebSocket socket) throws Exception {
+    static void readControl(Object session, StandaloneWebSocket socket) throws Exception {
         var read = session.getClass().getDeclaredMethod("readLoop", StandaloneWebSocket.class); read.setAccessible(true);
         try { read.invoke(session, socket); }
         catch (InvocationTargetException error) {
@@ -319,11 +318,11 @@ public final class CloudCallManagerTests {
         final Field mediaSingleton, gatewaySingleton;
         final Object previousMedia, previousGateway;
         final StandaloneAgentGateway gateway;
-        GatewayFixture(Fixture f) throws Exception {
+        GatewayFixture(Fixture f) throws Exception { this(f, context()); }
+        GatewayFixture(Fixture f, android.content.Context context) throws Exception {
             mediaSingleton = StandaloneCloudMediaManager.class.getDeclaredField("instance"); mediaSingleton.setAccessible(true);
             gatewaySingleton = StandaloneAgentGateway.class.getDeclaredField("instance"); gatewaySingleton.setAccessible(true);
             previousMedia = mediaSingleton.get(null); previousGateway = gatewaySingleton.get(null);
-            var context = new android.content.Context();
             context.setSystemService(android.app.role.RoleManager.class, new android.app.role.RoleManager());
             var ctor = StandaloneAgentGateway.class.getDeclaredConstructor(android.content.Context.class); ctor.setAccessible(true);
             gateway = ctor.newInstance(context);
@@ -693,7 +692,7 @@ public final class CloudCallManagerTests {
             instance.set(null, f.manager);
             var constructor = StandaloneAgentGateway.class.getDeclaredConstructor(android.content.Context.class);
             constructor.setAccessible(true);
-            var gateway = constructor.newInstance(new android.content.Context());
+            var gateway = constructor.newInstance(context());
             var published = new JSONObject().put("id", "local-owner").put("android_id", ownerID)
                     .put("state", "incoming");
             set(gateway, "activeCall", published);
@@ -729,7 +728,7 @@ public final class CloudCallManagerTests {
     private static void missedCallHistoryKeepsConnectionAndSIMFacts() throws Exception {
         var ctor = StandaloneAgentGateway.class.getDeclaredConstructor(android.content.Context.class);
         ctor.setAccessible(true);
-        var gateway = ctor.newInstance(new android.content.Context());
+        var gateway = ctor.newInstance(context());
         var apply = StandaloneAgentGateway.class.getDeclaredMethod("applyCallEvent", JSONObject.class);
         apply.setAccessible(true);
         var history = StandaloneAgentGateway.class.getDeclaredField("callHistory"); history.setAccessible(true);
@@ -778,7 +777,7 @@ public final class CloudCallManagerTests {
             var descriptor = new JSONObject().put("call_id", "early-call")
                     .put("call_uuid", "22222222-2222-4222-8222-222222222222")
                     .put("call_secret", "synthetic-secret").put("relay_url", "https://example.invalid");
-            f.manager.startOutgoing(descriptor, observation);
+            f.manager.startOutgoing(f.manager.registerOutgoing(descriptor, observation));
             f.manager.handleCallEvent(registration(), event("previous-call", "outgoing", "ended"), f.relay);
             check(f.active() != null && f.relay.states.isEmpty(), "old event cannot end early-completed owner");
             f.manager.handleCallEvent(registration(), event(id, "outgoing", "ended"), f.relay);
@@ -867,7 +866,7 @@ public final class CloudCallManagerTests {
     }
 
     private static void cachedDialCannotRecreateEndedSession() throws Exception {
-        var context = new android.content.Context();
+        var context = context();
         context.setSystemService(android.app.role.RoleManager.class, new android.app.role.RoleManager());
         var created = new android.telecom.Call(1, 1, "5550100");
         var telecom = new android.telecom.TelecomManager() {
@@ -949,6 +948,14 @@ public final class CloudCallManagerTests {
         }
     }
 
+    /** A phone with its own private files directory. */
+    static android.content.Context context() throws Exception {
+        var files = java.nio.file.Files.createTempDirectory("airsim-cloud-call").toFile();
+        return new android.content.Context() {
+            @Override public java.io.File getFilesDir() { return files; }
+        };
+    }
+
     static JSONObject event(String id, String direction, String state) throws Exception {
         return new JSONObject().put("call_id", id).put("direction", direction).put("state", state);
     }
@@ -972,6 +979,7 @@ public final class CloudCallManagerTests {
             var constructor = StandaloneCloudMediaManager.class.getDeclaredConstructor(android.content.Context.class);
             constructor.setAccessible(true);
             manager = constructor.newInstance(new android.content.Context());
+            set(manager, "controls", (java.util.concurrent.Executor) Runnable::run);
             var type = Class.forName("com.airsim.phonecontrol.StandaloneCloudMediaManager$Descriptor");
             var descriptorConstructor = type.getDeclaredConstructors()[0]; descriptorConstructor.setAccessible(true);
             descriptor = descriptorConstructor.newInstance("new-cloud-call", "11111111-1111-4111-8111-111111111111", 1L,

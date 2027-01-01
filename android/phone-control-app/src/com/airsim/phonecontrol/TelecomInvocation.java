@@ -6,7 +6,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 final class TelecomInvocation {
+    private static final String TIMEOUT = "Telecom invocation timeout";
+
     private TelecomInvocation() {}
+
+    /** We stopped waiting, but the queued action may still run. */
+    static boolean mayStillRun(String error) {
+        return TIMEOUT.equals(error) || error.startsWith("InterruptedException");
+    }
 
     static String run(Executor executor, Runnable action, long timeoutMillis) {
         CountDownLatch finished = new CountDownLatch(1);
@@ -22,7 +29,7 @@ final class TelecomInvocation {
         }
         try {
             if (!finished.await(timeoutMillis, TimeUnit.MILLISECONDS)) {
-                return "Telecom invocation timeout";
+                return TIMEOUT;
             }
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();

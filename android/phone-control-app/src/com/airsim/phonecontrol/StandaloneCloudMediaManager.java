@@ -40,6 +40,12 @@ final class StandaloneCloudMediaManager implements Closeable {
     private CloudSession active;
     private final CloudCallRetryPolicy.IncomingIdentities<Descriptor> incomingIdentities =
             new CloudCallRetryPolicy.IncomingIdentities<>();
+    /** Dialled calls outlive their media session, so a later hang-up still finds them. Guarded by lock. */
+    private final java.util.ArrayDeque<Descriptor> outgoingIdentities = new java.util.ArrayDeque<>();
+    /** How long a hang-up waits for Telecom to report the call that was just dialled. */
+    private long linkWaitMillis = 5_000;
+    /** Runs control frames, so that the socket's reader keeps answering pings meanwhile. */
+    private final java.util.concurrent.Executor controls = Executors.newSingleThreadExecutor();
 
     private static String incomingKey(JSONObject registration, String androidID) {
         return registration.optString("relay_url") + "\n" + registration.optString("device_id") + "\n" + androidID;
@@ -49,19 +55,27 @@ final class StandaloneCloudMediaManager implements Closeable {
         this.context = context.getApplicationContext();
     }
 
-    void startOutgoing(JSONObject call, CallRepository.OutgoingCallObservation observation) {
-        var generation = RelayEgressGate.shared.generation();
-        boolean started = false;
-        try {
-            if (call == null || !generation.isCurrent()) return;
-            Descriptor descriptor = Descriptor.from(call);
-            descriptor.outgoingObservation = observation;
-            bindOutgoing(descriptor);
-            start(descriptor, generation);
-            started = true;
+    /** Call before dialling. Throws when the call could never be identified again. */
+    Descriptor registerOutgoing(JSONObject call, CallRepository.OutgoingCallObservation observation) {
+        if (call == null) throw new IllegalArgumentException("云端通话描述缺失");
+        Descriptor descriptor = Descriptor.from(call);
+        descriptor.outgoingObservation = observation;
+        synchronized (lock) {
+            outgoingIdentities.add(descriptor);
+            while (outgoingIdentities.size() > 32) outgoingIdentities.remove().stopObserving();
         }
-        catch (Exception error) { BridgeLog.error("standalone_outgoing_media_invalid", error); }
-        finally { if (!started && observation != null) observation.close(); }
+        return descriptor;
+    }
+
+    /** No call was placed for this identity. */
+    void forgetOutgoing(Descriptor descriptor) {
+        synchronized (lock) { outgoingIdentities.remove(descriptor); }
+        descriptor.stopObserving();
+    }
+
+    void startOutgoing(Descriptor descriptor) {
+        bindOutgoing(descriptor);
+        start(descriptor, RelayEgressGate.shared.generation());
     }
 
     private void bindOutgoing(Descriptor descriptor) {
@@ -79,22 +93,51 @@ final class StandaloneCloudMediaManager implements Closeable {
         }
     }
 
-    String androidCallIDFor(JSONObject call) {
-        if (call == null) return "";
-        synchronized (lock) {
+    String androidCallIDFor(JSONObject call) { return locate(call).androidID(); }
+
+    /** A live call has an android ID; {@code ended} is proof that the call is over; neither means unknown. */
+    record CallLocation(String androidID, boolean incoming, boolean ended, boolean linking) {
+        boolean connected() {
+            int state = CallRepository.state(androidID);
+            return state == android.telecom.Call.STATE_ACTIVE || state == android.telecom.Call.STATE_HOLDING;
+        }
+    }
+
+    /** Like locate(), but gives Telecom a moment to report a call that was just dialled. */
+    CallLocation locateForHangup(JSONObject call) throws InterruptedException {
+        long started = System.nanoTime();
+        while (true) {
+            CallLocation location = locate(call);
+            if (!location.linking() || System.nanoTime() - started >= linkWaitMillis * 1_000_000L) return location;
+            Thread.sleep(50);
+        }
+    }
+
+    CallLocation locate(JSONObject call) {
+        boolean linking = false;
+        if (call != null) synchronized (lock) {
             // Publish identity before waiting for HTTP: APNs can arrive even if its
             // HTTP acknowledgement is lost, and LAN answer must resolve that UUID.
             java.util.List<Descriptor> candidates = incomingIdentities.values();
+            candidates.addAll(outgoingIdentities);
             if (active != null) candidates.add(active.descriptor);
             for (Descriptor descriptor : candidates) {
                 bindOutgoing(descriptor);
-                String resolved = new CloudCallTarget(descriptor.callID, descriptor.callUUID,
-                        descriptor.generation, descriptor.androidID).resolve(
-                        call.optString("call_id"), call.optString("call_uuid"), call.optLong("generation", 1));
-                if (!resolved.isEmpty() && CallRepository.state(resolved) >= 0) return resolved;
+                String androidID = descriptor.androidID;
+                boolean linked = !androidID.isEmpty();
+                if (new CloudCallTarget(descriptor.callID, descriptor.callUUID,
+                        descriptor.generation, linked ? androidID : "unlinked").resolve(
+                        call.optString("call_id"), call.optString("call_uuid"),
+                        call.optLong("generation", 1)).isEmpty()) continue;
+                if (!linked) { linking |= descriptor.linking(); continue; }
+                boolean incoming = "incoming".equals(descriptor.direction);
+                if (CallRepository.ended(androidID)) return new CallLocation("", incoming, true, false);
+                int state = CallRepository.state(androidID);
+                return new CallLocation(state < 0 || state == android.telecom.Call.STATE_DISCONNECTED
+                        ? "" : androidID, incoming, false, false);
             }
-            return "";
         }
+        return new CallLocation("", false, false, linking);
     }
 
     record AnswerTarget(String androidID, boolean outgoing, int state, boolean waitingForTelecom) {}
@@ -443,33 +486,50 @@ final class StandaloneCloudMediaManager implements Closeable {
                         .put("call", new JSONObject().put("call_id", descriptor.callID)
                                 .put("call_uuid", descriptor.callUUID)
                                 .put("generation", descriptor.generation));
-                JSONObject result = StandaloneAgentGateway.get(context).executeCloudCommand(command);
-                if (!"completed".equals(result.optString("status"))) {
-                    // A specific refusal tells the iPhone why; the call keeps ringing here.
-                    if ("audio_bridge_unavailable".equals(result.optString("error"))) {
-                        owner.writeText(status("answer_unavailable", "audio_bridge_unavailable"));
-                        continue;
+                controls.execute(() -> {
+                    try {
+                        runControl(owner, action, command);
+                    } catch (Exception error) {
+                        BridgeLog.error("standalone_cloud_control_failed", error);
+                        closeSocket(owner); // The reader notices and reconnects.
                     }
-                    owner.writeText(status("action_error", result.optString("error", "Telecom command failed")));
-                    continue;
+                });
+            }
+        }
+
+        private void runControl(StandaloneWebSocket owner, String action, JSONObject command) throws Exception {
+            JSONObject result = StandaloneAgentGateway.get(context).executeCloudCommand(command);
+            if (!"completed".equals(result.optString("status"))) {
+                // A specific refusal tells the iPhone why; the call keeps ringing here.
+                if ("audio_bridge_unavailable".equals(result.optString("error"))) {
+                    owner.writeText(status("answer_unavailable", "audio_bridge_unavailable"));
+                    return;
                 }
-                if ("answer".equals(action)) {
-                    // An end/configuration/socket replacement may race the gateway ACK.
-                    // A historical success must never resurrect the old media session.
-                    int state = CallRepository.state(descriptor.androidID);
-                    if (!running || webSocket != owner || !relayGeneration.isCurrent()
-                            || state < 0 || state == android.telecom.Call.STATE_DISCONNECTING
-                            || state == android.telecom.Call.STATE_DISCONNECTED) continue;
-                    owner.writeText(status("answer_ok", ""));
-                    boolean startMedia = !mediaStarted;
+                owner.writeText(status("action_error", result.optString("error", "Telecom command failed")));
+                return;
+            }
+            if ("answer".equals(action)) {
+                // An end/configuration/socket replacement may race the gateway ACK.
+                // A historical success must never resurrect the old media session.
+                int state = CallRepository.state(descriptor.androidID);
+                if (!running || webSocket != owner || !relayGeneration.isCurrent()
+                        || state < 0 || state == android.telecom.Call.STATE_DISCONNECTING
+                        || state == android.telecom.Call.STATE_DISCONNECTED) return;
+                owner.writeText(status("answer_ok", ""));
+                boolean startMedia;
+                synchronized (this) {
+                    // The reader may have dropped this socket; its flag belongs to the next one.
+                    if (!running || webSocket != owner) return;
+                    startMedia = !mediaStarted;
                     mediaStarted = true;
-                    // Replays restore the carrier fact even when PCM is still blocked.
-                    publishCarrierActive(owner, true);
-                    if (startMedia) sessions.execute(() -> runPCM(owner));
-                } else {
-                    owner.writeText(status("reject".equals(action) ? "rejected" : "ended", ""));
-                    running = false;
                 }
+                // Replays restore the carrier fact even when PCM is still blocked.
+                publishCarrierActive(owner, true);
+                if (startMedia) sessions.execute(() -> runPCM(owner));
+            } else {
+                owner.writeText(status("reject".equals(action) ? "rejected" : "ended", ""));
+                running = false;
+                closeSocket(owner); // Releases the reader.
             }
         }
 
@@ -758,9 +818,6 @@ final class StandaloneCloudMediaManager implements Closeable {
         @Override public synchronized void close() {
             running = false;
             mediaStarted = false;
-            synchronized (descriptor) {
-                if (descriptor.outgoingObservation != null) descriptor.outgoingObservation.close();
-            }
             releasePCMRecovery();
             RemoteAudioSessionRegistry.setCloud(pcm, false, "");
             closeSocket(webSocket);
@@ -769,7 +826,7 @@ final class StandaloneCloudMediaManager implements Closeable {
         }
     }
 
-    private static final class Descriptor {
+    static final class Descriptor {
         final String callID;
         final String callUUID;
         final long generation;
@@ -814,6 +871,13 @@ final class StandaloneCloudMediaManager implements Closeable {
             return result;
         }
 
+        synchronized boolean linking() { return outgoingObservation != null && outgoingObservation.pending(); }
+
+        synchronized void stopObserving() {
+            if (outgoingObservation != null) outgoingObservation.close();
+            outgoingObservation = null;
+        }
+
         private void validate() {
             if (callID.isBlank() || callUUID.isBlank() || secret.isBlank()) {
                 throw new IllegalArgumentException("云端通话描述缺少身份或密钥");
@@ -855,6 +919,8 @@ final class StandaloneCloudMediaManager implements Closeable {
             if (active != null) active.close();
             active = null;
             incomingIdentities.clear();
+            outgoingIdentities.forEach(Descriptor::stopObserving);
+            outgoingIdentities.clear();
         }
     }
 }

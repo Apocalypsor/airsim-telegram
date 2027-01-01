@@ -36,7 +36,12 @@ final class StandaloneAgentGateway {
     private final StandaloneLongPoll agentEvents = new StandaloneLongPoll();
     private volatile long simRevision;
     private final Map<String, String> commandResults = new LinkedHashMap<>();
-    private final Map<String, AnswerAttempt> answerAttempts = new LinkedHashMap<>();
+    private final Map<String, AnswerAttempt> answerAttempts =
+            java.util.Collections.synchronizedMap(new LinkedHashMap<>());
+    /** Android IDs of calls a cloud answer was sent to, whatever its command ID. Guarded by this. */
+    private final java.util.Set<String> dispatchedAnswers = new java.util.LinkedHashSet<>();
+    private final Object smsCommandsLock = new Object();
+    private final CommandJournal journal;
     /** Whether the privileged audio bridge accepts connections; replaced in tests. */
     private java.util.function.BooleanSupplier audioBridgeReady =
             () -> probeWithRetries(StandaloneAgentGateway::probeAudioBridge, 3, 300);
@@ -88,6 +93,7 @@ final class StandaloneAgentGateway {
         this.context = context.getApplicationContext();
         store = new StandaloneAgentStore(context);
         smsStore = new StandaloneSMSStore(context);
+        journal = new CommandJournal(new java.io.File(this.context.getFilesDir(), "cloud-commands.journal"));
     }
 
     String health() throws Exception {
@@ -273,11 +279,19 @@ final class StandaloneAgentGateway {
         agentEvents.advance();
     }
 
-    synchronized JSONObject executeCloudCommand(JSONObject command) throws Exception {
+    JSONObject executeCloudCommand(JSONObject command) throws Exception {
         return executeCloudCommand(command,()->true);
     }
 
-    synchronized JSONObject executeCloudCommand(JSONObject command, java.util.function.BooleanSupplier stillCurrent) throws Exception {
+    JSONObject executeCloudCommand(JSONObject command, java.util.function.BooleanSupplier stillCurrent) throws Exception {
+        // One at a time, so a repeat waits for the first result. An SMS can take 45 s and
+        // must not keep a call from being hung up meanwhile.
+        synchronized ("send_sms".equals(command.optString("type")) ? smsCommandsLock : this) {
+            return executeOrderedCloudCommand(command, stillCurrent);
+        }
+    }
+
+    private JSONObject executeOrderedCloudCommand(JSONObject command, java.util.function.BooleanSupplier stillCurrent) throws Exception {
         RelayEgressGate.Lease lease;
         try { lease = RelayEgressGate.shared.acquire(() -> {}); }
         catch (java.io.IOException denied) {
@@ -310,6 +324,14 @@ final class StandaloneAgentGateway {
             return new JSONObject().put("command_id", commandID).put("status", "failed")
                     .put("error", "云端命令 ID 无效");
         }
+        String type = command.optString("type", "");
+        boolean once = "dial".equals(type) || "send_sms".equals(type);
+        if (once) {
+            try {
+                // Accepted by an earlier process, or too long ago to remember the result.
+                if (journal.contains(commandKey)) return commandFailure(commandID, "result_unknown");
+            } catch (java.io.IOException error) { return journalFailure(commandID, error); }
+        }
         String expires = command.optString("expires_at", "");
         if (!expires.isEmpty()) {
             try {
@@ -322,7 +344,6 @@ final class StandaloneAgentGateway {
                         .put("status", "failed").put("error", "云端命令有效期无效"));
             }
         }
-        String type = command.optString("type", "");
         String action = switch (type) {
             case "dial" -> "dial";
             case "send_sms" -> "send_sms";
@@ -331,23 +352,50 @@ final class StandaloneAgentGateway {
                     ? "end" : command.optString("action", "");
             default -> "";
         };
-        String callID = CloudCallTarget.requiresIdentity(type)
-                ? StandaloneCloudMediaManager.get(context).androidCallIDFor(command.optJSONObject("call"))
-                : "dial".equals(action) || "send_sms".equals(action)
-                    ? "" : CallRepository.idForAction(action);
-        if (CloudCallTarget.requiresIdentity(type) && callID.isBlank()) {
-            return rememberCommand(commandKey,new JSONObject().put("command_id",commandID)
-                    .put("status","failed").put("error","call_mismatch"));
+        var media = StandaloneCloudMediaManager.get(context);
+        JSONObject call = command.optJSONObject("call");
+        boolean hangup = "end".equals(action) || "reject".equals(action);
+        String callID = once ? "" : CallRepository.idForAction(action);
+        boolean unlessAnswered = false;
+        if (CloudCallTarget.requiresIdentity(type)) {
+            var location = hangup ? media.locateForHangup(call) : media.locate(call);
+            if (location.ended()) return rememberCommand(commandKey, commandFailure(commandID, "call_ended"));
+            // Not remembered: a call that was just dialled may still be linked to this identity.
+            if (location.androidID().isBlank()) return commandFailure(commandID, "call_mismatch");
+            callID = location.androidID();
+            // Nobody answered from the cloud, so whoever is talking picked up the phone itself.
+            unlessAnswered = hangup && location.incoming() && !dispatchedAnswers.contains(callID);
         }
         AgentCommand local = new AgentCommand(commandID, action, callID,
                 command.optString("number", ""), command.optString("message", ""),
                 command.optString("sim_account", ""));
         var outgoing = "dial".equals(action) ? CallRepository.observeOutgoing(command.optString("number", "")) : null;
-        boolean handedToMedia = false;
+        StandaloneCloudMediaManager.Descriptor dialled = null;
+        boolean keepIdentity = false;
         try {
             if (!stillCurrent.getAsBoolean()) return new JSONObject().put("command_id", commandID)
                     .put("status", "failed").put("error", "command_configuration_changed");
-            AgentCommandDispatcher.Result result = execute(local);
+            if (outgoing != null) {
+                try { dialled = media.registerOutgoing(call, outgoing); }
+                catch (IllegalArgumentException invalid) {
+                    return rememberCommand(commandKey, commandFailure(commandID, "云端通话信息无效，没有拨号"));
+                }
+            }
+            if (once) {
+                try {
+                    if (!journal.accept(commandKey)) return commandFailure(commandID, "result_unknown");
+                } catch (java.io.IOException error) { return journalFailure(commandID, error); }
+            }
+            AgentCommandDispatcher.Result result = execute(local, unlessAnswered);
+            if (outgoing != null && !result.success() && TelecomInvocation.mayStillRun(result.error())) {
+                keepIdentity = true; // The hang-up that follows must find the call if it appears.
+                return rememberCommand(commandKey, commandFailure(commandID, "result_unknown"));
+            }
+            if (hangup && !result.success() && CloudCallTarget.requiresIdentity(type)) {
+                var location = media.locate(call);
+                if (location.ended()) return rememberCommand(commandKey, commandFailure(commandID, "call_ended"));
+                if (unlessAnswered && location.connected()) return commandFailure(commandID, "answered_on_phone");
+            }
             JSONObject output = new JSONObject().put("command_id", commandID)
                     .put("status", result.success() ? "completed" : "failed");
             if (result.success()) {
@@ -357,8 +405,8 @@ final class StandaloneAgentGateway {
                     detail.put("dialing", true).put("android_confirmed", true);
                     // This uncached path runs once per command. Replayed completions must not
                     // restart media, replace its ownership observation, or resurrect ended calls.
-                    StandaloneCloudMediaManager.get(context).startOutgoing(command.optJSONObject("call"), outgoing);
-                    handedToMedia = true;
+                    keepIdentity = true;
+                    media.startOutgoing(dialled);
                 }
                 else if ("answer".equals(action)) detail.put("answered", true).put("android_confirmed", true);
                 else if ("end".equals(action) || "reject".equals(action)) detail.put("ended", true).put("android_confirmed", true);
@@ -369,8 +417,16 @@ final class StandaloneAgentGateway {
             }
             return rememberCommand(commandKey, output);
         } finally {
-            if (!handedToMedia && outgoing != null) outgoing.close();
+            if (!keepIdentity && outgoing != null) {
+                if (dialled != null) media.forgetOutgoing(dialled);
+                outgoing.close();
+            }
         }
+    }
+
+    private static JSONObject journalFailure(String id, java.io.IOException error) throws Exception {
+        BridgeLog.info("standalone_command_journal_failed error=" + error.getClass().getSimpleName());
+        return commandFailure(id, "手机存储出错，这次没有执行");
     }
 
     /** Legacy wire `answer` means media preparation for an owned outgoing call. */
@@ -378,7 +434,9 @@ final class StandaloneAgentGateway {
                                          java.util.function.BooleanSupplier stillCurrent) throws Exception {
         String id = command.optString("command_id", "");
         if (!id.matches("[0-9a-fA-F]{8}-[0-9a-fA-F-]{27,36}")) return answerFailure(id, "invalid_command_id");
-        if (commandResults.containsKey(key)) return answerFailure(id, "command_identity_mismatch");
+        synchronized (commandsLock) {
+            if (commandResults.containsKey(key)) return answerFailure(id, "command_identity_mismatch");
+        }
         JSONObject call = command.optJSONObject("call");
         if (call == null) return answerFailure(id, "call_mismatch");
         String identity = new JSONArray().put(call.optString("call_id"))
@@ -426,6 +484,7 @@ final class StandaloneAgentGateway {
         // A timed-out incoming answer can later be confirmed without invoking it
         // again. Never blindly retry a Telecom side effect with an unknown result.
         if (state == android.telecom.Call.STATE_ACTIVE || state == android.telecom.Call.STATE_HOLDING) {
+            if (!dispatchedAnswers.contains(target.androidID())) return answerFailure(id, "answered_on_phone");
             attempt.confirmed = true;
             attempt.result = new JSONObject().put("command_id", id).put("status", "completed")
                     .put("result", new JSONObject().put("answered", true).put("android_confirmed", true)).toString();
@@ -449,6 +508,7 @@ final class StandaloneAgentGateway {
         if (state < 0 || state == android.telecom.Call.STATE_DISCONNECTING
                 || state == android.telecom.Call.STATE_DISCONNECTED) return answerFailure(id, "call_ended");
         if (state == android.telecom.Call.STATE_ACTIVE || state == android.telecom.Call.STATE_HOLDING) {
+            if (!dispatchedAnswers.contains(target.androidID())) return answerFailure(id, "answered_on_phone");
             attempt.confirmed = true;
             attempt.result = new JSONObject().put("command_id", id).put("status", "completed")
                     .put("result", new JSONObject().put("answered", true).put("android_confirmed", true)).toString();
@@ -458,6 +518,8 @@ final class StandaloneAgentGateway {
             return answerFailure(id, "call_not_ready");
         // Reserve before dispatch; an exception is also an unknown outcome.
         attempt.result = answerFailure(id, "answer_result_unknown").toString();
+        dispatchedAnswers.add(target.androidID());
+        while (dispatchedAnswers.size() > 128) dispatchedAnswers.remove(dispatchedAnswers.iterator().next());
         AgentCommandDispatcher.Result result = execute(new AgentCommand(id, "answer", target.androidID(), "", "", ""));
         JSONObject output = result.success()
                 ? new JSONObject().put("command_id", id).put("status", "completed")
@@ -466,6 +528,10 @@ final class StandaloneAgentGateway {
         attempt.result = output.toString();
         attempt.confirmed = result.success();
         return output;
+    }
+
+    private static JSONObject commandFailure(String id, String error) throws Exception {
+        return answerFailure(id, error);
     }
 
     private static JSONObject answerFailure(String id, String error) throws Exception {
@@ -513,13 +579,15 @@ final class StandaloneAgentGateway {
         }
     }
 
-    private AgentCommandDispatcher.Result execute(AgentCommand command) {
+    private AgentCommandDispatcher.Result execute(AgentCommand command) { return execute(command, false); }
+
+    private AgentCommandDispatcher.Result execute(AgentCommand command, boolean unlessAnswered) {
         RoleManager roles = context.getSystemService(RoleManager.class);
         boolean dialer = roles != null && roles.isRoleHeld(RoleManager.ROLE_DIALER);
         return AgentCommandDispatcher.execute(command, dialer,
                 value -> {
                     CallRepository.ActionResult result = CallRepository.execute(
-                            context, value);
+                            context, value, unlessAnswered);
                     return new AgentCommandDispatcher.Result(result.success, result.error, 0);
                 },
                 value -> SMSCommandExecutor.execute(context, value));
