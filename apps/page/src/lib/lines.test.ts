@@ -31,6 +31,25 @@ const dual = phone("moto", [
 ]);
 const single = phone("a52", [sim(0)]);
 
+test("a line is its number, or where the SIM is when that is unknown", () => {
+  const labels = (...phones: Phone[]) =>
+    linesOf(phones).map(({ label }) => label);
+  const moto = phone("moto", [
+    sim(0, { number: "+12125550100", carrier: "T-Mobile" }),
+    sim(1, { carrier: "AT&T" }),
+  ]);
+  const a52 = phone("a52", [sim(0, { number: "+12125550101" })]);
+
+  expect(labels(moto)).toEqual(["+12125550100", "SIM 2 AT&T"]);
+  expect(labels(moto, a52, single, phone("new", []))).toEqual([
+    "+12125550100",
+    "moto · SIM 2 AT&T",
+    "+12125550101",
+    "a52",
+    "new",
+  ]);
+});
+
 test("starts with the SIM the phone itself would use", () => {
   const lines = linesOf([dual]);
   expect(pickLine(lines, "voice", null)?.sim?.slot).toBe(1);

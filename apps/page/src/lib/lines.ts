@@ -6,6 +6,7 @@ export interface Line {
   phone: Phone;
   /** Only set when the phone has a choice. */
   sim: Sim | null;
+  /** Its own number, or the phone and SIM when the SIM does not tell. */
   label: string;
 }
 
@@ -20,15 +21,17 @@ export const simTitle = (sim: Sim) =>
 
 export const linesOf = (phones: Phone[]): Line[] =>
   phones.flatMap((phone): Line[] => {
-    const name = phones.length > 1 ? phone.name : "";
-    if (phone.sims.length < 2)
-      return [{ key: phone.id, phone, sim: null, label: phone.name }];
+    if (phone.sims.length < 2) {
+      const label = phone.sims[0]?.number || phone.name;
+      return [{ key: phone.id, phone, sim: null, label }];
+    }
 
+    const name = phones.length > 1 ? phone.name : "";
     return phone.sims.map((sim) => ({
       key: `${phone.id}|${sim.id}`,
       phone,
       sim,
-      label: [name, simTitle(sim)].filter(Boolean).join(" · "),
+      label: sim.number || [name, simTitle(sim)].filter(Boolean).join(" · "),
     }));
   });
 
