@@ -329,7 +329,7 @@ const CallFrame = ({
   children,
 }: CallFrameProps) => {
   const phones = usePhones();
-  const hint = call && lineHint(phones, call.phoneId, call.sim);
+  const hint = call && lineHint(phones, call);
 
   return (
     <main className="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col items-center overflow-y-auto px-5 pt-6 pb-[calc(var(--safe-bottom)+1.5rem)] text-center">

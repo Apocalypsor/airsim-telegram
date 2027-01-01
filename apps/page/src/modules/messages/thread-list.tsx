@@ -86,10 +86,7 @@ export const ThreadList = () => {
 const ThreadRow = ({ thread, phones }: { thread: Thread; phones: Phone[] }) => {
   const { lastMessage: last, peer, unread } = thread;
   const title = thread.name || peer || "未知发件人";
-  const subtitle = [
-    thread.name && peer,
-    lineHint(phones, thread.phoneId, last.sim),
-  ]
+  const subtitle = [thread.name && peer, lineHint(phones, last)]
     .filter(Boolean)
     .join(" · ");
 

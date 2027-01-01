@@ -19,8 +19,9 @@ export interface DialRequest {
   phoneId: string;
   number: string;
   simId?: string;
-  /** Shown until the server's own record arrives. */
+  /** Both are shown until the server's own record arrives. */
   sim: string;
+  simNumber: string;
 }
 
 /** What the controller needs from the browser, Telegram and the server. */
@@ -173,6 +174,7 @@ export class CallController {
       number: request.number,
       name: "",
       sim: request.sim,
+      simNumber: request.simNumber,
       phase: "dialing",
       answeredOn: "app",
       outcome: null,

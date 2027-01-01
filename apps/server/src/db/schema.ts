@@ -36,6 +36,8 @@ export const messages = sqliteTable(
     direction: text("direction").$type<"in" | "out">().notNull(),
     body: text("body").notNull(),
     sim: text("sim").notNull(),
+    /** Kept with the record, because another card can take over the slot. */
+    simNumber: text("sim_number").notNull().default(""),
     simId: text("sim_id"),
     status: text("status")
       .$type<"received" | "sending" | "sent" | "failed">()
@@ -68,6 +70,7 @@ export const calls = sqliteTable(
     number: text("number").notNull(),
     name: text("name").notNull(),
     sim: text("sim").notNull(),
+    simNumber: text("sim_number").notNull().default(""),
     phase: text("phase").$type<CallPhase>().notNull(),
     answeredOn: text("answered_on").$type<"app" | "phone">(),
     outcome: text("outcome").$type<CallOutcome>(),

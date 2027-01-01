@@ -9,7 +9,7 @@ import {
   PhoneError,
 } from "@server/phones/commands";
 import type { PhoneService } from "@server/phones/service";
-import { simLabel } from "@server/phones/telemetry";
+import { simLabel, simNumber } from "@server/phones/telemetry";
 import {
   AUDIO_FRAME_BYTES,
   type Call,
@@ -135,6 +135,7 @@ export class CallService {
         number: incoming.number,
         name: incoming.name,
         sim: incoming.sim,
+        simNumber: simNumber(phone.sims, incoming.sim),
         phase: "ringing",
         at: Date.now(),
       })
@@ -260,6 +261,7 @@ export class CallService {
         number,
         name: "",
         sim: sim ? simLabel(sim.slot) : "",
+        simNumber: sim ? sim.number : simNumber(phone.sims, ""),
         phase: "dialing",
         answeredOn: "app",
         at: Date.now(),
@@ -784,6 +786,7 @@ const toCall = (row: CallRow): Call => ({
   number: row.number,
   name: row.name,
   sim: row.sim,
+  simNumber: row.simNumber,
   phase: row.phase,
   answeredOn: row.answeredOn,
   outcome: row.outcome,

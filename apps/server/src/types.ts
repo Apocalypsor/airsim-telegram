@@ -44,6 +44,8 @@ export interface Message {
   body: string;
   /** `SIM 1`, `SIM 2` or an empty string. */
   sim: string;
+  /** The own number at that time, or an empty string when it is unknown. */
+  simNumber: string;
   status: MessageStatus;
   error: string | null;
   at: number;
@@ -79,7 +81,9 @@ export interface Call {
   direction: "in" | "out";
   number: string;
   name: string;
+  /** Both as in `Message`. */
   sim: string;
+  simNumber: string;
   phase: CallPhase;
   /** Where the call was picked up. Outgoing calls are always `app`. */
   answeredOn: "app" | "phone" | null;

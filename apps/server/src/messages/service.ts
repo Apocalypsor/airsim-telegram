@@ -13,7 +13,7 @@ import {
   PhoneError,
 } from "@server/phones/commands";
 import type { PhoneService } from "@server/phones/service";
-import { simLabel } from "@server/phones/telemetry";
+import { simLabel, simNumber } from "@server/phones/telemetry";
 import type { Message, Thread } from "@server/types";
 import { AppError } from "@server/utils/errors";
 import { normalizeNumber, sameNumber } from "@server/utils/number";
@@ -91,6 +91,7 @@ export class MessageService {
         direction: "in",
         body: incoming.body,
         sim: incoming.sim,
+        simNumber: simNumber(phone.sims, incoming.sim),
         status: "received",
         unread: true,
         at: incoming.at,
@@ -134,6 +135,7 @@ export class MessageService {
         direction: "out",
         body,
         sim: sim ? simLabel(sim.slot) : "",
+        simNumber: sim ? sim.number : simNumber(phone.sims, ""),
         simId: sim?.id ?? null,
         status: "sending",
         unread: false,
@@ -332,6 +334,7 @@ const toMessage = (row: MessageRow): Message => ({
   direction: row.direction,
   body: row.body,
   sim: row.sim,
+  simNumber: row.simNumber,
   status: row.status,
   error: row.error,
   at: row.at,

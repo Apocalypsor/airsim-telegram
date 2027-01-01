@@ -11,7 +11,7 @@ import {
 } from "@page/hooks/use-send-message";
 import { usePhones } from "@page/hooks/use-session-query";
 import { formatDay, isSameDay } from "@page/lib/format";
-import { simName } from "@page/lib/lines";
+import { lineHint, simName } from "@page/lib/lines";
 import { normalizeNumber } from "@page/lib/numbers";
 import { isUncertain } from "@page/lib/request-error";
 import { Bubble } from "@page/modules/messages/bubble";
@@ -76,6 +76,9 @@ export const Conversation = ({ phoneId, peer }: ConversationProps) => {
       },
     });
 
+  const [latest] = stored;
+  const source = latest ? lineHint(phones, latest) : phone?.name;
+
   const replaced = new Set(drafts.map(({ draft }) => draft.retryOf));
   const storedIds = new Set(stored.map(({ id }) => id));
   const timeline = [
@@ -109,7 +112,7 @@ export const Conversation = ({ phoneId, peer }: ConversationProps) => {
               {name || peer || "未知发件人"}
             </h1>
             <p className="truncate text-[13px] text-muted-foreground">
-              {[name && peer, phones.length > 1 && phone?.name]
+              {[name && peer, phones.length > 1 && source]
                 .filter(Boolean)
                 .join(" · ")}
             </p>
@@ -173,7 +176,7 @@ export const Conversation = ({ phoneId, peer }: ConversationProps) => {
                 >
                   <Bubble
                     message={message}
-                    hint={lines.length > 1 ? message.sim : ""}
+                    hint={phone ? lineHint([phone], message) : ""}
                     showDetails={!next || !isGrouped(message, next)}
                     onNumber={openDialPad}
                     onRetry={onRetry}
@@ -212,6 +215,7 @@ const UNCERTAIN = "连不上服务器，不确定有没有发出。重试不会�
 const isGrouped = (earlier: Message, later: Message) =>
   earlier.direction === later.direction &&
   earlier.sim === later.sim &&
+  earlier.simNumber === later.simNumber &&
   earlier.status !== "failed" &&
   later.at - earlier.at < GROUP_MS;
 
@@ -223,6 +227,7 @@ const toMessage = (draft: Draft, error: Error | null): Message => ({
   direction: "out",
   body: draft.body,
   sim: "",
+  simNumber: "",
   status: error ? "failed" : "sending",
   error: error && (isUncertain(error) ? UNCERTAIN : error.message),
   at: draft.at,

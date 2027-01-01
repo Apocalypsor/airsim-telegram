@@ -55,7 +55,7 @@ describe("receiving", () => {
 
     const notice = await eventually(() => notices()[0]);
     expect(notice.text).toBe(
-      "💬 银行（+12125550199） · SIM 1\n\n验证码 482913，请勿泄露",
+      "💬 银行（+12125550199） · 本机 +12125550100\n\n验证码 482913，请勿泄露",
     );
     const [copy, open] = notice.reply_markup?.inline_keyboard[0] ?? [];
     expect(copy).toEqual({
@@ -84,6 +84,32 @@ describe("receiving", () => {
     const notice = await eventually(() => notices()[0]);
     expect(notice.disable_notification).toBe(true);
     expect((await threads())[0]?.lastMessage.at).toBe(at);
+  });
+
+  test("keeps the own number it arrived on when the card is replaced", async () => {
+    await phone.receiveSms({ sender: "10001" });
+    await phone.post("/v1/events/heartbeat", {
+      sim_slots: [{ id: "sim-c", slot_index: 0, number: "+12125550111" }],
+    });
+    await phone.receiveSms({ sender: "10002" });
+    // The phone could not tell the slot, but there is only one card left.
+    await phone.receiveSms({ sender: "10003", sim_slot: "" });
+
+    const numbers = (await threads()).map(({ peer, lastMessage }) => [
+      peer,
+      lastMessage.simNumber,
+    ]);
+    expect(Object.fromEntries(numbers)).toEqual({
+      "10001": "+12125550100",
+      "10002": "+12125550111",
+      "10003": "+12125550111",
+    });
+  });
+
+  test("names the SIM when its number is unknown", async () => {
+    await phone.receiveSms({ sender: "10001", sim_slot: "SIM 2" });
+    const notice = await eventually(() => notices()[0]);
+    expect(notice.text).toStartWith("💬 10001 · SIM 2\n");
   });
 
   test("answers a malformed SMS with the text that makes the phone drop it", async () => {

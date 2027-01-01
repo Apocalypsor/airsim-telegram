@@ -18,6 +18,7 @@ const call = (id: string, fields: Partial<Call> = {}): Call => ({
   number: "+12125550100",
   name: "",
   sim: "",
+  simNumber: "",
   phase: "ringing",
   answeredOn: null,
   outcome: null,
@@ -27,6 +28,7 @@ const call = (id: string, fields: Partial<Call> = {}): Call => ({
   endedAt: null,
   ...fields,
 });
+const request = { phoneId: "p1", number: "10086", sim: "", simNumber: "" };
 const active = (id: string, fields: Partial<Call> = {}) =>
   call(id, { phase: "active", answeredOn: "app", answeredAt: 2000, ...fields });
 
@@ -208,7 +210,7 @@ test("a call that is over is let go once the server can say so", async () => {
 });
 
 test("reconnecting while dialling does not cancel the dial", async () => {
-  const id = calls.dial({ phoneId: "p1", number: "10086", sim: "" }) as string;
+  const id = calls.dial(request) as string;
   await pass();
   calls.handleEvent({ type: "ready" });
   expect(sent("call.join")).toEqual([]);
@@ -257,7 +259,7 @@ test("a microphone that needs a reload neither answers nor dials", async () => {
   show(call(A));
   calls.answer(A);
   await pass();
-  calls.dial({ phoneId: "p1", number: "10086", sim: "" });
+  calls.dial(request);
   await pass();
 
   expect(reloaded).toEqual(["answer", "dial"]);

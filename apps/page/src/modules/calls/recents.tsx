@@ -100,11 +100,12 @@ const CallRow = ({ call, phones }: { call: Call; phones: PhoneType[] }) => {
           {number && <span className="sr-only">回拨 </span>}
           {callerName(call)}
         </span>
-        <span className="truncate text-[13px] text-muted-foreground">
+        {/* Wraps, because two numbers do not fit on one line. */}
+        <span className="text-[13px] wrap-anywhere break-keep text-muted-foreground">
           {[
             describeCall(call),
             call.name && call.number,
-            lineHint(phones, call.phoneId, call.sim),
+            lineHint(phones, call),
           ]
             .filter(Boolean)
             .join(" · ")}

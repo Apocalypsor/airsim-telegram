@@ -1,4 +1,4 @@
-import type { Phone, Sim } from "@server/types";
+import type { Call, Phone, Sim } from "@server/types";
 
 /** One way to call or text: a phone, or one SIM of a phone with several. */
 export interface Line {
@@ -50,13 +50,21 @@ export const pickLine = (
   lines.find(({ phone }) => phone.online) ??
   lines[0];
 
-/** Where something came from, or nothing when there is only one possibility. */
-export const lineHint = (phones: Phone[], phoneId: string, sim: string) => {
+/**
+ * The own number a call or message went through, or the phone and SIM when it
+ * is unknown. Nothing when there is only one possibility.
+ */
+export const lineHint = (
+  phones: Phone[],
+  { phoneId, sim, simNumber }: Pick<Call, "phoneId" | "sim" | "simNumber">,
+) => {
   const phone = phones.find(({ id }) => id === phoneId);
-  return [
-    phones.length > 1 && phone?.name,
-    phone && phone.sims.length > 1 && sim,
-  ]
+  const severalSims = phone !== undefined && phone.sims.length > 1;
+  // Named, because the number of the other party is often next to it.
+  if (simNumber && (phones.length > 1 || severalSims))
+    return `本机\u00a0${simNumber}`;
+
+  return [phones.length > 1 && phone?.name, severalSims && sim]
     .filter(Boolean)
     .join(" · ");
 };
@@ -66,5 +74,6 @@ export const callThrough = ({ phone, sim }: Line, number: string) => ({
   phoneId: phone.id,
   number,
   sim: sim ? simName(sim) : "",
+  simNumber: (sim ?? phone.sims[0])?.number ?? "",
   ...(sim ? { simId: sim.id } : {}),
 });

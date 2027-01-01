@@ -70,8 +70,20 @@ test("a phone that is online goes before one that is not", () => {
 });
 
 test("says where something came from only when there is a choice", () => {
-  expect(lineHint([single], "a52", "SIM 1")).toBe("");
-  expect(lineHint([dual], "moto", "SIM 1")).toBe("SIM 1");
-  expect(lineHint([single, dual], "a52", "SIM 1")).toBe("a52");
-  expect(lineHint([single, dual], "moto", "SIM 2")).toBe("moto · SIM 2");
+  const from = (phoneId: string, sim: string, simNumber = "") => ({
+    phoneId,
+    sim,
+    simNumber,
+  });
+  expect(lineHint([single], from("a52", "SIM 1", "+12125550100"))).toBe("");
+  expect(lineHint([dual], from("moto", "SIM 1", "+12125550100"))).toBe(
+    "本机\u00a0+12125550100",
+  );
+  expect(lineHint([single, dual], from("a52", "", "+12125550100"))).toBe(
+    "本机\u00a0+12125550100",
+  );
+
+  expect(lineHint([dual], from("moto", "SIM 1"))).toBe("SIM 1");
+  expect(lineHint([single, dual], from("a52", "SIM 1"))).toBe("a52");
+  expect(lineHint([single, dual], from("moto", "SIM 2"))).toBe("moto · SIM 2");
 });

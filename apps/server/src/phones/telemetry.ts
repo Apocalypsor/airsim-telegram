@@ -43,6 +43,17 @@ export const parseBattery = (value: unknown): Battery | null => {
 
 export const simLabel = (slot: number) => (slot >= 0 ? `SIM ${slot + 1}` : "");
 
+/**
+ * The own number behind a label. Without a label it can only be told when the
+ * phone has a single SIM.
+ */
+export const simNumber = (sims: Sim[], label: string) => {
+  const matches = label
+    ? sims.filter(({ slot }) => simLabel(slot) === label)
+    : sims;
+  return matches.length === 1 && matches[0] ? matches[0].number : "";
+};
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 

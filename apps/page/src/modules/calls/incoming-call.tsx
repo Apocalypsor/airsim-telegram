@@ -32,9 +32,7 @@ export const IncomingCall = ({ call, onIgnore }: IncomingCallProps) => {
         className="mx-auto max-w-md items-center gap-1 rounded-t-3xl px-5 pt-8 pb-[calc(var(--safe-bottom)+1.5rem)] text-center"
       >
         <SheetDescription className="text-[15px]">
-          {["来电", lineHint(phones, call.phoneId, call.sim)]
-            .filter(Boolean)
-            .join(" · ")}
+          {["来电", lineHint(phones, call)].filter(Boolean).join(" · ")}
         </SheetDescription>
         <SheetTitle className="max-w-full truncate text-[28px] font-semibold tracking-tight">
           {callerName(call)}
