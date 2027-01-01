@@ -18,7 +18,7 @@
     "typecheck": "bun check -b",
     "test": "bun test apps",
     "e2e": "bun --cwd tests/e2e start",
-    "db:generate": "drizzle-kit generate",
+    "db:generate": "cd apps/server && drizzle-kit generate",
     "prepare": "husky"
   },
   "lint-staged": {

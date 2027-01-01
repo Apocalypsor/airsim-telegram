@@ -17,7 +17,7 @@
 docker login ghcr.io -u <GitHub 用户名>
 ```
 
-把 `compose.yaml` 和 `.env.example` 放到服务器的一个目录里：
+把 [`deploy`](../deploy) 里的 `compose.yaml` 和 `.env.example` 放到服务器的一个目录里：
 
 ```sh
 cp .env.example .env

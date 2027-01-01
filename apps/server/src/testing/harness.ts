@@ -1,3 +1,4 @@
+import { spyOn } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +8,9 @@ import { startServer } from "@server/server";
 import { FakePage } from "@server/testing/page";
 import { FakePhone } from "@server/testing/phone";
 import { signInitData, startFakeTelegram } from "@server/testing/telegram";
+
+// Structured logs would bury the test report.
+spyOn(console, "info").mockImplementation(() => {});
 
 export const OWNER = 1001;
 export const BOT_TOKEN = "42:test";

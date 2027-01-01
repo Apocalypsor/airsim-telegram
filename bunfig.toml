@@ -1,2 +1,0 @@
-[test]
-preload = ["./apps/server/src/testing/quiet.ts"]

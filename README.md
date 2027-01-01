@@ -44,6 +44,8 @@ bun run e2e              # 自动启动一个临时安卓模拟器
 | `apps/page` | Telegram 小程序 |
 | `apps/android` | 安卓端 |
 | `tests/e2e` | 端到端测试 |
+| `deploy` | 镜像和部署配置 |
+| `docs` | 规划、协议、部署和验收说明 |
 
 - [规划](docs/plan.md)：做什么、不做什么、为什么这样设计
 - [协议](docs/protocol.md)：手机、服务端、小程序之间的接口

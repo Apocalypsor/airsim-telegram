@@ -40,6 +40,7 @@ flowchart LR
 | `apps/page` | Mini App：React、shadcn/ui、TanStack Router 和 Query、Tailwind |
 | `apps/android` | 安卓 App：Java，改自 AirSIM，用 shell 脚本直接构建 |
 | `tests/e2e` | 端到端测试：安卓模拟器 + 真浏览器 + 假 Telegram + 假音频桥 |
+| `deploy` | Dockerfile、Compose 配置和环境变量示例 |
 
 服务端一个进程、一个端口，同时提供手机接口、Mini App 接口和静态页面，打包成一个 Docker 镜像。
 

@@ -8,7 +8,10 @@
 - `apps/page`：Telegram Mini App。React、shadcn/ui、TanStack Router 和 Query、Tailwind。
 - `apps/android`：安卓端。Java，改自 AirSIM，不用 Gradle，`build.sh` 直接调 Android SDK 工具。
 - `tests/e2e`：端到端测试。
+- `deploy`：Dockerfile、Compose 配置和环境变量示例。构建镜像要在根目录运行 `docker buildx build -f deploy/Dockerfile .`。
 - `docs`：当前有效的规划、协议、部署和验收说明。不写历史过程。
+
+根目录只放工具必须在那里找到的文件，其他配置放进用它的目录。
 
 ## 命令
 

@@ -12,7 +12,7 @@ COPY tests/e2e/package.json tests/e2e/package.json
 
 FROM manifests AS page
 RUN bun install --frozen-lockfile --ignore-scripts --filter @airsim-telegram/page --filter @airsim-telegram/server
-COPY tsconfig.base.json tsconfig.json ./
+COPY tsconfig.json ./
 COPY apps apps
 RUN bun run build
 
@@ -29,7 +29,7 @@ RUN mkdir -p /data && chown bun:bun /data
 COPY --from=dependencies /app/node_modules node_modules
 COPY --from=dependencies /app/apps/server/node_modules apps/server/node_modules
 COPY --from=page /app/apps/page/dist page
-COPY package.json tsconfig.base.json LICENSE NOTICE THIRD_PARTY_NOTICES.md ./
+COPY package.json tsconfig.json LICENSE NOTICE THIRD_PARTY_NOTICES.md ./
 COPY apps/server apps/server
 
 USER bun

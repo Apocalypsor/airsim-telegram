@@ -1,7 +1,6 @@
 *
 !package.json
 !bun.lock
-!tsconfig.base.json
 !tsconfig.json
 !LICENSE
 !NOTICE
@@ -14,3 +13,4 @@ apps/android
 **/*.test.ts
 **/*.test.tsx
 apps/server/src/testing
+apps/server/drizzle.config.ts

@@ -10,7 +10,6 @@
       "apps/**",
       "tests/**",
       "*.json",
-      "*.ts",
       "!apps/server/migrations",
       "!**/routeTree.gen.ts"
     ]
