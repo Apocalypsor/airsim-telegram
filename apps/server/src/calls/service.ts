@@ -89,6 +89,12 @@ export class CallService {
     }
   }
 
+  /** Keeps the calls in the database; `resume` continues with them. */
+  stop() {
+    for (const session of this.sessions.values()) clearTimers(session);
+    this.sessions.clear();
+  }
+
   // Reports from the phone
 
   incoming(phone: PhoneRow, incoming: IncomingCall) {
@@ -412,10 +418,7 @@ export class CallService {
 
   /** Forgets the call once neither side has anything left to do. */
   private release(session: CallSession) {
-    clearTimeout(session.answerRetry);
-    clearTimeout(session.answerDeadline);
-    clearTimeout(session.clientGrace);
-    clearTimeout(session.agentGrace);
+    clearTimers(session);
     this.sessions.delete(session.call.id);
     session.agent?.close(1000, "call ended");
     session.agent = null;
@@ -608,6 +611,13 @@ export class CallService {
     return this.db.select().from(calls).where(eq(calls.id, id)).get();
   }
 }
+
+const clearTimers = (session: CallSession) => {
+  clearTimeout(session.answerRetry);
+  clearTimeout(session.answerDeadline);
+  clearTimeout(session.clientGrace);
+  clearTimeout(session.agentGrace);
+};
 
 const identity = (call: CallRow): CallIdentity => ({
   call_id: call.agentCallId,

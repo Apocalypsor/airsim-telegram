@@ -146,6 +146,12 @@ export class CommandQueue {
     this.channels.delete(phoneId);
   }
 
+  stop() {
+    for (const { pending } of this.channels.values())
+      for (const { timer } of pending.values()) clearTimeout(timer);
+    this.channels.clear();
+  }
+
   private channel(phone: { id: string; agentId: string }) {
     let channel = this.channels.get(phone.id);
 

@@ -78,6 +78,9 @@ export const startServer = (config: Config, timing?: CallTiming) => {
     port: server.port,
     bot,
     async stop() {
+      // Closing the sockets would otherwise start hanging up live calls.
+      calls.stop();
+      commands.stop();
       phones.stop();
       await Promise.allSettled([bot.stop(), server.stop(true)]);
       database.close();
