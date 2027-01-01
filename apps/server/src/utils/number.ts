@@ -11,6 +11,8 @@ export const normalizeNumber = (value: string) => {
  */
 export const sameNumber = (left: string, right: string) => {
   if (left === right) return true;
+  // Both say which country they belong to, so these are two different people.
+  if (left.startsWith("+") && right.startsWith("+")) return false;
 
   const [a, b] = [left, right].map((value) => value.replace(/\D/g, ""));
   if (!a || !b || a.length < 10 || b.length < 10) return false;

@@ -1,11 +1,10 @@
-import { randomUUID } from "node:crypto";
-import { autoRetry } from "@grammyjs/auto-retry";
 import type { CallService } from "@server/calls/service";
 import type { Config } from "@server/config";
 import type { Events } from "@server/events";
 import { extractCode } from "@server/messages/code";
 import type { MessageService } from "@server/messages/service";
 import type { PhoneService } from "@server/phones/service";
+import { persist } from "@server/telegram/persist";
 import { callerOf, callText, messageText } from "@server/telegram/text";
 import type { Call, Message } from "@server/types";
 import { AppError } from "@server/utils/errors";
@@ -23,12 +22,18 @@ interface Services {
 
 const REJECT = "reject:";
 const UNCHANGED = "message is not modified";
+/** An SMS older than this is being caught up on, which is no reason to ring. */
+const RECENT_MS = 15 * 60_000;
+/** Any fixed UUID; it only keeps our IDs apart from other uses of UUIDv5. */
+const REPLY_IDS = "6f0d8c1e-52a4-4f0b-9a53-0c6e1f7d2b48";
 
 /** The owner's private chat: notifications out, quick actions in. */
 export class TelegramBot {
   username = "";
   private readonly bot: Bot;
   private readonly owner: number;
+  private readonly stopped = new AbortController();
+  private announcing = false;
   /** Updates of one call run in order, so an edit never overtakes the send. */
   private readonly callQueues = new Map<string, Promise<void>>();
   /** SMS sent by replying in the chat, by message ID. */
@@ -40,19 +45,17 @@ export class TelegramBot {
     this.bot = new Bot(config.botToken, {
       client: { apiRoot: config.telegramApiUrl },
     });
-    this.bot.api.config.use(
-      autoRetry({ maxRetryAttempts: 5, maxDelaySeconds: 60 }),
-    );
+    this.bot.api.config.use(persist(this.stopped.signal));
 
     this.handleUpdates();
 
-    events.on("call", (call) => this.queueCall(call));
-    events.on("message", (message, silent) => {
-      const task =
-        message.direction === "in"
-          ? this.notifyMessage(message, silent)
-          : this.reportOutgoing(message);
-      task.catch(reportFailure("message"));
+    events.on("call", ({ id, direction }) => {
+      // Outgoing calls start on screen; the chat has nothing to add.
+      if (direction === "in") this.queueCall(id);
+    });
+    events.on("message", (message) => {
+      if (message.direction === "in") void this.announceMessages();
+      else this.reportOutgoing(message).catch(reportFailure("message"));
     });
     events.on("phonePaired", (phone) => {
       this.say(
@@ -73,10 +76,14 @@ export class TelegramBot {
     log("telegram_started", { bot: this.username });
 
     this.setUp().catch(reportFailure("setup"));
+    // What a restart kept from reaching the chat.
+    void this.announceMessages();
+    for (const id of this.services.calls.unannounced()) this.queueCall(id);
     await this.bot.start({ allowed_updates: ["message", "callback_query"] });
   }
 
   async stop() {
+    this.stopped.abort();
     await this.bot.stop();
   }
 
@@ -136,8 +143,11 @@ export class TelegramBot {
     });
 
     this.bot.on("message:text", async (context) => {
+      const { message_id, date, text } = context.message;
       const target = context.message.reply_to_message?.message_id;
-      const original = target ? messages.byTelegramMessage(target) : null;
+      const original = target
+        ? messages.byTelegramMessage(this.reference(target))
+        : null;
 
       if (!original) {
         await context.reply("要回短信，请直接回复那条短信通知。", {
@@ -146,21 +156,27 @@ export class TelegramBot {
         return;
       }
 
-      const id = randomUUID();
-      this.replies.set(id, context.message.message_id);
+      // Telegram repeats an update it got no confirmation for. The same
+      // message must then lead to the same SMS.
+      const id = Bun.randomUUIDv5(
+        `${this.reference(message_id)}:${date}`,
+        REPLY_IDS,
+      );
+      this.replies.set(id, message_id);
 
       try {
         messages.send({
           id,
           phoneId: original.phoneId,
           to: original.peer,
-          body: context.message.text,
+          body: text,
+          sim: original.sim,
         });
       } catch (error) {
         this.replies.delete(id);
         if (!(error instanceof AppError)) throw error;
         await context.reply(`⚠️ 没有发出：${error.message}`, {
-          reply_parameters: { message_id: context.message.message_id },
+          reply_parameters: { message_id },
         });
       }
     });
@@ -168,7 +184,39 @@ export class TelegramBot {
     this.bot.catch(({ error }) => reportFailure("update")(error));
   }
 
-  private async notifyMessage(message: Message, silent: boolean) {
+  /**
+   * Message IDs start over with another bot, and a reply must never reach
+   * whoever had the same number before. The token begins with the bot's ID.
+   */
+  private reference(messageId: number) {
+    return `${this.services.config.botToken.split(":")[0]}:${messageId}`;
+  }
+
+  /**
+   * Brings every SMS into the chat, one at a time and oldest first. The
+   * database knows what is missing, so nothing is lost in a restart.
+   */
+  private async announceMessages() {
+    if (this.announcing) return;
+    this.announcing = true;
+    const failed = new Set<string>();
+
+    while (!this.stopped.signal.aborted) {
+      const message = this.services.messages
+        .unannounced()
+        .find(({ id }) => !failed.has(id));
+      if (!message) break;
+
+      await this.announceMessage(message).catch((error) => {
+        failed.add(message.id);
+        reportFailure("message")(error);
+      });
+    }
+
+    this.announcing = false;
+  }
+
+  private async announceMessage(message: Message) {
     const keyboard = new InlineKeyboard();
     const code = extractCode(message.body);
 
@@ -183,12 +231,15 @@ export class TelegramBot {
       this.owner,
       messageText(message),
       {
-        disable_notification: silent,
+        disable_notification: Date.now() - message.at > RECENT_MS,
         link_preview_options: { is_disabled: true },
         reply_markup: keyboard,
       },
     );
-    this.services.messages.setTelegramMessage(message.id, sent.message_id);
+    this.services.messages.setTelegramMessage(
+      message.id,
+      this.reference(sent.message_id),
+    );
   }
 
   /** Failures always reach the chat; success only matters for a chat reply. */
@@ -209,10 +260,7 @@ export class TelegramBot {
       ]);
   }
 
-  private queueCall({ id, direction }: Call) {
-    // Outgoing calls start on screen; the chat has nothing to add.
-    if (direction === "out") return;
-
+  private queueCall(id: string) {
     const task = (this.callQueues.get(id) ?? Promise.resolve())
       .then(() => this.syncCall(id))
       .catch(reportFailure("call"))
@@ -226,18 +274,19 @@ export class TelegramBot {
   private async syncCall(id: string) {
     const { calls, phones } = this.services;
     const call = calls.get(id);
-    const messageId = calls.telegramMessage(id);
+    const shown = calls.telegramMessage(id);
+    const messageId = Number(shown?.split(":")[1]);
     const phone = phones.list().find(({ id }) => id === call.phoneId);
     const text = callText(call, phone);
     const keyboard = this.callKeyboard(call);
 
-    if (!messageId) {
+    if (shown !== this.reference(messageId)) {
       // Telegram was unreachable while it rang; only a missed call is still news.
       if (call.phase === "ended" && call.outcome !== "missed") return;
       const sent = await this.bot.api.sendMessage(this.owner, text, {
         reply_markup: keyboard,
       });
-      calls.setTelegramMessage(id, sent.message_id);
+      calls.setTelegramMessage(id, this.reference(sent.message_id));
       return;
     }
 

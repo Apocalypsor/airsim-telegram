@@ -1,14 +1,16 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { eventually, startHarness } from "@server/testing/harness";
+import {
+  eventually,
+  type Harness,
+  startHarness,
+  withDirectory,
+} from "@server/testing/harness";
 import type { FakePage } from "@server/testing/page";
 import type { FakePhone } from "@server/testing/phone";
 import type { Message, Thread } from "@server/types";
 
-let app: Awaited<ReturnType<typeof startHarness>>;
+let app: Harness;
 let phone: FakePhone;
 let page: FakePage;
 
@@ -97,6 +99,57 @@ describe("receiving", () => {
     app.telegram.broken.clear();
     await eventually(() => notices().length, 15_000);
   }, 20_000);
+
+  test("a restart during a Telegram outage does not lose the news", () =>
+    withDirectory(async (dataDirectory) => {
+      const before = await startHarness({ dataDirectory });
+      const device = await before.phone();
+      before.telegram.broken.add("sendMessage");
+      await device.receiveSms({ content: "一" });
+      await device.receiveSms({ content: "二" });
+      const call = await device.ring("+12125550177");
+      await device.report(call, "ended");
+      await before.stop();
+
+      const after = await startHarness({ dataDirectory });
+      const texts = () => after.telegram.messages.map(({ text }) => text);
+      await eventually(() => texts().length === 3);
+      await Bun.sleep(50);
+      expect(texts().filter((text) => text.startsWith("💬"))).toEqual([
+        expect.stringContaining("一"),
+        expect.stringContaining("二"),
+      ]);
+      expect(texts()).toContainEqual(expect.stringMatching(/^📵 未接来电/));
+      await after.stop();
+
+      // Once shown, never again.
+      const third = await startHarness({ dataDirectory });
+      await eventually(() => third.telegram.calls.includes("setMyCommands"));
+      await Bun.sleep(50);
+      expect(third.telegram.messages).toEqual([]);
+      await third.stop();
+    }));
+
+  test("a phone with a wrong clock does not lose its SMS", async () => {
+    const ahead = Date.now() + 3 * 60 * 60_000;
+    const response = await phone.receiveSms({
+      received_at_ms: ahead,
+      timestamp: new Date(ahead).toISOString(),
+    });
+    expect(response.status).toBe(202);
+    const [thread] = await threads();
+    expect(thread?.lastMessage.at).toBeLessThanOrEqual(Date.now());
+  });
+
+  test("the same digits in two countries are two people", async () => {
+    await phone.receiveSms({ sender: "+17911123456" });
+    const { body } = await write({ to: "+447911123456" });
+    expect(body.peer).toBe("+447911123456");
+    await eventually(() => sent().length);
+    expect(sent()[0]?.number).toBe("+447911123456");
+    // Now the short form could mean either of them.
+    expect((await write({ to: "7911123456" })).body.peer).toBe("7911123456");
+  });
 
   test("the same person in another number format stays one thread", async () => {
     await phone.receiveSms({ sender: "+12125550199" });
@@ -187,43 +240,59 @@ describe("sending", () => {
     expect(sent()).toHaveLength(0);
   });
 
-  test("an SMS interrupted by a restart is finished, not repeated", async () => {
-    const directory = mkdtempSync(join(tmpdir(), "airsim-telegram-"));
-    const before = await startHarness({ dataDirectory: directory });
-    const device = await before.phone();
-    device.handle = () => null;
-    const id = randomUUID();
-    await before.page().request("POST", "/messages", {
-      id,
-      phoneId: device.id,
-      to: "10086",
-      body: "1",
-    });
-    await eventually(() => device.executed.length);
-    await before.stop();
+  test("an SMS interrupted by a restart is finished, not repeated", () =>
+    withDirectory(async (dataDirectory) => {
+      const before = await startHarness({ dataDirectory });
+      const device = await before.phone();
+      device.handle = () => null;
+      const id = randomUUID();
+      await before.page().request("POST", "/messages", {
+        id,
+        phoneId: device.id,
+        to: "10086",
+        body: "1",
+      });
+      await eventually(() => device.executed.length);
+      await before.stop();
 
-    const after = await startHarness({ dataDirectory: directory });
-    const client = after.page();
-    device.origin = after.origin;
-    // The phone remembers that it has already sent this one.
-    device.remember(id, { status: "completed" });
-    await device.connect();
-    await eventually(async () => {
-      const { body } = await client.request<Thread[]>("GET", "/threads");
-      return body[0]?.lastMessage.status === "sent";
-    });
-    expect(device.executed).toHaveLength(1);
-    await after.stop();
-    rmSync(directory, { recursive: true });
+      const after = await startHarness({ dataDirectory });
+      const client = after.page();
+      device.origin = after.origin;
+      // The phone remembers that it has already sent this one.
+      device.remember(id, { status: "completed" });
+      await device.connect();
+      await eventually(async () => {
+        const { body } = await client.request<Thread[]>("GET", "/threads");
+        return body[0]?.lastMessage.status === "sent";
+      });
+      expect(device.executed).toHaveLength(1);
+      await after.stop();
+    }));
+
+  test("says so when the phone cannot know whether it was sent", async () => {
+    phone.handle = () => ({ status: "failed", error: "result_unknown" });
+    const { body } = await write();
+    await eventually(() => lastState(body.id)?.status === "failed");
+    expect(lastState(body.id)?.error).toBe("手机没有确认，不确定有没有发出");
   });
 });
 
 describe("replying in the chat", () => {
+  /**
+   * The notice of an SMS that the server is ready to take a reply to. Notices
+   * go out one by one, so the next one proves that this one is on record.
+   */
+  const replyable = async (fields: object = {}, device = phone, at = app) => {
+    await device.receiveSms({ content: "在吗", ...fields });
+    await device.receiveSms({ content: "下一条", sim_slot: "SIM 2" });
+    const find = (content: string) =>
+      at.telegram.messages.find(({ text }) => text.endsWith(content));
+    await eventually(() => find("下一条"));
+    return eventually(() => find("在吗"));
+  };
+
   test("answers the SMS it replies to", async () => {
-    await phone.receiveSms();
-    const notice = await eventually(() => notices()[0]);
-    await eventually(() => notice.message_id);
-    await Bun.sleep(20);
+    const notice = await replyable();
     const reply = app.telegram.write("马上到", { replyTo: notice.message_id });
     await eventually(() => sent().length);
     expect(sent()[0]).toMatchObject({
@@ -232,6 +301,43 @@ describe("replying in the chat", () => {
     });
     await eventually(() => app.telegram.reactions.get(reply) === "👍");
   });
+
+  test("one reply is one SMS, even when Telegram repeats it", async () => {
+    const notice = await replyable();
+    const reply = app.telegram.write("马上到", { replyTo: notice.message_id });
+    await eventually(() => app.telegram.reactions.get(reply));
+    app.telegram.repeatUpdate();
+    app.telegram.write("/start");
+    await eventually(() =>
+      app.telegram.messages.find(({ text }) => text.includes("直接回信")),
+    );
+    expect(sent()).toHaveLength(1);
+  });
+
+  test("uses the SIM of the SMS it replies to", async () => {
+    const notice = await replyable({ sim_slot: "SIM 1" });
+    app.telegram.write("好", { replyTo: notice.message_id });
+    await eventually(() => sent().length);
+    expect(sent()[0]?.sim_account).toBe("sim-a");
+  });
+
+  test("a new bot does not mistake its messages for those of the old one", () =>
+    withDirectory(async (dataDirectory) => {
+      const before = await startHarness({ dataDirectory });
+      const notice = await replyable({}, await before.phone(), before);
+      await before.stop();
+
+      const after = await startHarness({ dataDirectory, botToken: "43:test" });
+      after.telegram.write("给别人的", { replyTo: notice.message_id });
+      await eventually(() =>
+        after.telegram.messages.find(({ text }) => text.includes("请直接回复")),
+      );
+      expect(
+        (await after.page().request<Thread[]>("GET", "/threads")).body[0]
+          ?.lastMessage.direction,
+      ).toBe("in");
+      await after.stop();
+    }));
 
   test("never sends text that is not a reply, or from someone else", async () => {
     await phone.receiveSms();

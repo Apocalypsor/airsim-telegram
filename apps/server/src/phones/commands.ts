@@ -24,9 +24,25 @@ export type AgentCommand =
   | { type: "call_control"; action: "reject" | "end"; call: CallIdentity };
 
 export interface CommandResult {
-  status: "completed" | "failed" | "expired";
+  /**
+   * `expired` leaves open whether the phone acted on the command; with
+   * `undelivered` it is certain that the phone never saw it.
+   */
+  status: "completed" | "failed" | "expired" | "undelivered";
   error: string;
 }
+
+/** What the phone answers when it cannot give a plain result. */
+export const PhoneError = {
+  /** The call to act on is known to be over. */
+  callEnded: "call_ended",
+  /** The phone cannot tell which call is meant. */
+  noSuchCall: "call_mismatch",
+  /** The command may have been carried out before the app was restarted. */
+  resultUnknown: "result_unknown",
+  /** Somebody picked up on the phone itself. */
+  answeredOnPhone: "answered_on_phone",
+} as const;
 
 export interface CommandSocket {
   send(text: string): void;
@@ -35,6 +51,8 @@ export interface CommandSocket {
 
 interface Pending {
   payload: string;
+  /** Handed to the phone at least once, whether or not it arrived. */
+  delivered: boolean;
   resolve: (result: CommandResult) => void;
   result: Promise<CommandResult>;
   timer: Timer;
@@ -58,11 +76,13 @@ const MAX_PULL = 16;
 export class CommandQueue {
   private readonly channels = new Map<string, Channel>();
 
+  /** `delivered` says that the phone may know the command from before. */
   run(
     phone: { id: string; agentId: string },
     id: string,
     command: AgentCommand,
     lifetimeMs: number,
+    delivered = false,
   ): Promise<CommandResult> {
     const channel = this.channel(phone);
     const existing = channel.pending.get(id);
@@ -78,29 +98,34 @@ export class CommandQueue {
 
     channel.pending.set(id, {
       payload,
+      delivered: delivered || channel.socket !== null,
       result: promise,
       resolve,
-      timer: setTimeout(
-        () => this.settle(channel, id, { status: "expired", error: "" }),
-        lifetimeMs,
-      ),
+      timer: setTimeout(() => this.expire(channel, id), lifetimeMs),
     });
     channel.socket?.send(payload);
 
     return promise;
   }
 
-  /** Withdraws a command the phone has not confirmed. */
-  cancel(phoneId: string, id: string) {
+  /** Takes a command back. True when the phone has certainly not seen it. */
+  withdraw(phoneId: string, id: string): boolean {
     const channel = this.channels.get(phoneId);
-    if (channel) this.settle(channel, id, { status: "expired", error: "" });
+    const pending = channel?.pending.get(id);
+    if (!channel || !pending) return false;
+
+    this.expire(channel, id);
+    return !pending.delivered;
   }
 
   connect(phone: { id: string; agentId: string }, socket: CommandSocket) {
     const channel = this.channel(phone);
     channel.socket?.close(4001, "replaced by a newer connection");
     channel.socket = socket;
-    for (const { payload } of channel.pending.values()) socket.send(payload);
+    for (const pending of channel.pending.values()) {
+      pending.delivered = true;
+      socket.send(pending.payload);
+    }
     log("phone_connected", { phone: tag(phone.id) });
   }
 
@@ -119,7 +144,10 @@ export class CommandQueue {
   pull(phoneId: string): unknown[] {
     return [...(this.channels.get(phoneId)?.pending.values() ?? [])]
       .slice(0, MAX_PULL)
-      .map(({ payload }) => JSON.parse(payload));
+      .map((pending) => {
+        pending.delivered = true;
+        return JSON.parse(pending.payload);
+      });
   }
 
   complete(phoneId: string, value: unknown) {
@@ -141,8 +169,7 @@ export class CommandQueue {
     const channel = this.channels.get(phoneId);
     if (!channel) return;
     channel.socket?.close(4003, "unbound");
-    for (const id of [...channel.pending.keys()])
-      this.settle(channel, id, { status: "expired", error: "" });
+    for (const id of [...channel.pending.keys()]) this.expire(channel, id);
     this.channels.delete(phoneId);
   }
 
@@ -161,6 +188,14 @@ export class CommandQueue {
     }
 
     return channel;
+  }
+
+  private expire(channel: Channel, id: string) {
+    const delivered = channel.pending.get(id)?.delivered;
+    this.settle(channel, id, {
+      status: delivered ? "expired" : "undelivered",
+      error: "",
+    });
   }
 
   private settle(channel: Channel, id: string, result: CommandResult) {

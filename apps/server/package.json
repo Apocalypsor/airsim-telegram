@@ -3,7 +3,6 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@grammyjs/auto-retry": "^2.0.2",
     "drizzle-orm": "^0.45.4",
     "elysia": "^1.4.34",
     "grammy": "^1.48.1"

@@ -179,6 +179,7 @@ export class FakePhone {
 
 export class FakeMedia {
   readonly controls: { action: string; command_id: string }[] = [];
+  /** Without the silence an open microphone sends all the time. */
   readonly frames: Uint8Array[] = [];
   closeCode = 0;
   readonly ready: Promise<void>;
@@ -189,7 +190,10 @@ export class FakeMedia {
     this.socket.binaryType = "arraybuffer";
     this.socket.onmessage = ({ data }) => {
       if (typeof data === "string") this.controls.push(JSON.parse(data));
-      else this.frames.push(new Uint8Array(data as ArrayBuffer));
+      else {
+        const frame = new Uint8Array(data as ArrayBuffer);
+        if (frame.some((byte) => byte !== 0)) this.frames.push(frame);
+      }
     };
     this.socket.onclose = ({ code }) => {
       this.closeCode = code;

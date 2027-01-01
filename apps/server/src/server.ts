@@ -6,7 +6,7 @@ import { Events } from "@server/events";
 import { agentRoutes } from "@server/http/agent";
 import { appRoutes } from "@server/http/app";
 import { pageHandler } from "@server/http/page";
-import { createSockets } from "@server/http/sockets";
+import { createSockets, type defaultLiveness } from "@server/http/sockets";
 import { MessageService } from "@server/messages/service";
 import { CommandQueue } from "@server/phones/commands";
 import { PhoneService } from "@server/phones/service";
@@ -17,7 +17,11 @@ import { Elysia } from "elysia";
 const MAX_BODY_BYTES = 64 * 1024;
 
 /** Wires everything together and starts listening. */
-export const startServer = (config: Config, timing?: CallTiming) => {
+export const startServer = (
+  config: Config,
+  timing?: CallTiming,
+  liveness?: typeof defaultLiveness,
+) => {
   const database = openDatabase(
     config.dataDirectory === ":memory:"
       ? ":memory:"
@@ -53,7 +57,10 @@ export const startServer = (config: Config, timing?: CallTiming) => {
         authorize,
       }),
     );
-  const sockets = createSockets({ events, phones, calls, commands, authorize });
+  const sockets = createSockets(
+    { events, phones, calls, commands, authorize },
+    liveness,
+  );
   const page = pageHandler(config.pageDirectory);
 
   const server = Bun.serve({
@@ -80,6 +87,7 @@ export const startServer = (config: Config, timing?: CallTiming) => {
     async stop() {
       // Closing the sockets would otherwise start hanging up live calls.
       calls.stop();
+      sockets.stop();
       commands.stop();
       phones.stop();
       await Promise.allSettled([bot.stop(), server.stop(true)]);

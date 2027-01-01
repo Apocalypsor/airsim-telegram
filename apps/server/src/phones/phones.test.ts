@@ -3,6 +3,7 @@ import { PairingCodes } from "@server/phones/pairing";
 import {
   BOT_TOKEN,
   eventually,
+  type Harness,
   OWNER,
   startHarness,
 } from "@server/testing/harness";
@@ -11,7 +12,7 @@ import { FakePhone } from "@server/testing/phone";
 import { signInitData } from "@server/testing/telegram";
 import type { Phone, Thread } from "@server/types";
 
-let app: Awaited<ReturnType<typeof startHarness>>;
+let app: Harness;
 
 beforeEach(async () => {
   app = await startHarness();
@@ -105,8 +106,12 @@ describe("pairing", () => {
     now = 10 * 60_000;
     expect(() => codes.redeem(code)).toThrow("配对码不对或已过期");
 
+    // Guessing while there is nothing to guess does not lock the owner out.
+    for (let attempt = 0; attempt < 2000; attempt++)
+      expect(() => codes.redeem("wrong")).toThrow("配对码不对");
+
     const fresh = codes.create().code;
-    for (let attempt = 0; attempt < 19; attempt++)
+    for (let attempt = 0; attempt < 1000; attempt++)
       expect(() => codes.redeem("wrong")).toThrow("配对码不对");
     expect(() => codes.redeem(fresh)).toThrow("尝试次数过多");
     now += 11 * 60_000;

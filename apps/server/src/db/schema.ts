@@ -43,12 +43,13 @@ export const messages = sqliteTable(
     error: text("error"),
     unread: integer("unread", { mode: "boolean" }).notNull(),
     at: integer("at").notNull(),
-    telegramMessageId: integer("telegram_message_id"),
+    /** Where the chat shows it: `<bot ID>:<message ID>`. */
+    telegramMessage: text("telegram_message"),
   },
   (table) => [
     uniqueIndex("messages_delivery").on(table.phoneId, table.deliveryId),
     index("messages_thread").on(table.phoneId, table.peer, table.at),
-    index("messages_telegram").on(table.telegramMessageId),
+    index("messages_telegram").on(table.telegramMessage),
   ],
 );
 
@@ -74,7 +75,12 @@ export const calls = sqliteTable(
     at: integer("at").notNull(),
     answeredAt: integer("answered_at"),
     endedAt: integer("ended_at"),
-    telegramMessageId: integer("telegram_message_id"),
+    /**
+     * What the phone was asked to do with the call and has not confirmed. It
+     * must survive a restart, or nobody would hang the call up.
+     */
+    unconfirmed: text("unconfirmed").$type<"answer" | "reject" | "end">(),
+    telegramMessage: text("telegram_message"),
   },
   (table) => [index("calls_at").on(table.at)],
 );

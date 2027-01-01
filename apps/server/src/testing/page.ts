@@ -1,12 +1,18 @@
+import { randomUUID } from "node:crypto";
 import { opened } from "@server/testing/phone";
 import type { ClientCommand, ServerEvent } from "@server/types";
 
+const SILENCE = new Uint8Array(320);
+
 /** One open Mini App page, without the user interface. */
 export class FakePage {
+  /** Kept when the page reconnects. */
+  readonly id = randomUUID();
   readonly events: ServerEvent[] = [];
   readonly frames: Uint8Array[] = [];
   closeCode = 0;
   private socket?: WebSocket;
+  private microphone?: Timer;
 
   constructor(
     private readonly origin: string,
@@ -30,6 +36,7 @@ export class FakePage {
   }
 
   async connect() {
+    clearInterval(this.microphone);
     const socket = new WebSocket(
       `${this.origin.replace(/^http/, "ws")}/api/ws`,
     );
@@ -41,9 +48,16 @@ export class FakePage {
     };
     socket.onclose = ({ code }) => {
       this.closeCode = code;
+      clearInterval(this.microphone);
     };
     await opened(socket);
-    this.send({ type: "auth", initData: this.initData });
+    this.send({ type: "auth", initData: this.initData, page: this.id });
+    this.microphone = setInterval(() => this.speak(SILENCE), 20);
+  }
+
+  /** What iOS does to a page in the background; the connection stays open. */
+  suspend() {
+    clearInterval(this.microphone);
   }
 
   send(command: ClientCommand) {
@@ -55,6 +69,7 @@ export class FakePage {
   }
 
   close() {
+    clearInterval(this.microphone);
     this.socket?.close();
   }
 

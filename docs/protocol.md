@@ -35,11 +35,15 @@ POST /v1/pair
 
 短信字段：`delivery_id`（去重用）、`sender`、`content`、`sim_slot`（如 `SIM 1`）、`timestamp`、`received_at_ms`，可选 `sender_name`。格式不对返回 `400 {"error":"invalid incoming SMS"}`，手机会丢弃这条，所以这句文字不能改。
 
+手机时间不准也不丢短信：晚于服务器当前时间的按收到时算。
+
 来电字段：`call_id`、`call_uuid`、`generation`、`call_secret`、`number`、`caller_name`、`slot_index`、`issued_at`、`expires_at`。
 
 未知通话返回 404，已结束的通话返回 410，手机据此停止重试。`ended` 可能上报两次。未接来电由服务端根据状态判断，手机不单独上报。
 
 服务端必须在域名根路径上，手机的命令连接不带额外路径。
+
+服务端每 10 秒 ping 一次所有 WebSocket，30 秒什么都没收到就断开。
 
 ### 命令
 
@@ -58,14 +62,25 @@ POST /v1/pair
 | `dtmf` | `number`（一位按键）、`call` |
 | `call_control` | `action`：`reject` 或 `end`、`call` |
 
-连接断开期间手机改用 `POST /v2/commands/pull` 和 `/v2/commands/complete`。同一个 `command_id` 重复下发时，手机返回缓存的结果，不会执行两次。
+连接断开期间手机改用 `POST /v2/commands/pull` 和 `/v2/commands/complete`。同一个 `command_id` 重复下发时，手机返回缓存的结果，不会执行两次。拨号和发短信的 ID 在执行前先写入磁盘，App 重启后也不会再执行。
+
+`error` 通常是给用户看的文字，下面几个是服务端要区别对待的代码：
+
+| `error` | 含义 | 服务端的处理 |
+| --- | --- | --- |
+| `call_ended` | 认得这通电话，已经结束了 | 算挂断成功 |
+| `call_mismatch` | 认不出是哪通电话 | 不算成功：重试几次后提醒用户 |
+| `answered_on_phone` | 有人在手机上接了，不是服务端接的 | 放手，不挂断 |
+| `result_unknown` | 拨号或短信可能已经执行，结果丢了 | 告诉用户不确定；拨号还要再挂断一次 |
 
 ### 通话音频
 
 `GET /v1/calls/:callUUID/connect?role=agent&token=<call_secret>`
 
+服务端确认手机已挂断之前，这条连接一直能连上，之后返回 410。手机收到 410 会忘掉这通电话，就没法再挂断它了。
+
 - **二进制帧**：PCM，8 kHz、单声道、16 位小端，每 20 ms 一帧共 320 字节，可以多帧合并。
-- **文本帧，服务端发**：`{"action":"answer", …}`。来电时表示接听；拨出时表示“可以开始准备音频”。
+- **文本帧，服务端发**：`{"action":"answer", …}`。来电时表示接听；拨出时表示“可以开始准备音频”；已接通时用来问是谁接的，回 `answer_ok` 表示是服务端接的。
 - **文本帧，手机发**：`{"status": …}`。
 
 | `status` | 含义 |
@@ -75,7 +90,7 @@ POST /v1/pair
 | `active` | 运营商已接通 |
 | `early_media_ready_v1` | 接通前的回铃音已可播放 |
 | `answer_unavailable` | 音频桥不可用，没有接听 |
-| `action_error` | 其他失败，`message` 是原因，`call_not_ready` 可以稍后重试 |
+| `action_error` | 其他失败，`message` 是原因。`call_not_ready` 可以稍后重试，`answered_on_phone` 见上表 |
 
 ## 应用接口
 
@@ -85,7 +100,7 @@ POST /v1/pair
 | --- | --- |
 | `GET /api/session` | 机器人用户名和手机列表 |
 | `POST /api/pairings` | 生成配对码 |
-| `DELETE /api/phones/:id` | 解绑手机 |
+| `DELETE /api/phones/:id` | 解绑手机，通话中返回 409 |
 | `GET /api/threads` | 短信会话列表 |
 | `GET /api/messages?phoneId&peer&before` | 一个会话的短信，新的在前 |
 | `POST /api/messages` | 发短信，`id` 由页面生成 |
@@ -98,13 +113,13 @@ POST /v1/pair
 
 ### 实时连接
 
-`GET /api/ws` 一条连接同时承载事件和通话声音。第一帧必须是 `{"type":"auth","initData":"…"}`，通过后收到 `{"type":"ready"}`；身份不对以 4401 关闭。
+`GET /api/ws` 一条连接同时承载事件和通话声音。第一帧必须是 `{"type":"auth","initData":"…","page":"…"}`，通过后收到 `{"type":"ready"}`。`page` 是页面打开时生成的 ID，重连时不变。身份不对以 4401 关闭；10 秒内没发来以 4408 关闭，可以重连。
 
 页面发送：
 
 | 消息 | 含义 |
 | --- | --- |
-| `call.join` | 接管这通电话的声音；断线重连后也用它恢复 |
+| `call.join` | 接管这通电话的声音 |
 | `call.answer` | 接听。**先拿到麦克风权限再发**，避免接起来没声音 |
 | `call.hangup` | 拒接或挂断 |
 | `call.dtmf` | 按键音，带 `digit` |
@@ -120,4 +135,8 @@ POST /v1/pair
 | `call.taken` | 声音被另一个页面接管 |
 | 二进制帧 | 对方的声音 |
 
-页面断开超过 20 秒，服务端挂断它控制的通话。
+重连后页面自己重发 `call.join` 或 `call.answer` 时要带 `"resume":true`。期间用户已经换到别的页面接听的话，会收到 `call.taken`，不会把声音抢回来。
+
+从接听或拨出开始，页面要一直发麦克风声音。连续 20 秒收不到，服务端就挂断它控制的通话，不管连接看起来是否正常。
+
+接听 15 秒没得到手机确认时，页面收到 `call.error`，电话继续响。手机之后才接起来的话，通话会变成 `active` 且 `answeredOn` 为 `app`，页面有 20 秒时间回来。

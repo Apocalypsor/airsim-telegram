@@ -83,6 +83,9 @@ export const appRoutes = ({
     .delete(
       "/phones/:id",
       ({ params }) => {
+        // Without its credentials the phone could no longer be told to hang up.
+        if (calls.isLive(params.id))
+          throw new AppError(409, "PHONE_BUSY", "正在通话，请先挂断再解绑");
         phones.remove(params.id);
         return { removed: true };
       },

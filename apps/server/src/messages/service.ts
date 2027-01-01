@@ -7,7 +7,11 @@ import {
   phones,
 } from "@server/db/schema";
 import type { Events } from "@server/events";
-import type { CommandQueue, CommandResult } from "@server/phones/commands";
+import {
+  type CommandQueue,
+  type CommandResult,
+  PhoneError,
+} from "@server/phones/commands";
 import type { PhoneService } from "@server/phones/service";
 import { simLabel } from "@server/phones/telemetry";
 import type { Message, Thread } from "@server/types";
@@ -15,6 +19,7 @@ import { AppError } from "@server/utils/errors";
 import { normalizeNumber, sameNumber } from "@server/utils/number";
 import {
   and,
+  asc,
   desc,
   eq,
   getTableColumns,
@@ -40,13 +45,14 @@ export interface OutgoingMessage {
   to: string;
   body: string;
   simId?: string;
+  /** `SIM 1` or `SIM 2`, used when there is no `simId`. */
+  sim?: string;
 }
 
 const PAGE_SIZE = 50;
 const SEND_TIMEOUT_MS = 2 * 60_000;
-/** An SMS older than this is history being caught up, not news. */
-const RECENT_MS = 15 * 60_000;
-const UNCONFIRMED = "手机没有确认，短信可能没有发出";
+const UNCONFIRMED = "手机没有确认，不确定有没有发出";
+const UNDELIVERED = "手机一直不在线，没有发出";
 
 export class MessageService {
   constructor(
@@ -68,7 +74,7 @@ export class MessageService {
       const phone = this.phones.find(row.phoneId);
       const left = row.at + SEND_TIMEOUT_MS - Date.now();
 
-      if (phone && left > 0) this.transmit(phone, row, left);
+      if (phone && left > 0) this.transmit(phone, row, left, true);
       else this.settle(row.id, { status: "expired", error: "" });
     }
   }
@@ -94,12 +100,7 @@ export class MessageService {
       .get();
 
     // The phone retries uploads whose response it never saw.
-    if (row)
-      this.events.emit(
-        "message",
-        toMessage(row),
-        Date.now() - row.at > RECENT_MS,
-      );
+    if (row) this.events.emit("message", toMessage(row));
   }
 
   send(outgoing: OutgoingMessage): Message {
@@ -115,9 +116,10 @@ export class MessageService {
     const phone = this.phones.requireOnline(outgoing.phoneId);
     const peer = this.resolvePeer(phone.id, number);
     const latest = this.latest(phone.id, peer);
+    const label = outgoing.sim || latest?.sim;
     const sim = outgoing.simId
       ? phone.sims.find(({ id }) => id === outgoing.simId)
-      : phone.sims.find(({ slot }) => simLabel(slot) === latest?.sim);
+      : phone.sims.find(({ slot }) => simLabel(slot) === label);
 
     if (outgoing.simId && !sim)
       throw new AppError(422, "SIM_NOT_FOUND", "这张 SIM 卡当前不可用");
@@ -141,7 +143,7 @@ export class MessageService {
       .get();
 
     this.transmit(phone, row, SEND_TIMEOUT_MS);
-    this.events.emit("message", toMessage(row), false);
+    this.events.emit("message", toMessage(row));
 
     return toMessage(row);
   }
@@ -213,24 +215,43 @@ export class MessageService {
       .run();
   }
 
-  setTelegramMessage(id: string, telegramMessageId: number) {
+  /** Received SMS the chat does not show yet, oldest first. */
+  unannounced(): Message[] {
+    return this.db
+      .select()
+      .from(messages)
+      .where(
+        and(eq(messages.direction, "in"), isNull(messages.telegramMessage)),
+      )
+      .orderBy(asc(messages.at), asc(messages.id))
+      .limit(PAGE_SIZE)
+      .all()
+      .map(toMessage);
+  }
+
+  setTelegramMessage(id: string, telegramMessage: string) {
     this.db
       .update(messages)
-      .set({ telegramMessageId })
+      .set({ telegramMessage })
       .where(eq(messages.id, id))
       .run();
   }
 
-  byTelegramMessage(telegramMessageId: number): Message | null {
+  byTelegramMessage(telegramMessage: string): Message | null {
     const row = this.db
       .select()
       .from(messages)
-      .where(eq(messages.telegramMessageId, telegramMessageId))
+      .where(eq(messages.telegramMessage, telegramMessage))
       .get();
     return row ? toMessage(row) : null;
   }
 
-  private transmit(phone: PhoneRow, row: MessageRow, lifetimeMs: number) {
+  private transmit(
+    phone: PhoneRow,
+    row: MessageRow,
+    lifetimeMs: number,
+    repeated = false,
+  ) {
     void this.commands
       .run(
         phone,
@@ -242,6 +263,7 @@ export class MessageService {
           ...(row.simId ? { sim_account: row.simId } : {}),
         },
         lifetimeMs,
+        repeated,
       )
       .then((result) => this.settle(row.id, result));
   }
@@ -252,12 +274,12 @@ export class MessageService {
       .set(
         result.status === "completed"
           ? { status: "sent", error: null }
-          : { status: "failed", error: result.error || UNCONFIRMED },
+          : { status: "failed", error: describeFailure(result) },
       )
       .where(and(eq(messages.id, id), eq(messages.status, "sending")))
       .returning()
       .get();
-    if (row) this.events.emit("message", toMessage(row), false);
+    if (row) this.events.emit("message", toMessage(row));
   }
 
   private get(id: string) {
@@ -289,9 +311,18 @@ export class MessageService {
       .where(eq(messages.phoneId, phoneId))
       .all();
 
-    return known.find((row) => sameNumber(row.peer, peer))?.peer ?? peer;
+    if (known.some((row) => row.peer === peer)) return peer;
+    const similar = known.filter((row) => sameNumber(row.peer, peer));
+    // With two candidates there is no telling whom the short form means.
+    return similar.length === 1 && similar[0] ? similar[0].peer : peer;
   }
 }
+
+const describeFailure = ({ status, error }: CommandResult) => {
+  if (status === "undelivered") return UNDELIVERED;
+  if (!error || error === PhoneError.resultUnknown) return UNCONFIRMED;
+  return error;
+};
 
 const toMessage = (row: MessageRow): Message => ({
   id: row.id,

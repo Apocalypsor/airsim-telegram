@@ -103,10 +103,15 @@ export type ServerEvent =
   | { type: "call.error"; id: string; message: string }
   | { type: "call.taken"; id: string };
 
+/**
+ * `page` names one opened page for as long as it lives, across reconnects.
+ * `resume` marks a request the page repeats by itself after reconnecting: it
+ * must not take the sound from another page the user has moved to since.
+ */
 export type ClientCommand =
-  | { type: "auth"; initData: string }
-  | { type: "call.join"; id: string }
-  | { type: "call.answer"; id: string }
+  | { type: "auth"; initData: string; page: string }
+  | { type: "call.join"; id: string; resume?: boolean }
+  | { type: "call.answer"; id: string; resume?: boolean }
   | { type: "call.hangup"; id: string }
   | { type: "call.dtmf"; id: string; digit: string };
 

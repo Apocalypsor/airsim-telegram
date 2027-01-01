@@ -16,8 +16,6 @@ interface Services {
 
 const UUID =
   "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
-/** A carrier clock may run ahead; anything further off is not a real time. */
-const MAX_FUTURE_MS = 5 * 60_000;
 
 /** Every request but pairing proves the phone's identity in its body. */
 const identified = <T extends Parameters<typeof t.Object>[0]>(fields: T) =>
@@ -104,11 +102,10 @@ export const agentRoutes = ({
       "/v1/events/sms",
       ({ body, status }) => {
         const phone = authenticate(body);
-        const at = receivedAt(body);
 
         // The phone discards an SMS on exactly this answer and retries on
         // every other failure.
-        if (!body.delivery_id || !body.content?.trim() || !at)
+        if (!body.delivery_id || !body.content?.trim())
           return status(400, { error: "invalid incoming SMS" });
 
         messages.receive(phone, {
@@ -117,7 +114,7 @@ export const agentRoutes = ({
           name: body.sender_name ?? "",
           body: body.content,
           sim: body.sim_slot ?? "",
-          at,
+          at: receivedAt(body),
         });
         return status(202, { received: true });
       },
@@ -202,10 +199,11 @@ export const agentRoutes = ({
     );
 };
 
+/** A wrong clock on the phone is no reason to lose an SMS. */
 const receivedAt = (body: { received_at_ms?: number; timestamp?: string }) => {
-  const latest = Date.now() + MAX_FUTURE_MS;
+  const now = Date.now();
   const at = [body.received_at_ms, Date.parse(body.timestamp ?? "")].find(
-    (value) => value !== undefined && value > 0 && value <= latest,
+    (value) => value !== undefined && value > 0,
   );
-  return at === undefined ? null : Math.round(at);
+  return Math.round(Math.min(at ?? now, now));
 };

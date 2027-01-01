@@ -9,6 +9,8 @@ export interface AgentMedia {
 
 /** One open Mini App page. */
 export interface AppClient {
+  /** Stays the same when the page reconnects. */
+  page: string;
   send(event: ServerEvent): void;
   /** Drops the frame when the connection cannot keep up. */
   sendAudio(frame: Uint8Array): void;
@@ -19,6 +21,10 @@ export interface CallSession {
   call: CallRow;
   agent: AgentMedia | null;
   client: AppClient | null;
+  /** The page that last asked for the sound, even while it is reconnecting. */
+  owner: string | null;
+  /** When that page was last known to be listening. */
+  clientSeenAt: number;
   media: MediaState;
   /** The Mini App is responsible for this call, including hanging it up. */
   controlled: boolean;
@@ -26,10 +32,8 @@ export interface CallSession {
   answerId: string;
   /** The phone accepted the answer on its current audio connection. */
   answered: boolean;
-  rejected: boolean;
-  hangingUp: boolean;
-  /** The phone itself reported the end, so nothing is left to hang up. */
-  endedByPhone: boolean;
+  /** The owner was told that the phone has not confirmed the hang-up. */
+  warned: boolean;
   answerRetry?: Timer;
   answerDeadline?: Timer;
   clientGrace?: Timer;

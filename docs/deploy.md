@@ -35,7 +35,7 @@ curl http://127.0.0.1:8787/healthz
 
 - 支持 WebSocket，并且占用整个域名，不能放在子路径下。
 - 不能挡住 `/v1`、`/v2` 和 `/api`。不要给这个域名加 Cloudflare Access 之类的登录页，手机和 Telegram 都过不去；服务端自己会验证身份。
-- WebSocket 空闲超时大于 60 秒。服务端每 30 秒内会发一次心跳。
+- WebSocket 空闲超时大于 30 秒。服务端每 10 秒发一次心跳。
 
 `cloudflared` 的规则示例：
 

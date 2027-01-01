@@ -44,8 +44,8 @@ test("forwards sound without audible delay", async () => {
 
     for (let index = 0; index < FRAMES; index++) {
       sentAt.push(performance.now());
-      media.play(frameOf(index));
-      page.speak(frameOf(index));
+      media.play(frameOf(index + 1));
+      page.speak(frameOf(index + 1));
       await Bun.sleep(FRAME_MS);
     }
     await eventually(

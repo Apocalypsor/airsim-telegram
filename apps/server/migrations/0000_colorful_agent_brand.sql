@@ -15,7 +15,8 @@ CREATE TABLE `calls` (
 	`at` integer NOT NULL,
 	`answered_at` integer,
 	`ended_at` integer,
-	`telegram_message_id` integer,
+	`unconfirmed` text,
+	`telegram_message` text,
 	FOREIGN KEY (`phone_id`) REFERENCES `phones`(`id`) ON UPDATE no action ON DELETE no action
 );
 --> statement-breakpoint
@@ -34,13 +35,13 @@ CREATE TABLE `messages` (
 	`error` text,
 	`unread` integer NOT NULL,
 	`at` integer NOT NULL,
-	`telegram_message_id` integer,
+	`telegram_message` text,
 	FOREIGN KEY (`phone_id`) REFERENCES `phones`(`id`) ON UPDATE no action ON DELETE no action
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `messages_delivery` ON `messages` (`phone_id`,`delivery_id`);--> statement-breakpoint
 CREATE INDEX `messages_thread` ON `messages` (`phone_id`,`peer`,`at`);--> statement-breakpoint
-CREATE INDEX `messages_telegram` ON `messages` (`telegram_message_id`);--> statement-breakpoint
+CREATE INDEX `messages_telegram` ON `messages` (`telegram_message`);--> statement-breakpoint
 CREATE TABLE `phones` (
 	`id` text PRIMARY KEY NOT NULL,
 	`agent_id` text NOT NULL,

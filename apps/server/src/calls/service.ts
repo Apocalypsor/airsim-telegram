@@ -3,7 +3,11 @@ import type { AgentMedia, AppClient, CallSession } from "@server/calls/session";
 import type { AppDatabase } from "@server/db/client";
 import { type CallRow, calls, type PhoneRow, phones } from "@server/db/schema";
 import type { Events } from "@server/events";
-import type { CallIdentity, CommandQueue } from "@server/phones/commands";
+import {
+  type CallIdentity,
+  type CommandQueue,
+  PhoneError,
+} from "@server/phones/commands";
 import type { PhoneService } from "@server/phones/service";
 import { simLabel } from "@server/phones/telemetry";
 import {
@@ -16,7 +20,18 @@ import { AppError } from "@server/utils/errors";
 import { log, tag } from "@server/utils/log";
 import { normalizeNumber } from "@server/utils/number";
 import { hashSecret, randomToken, secretMatches } from "@server/utils/secrets";
-import { and, desc, eq, getTableColumns, isNull, lt, ne } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  getTableColumns,
+  gt,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  or,
+} from "drizzle-orm";
 
 export interface IncomingCall {
   id: string;
@@ -29,7 +44,7 @@ export interface IncomingCall {
 }
 
 export interface CallTiming {
-  /** How long a controlled call may be without a page before it is ended. */
+  /** How long a controlled call may go without a microphone before it ends. */
   clientGraceMs: number;
   /** How long the phone's audio connection may be gone during a call. */
   agentGraceMs: number;
@@ -37,9 +52,12 @@ export interface CallTiming {
   answerRetryMs: number;
   answerDeadlineMs: number;
   hangupRetryMs: number;
-  /** How long a hang-up waits for a phone that is offline. */
+  /** How long a hang-up waits for a phone that is offline before warning. */
   hangupLifetimeMs: number;
+  /** Refusals by the phone before warning. */
   hangupAttempts: number;
+  /** Pause between attempts after warning. */
+  hangupSlowRetryMs: number;
 }
 
 export const defaultTiming: CallTiming = {
@@ -49,12 +67,13 @@ export const defaultTiming: CallTiming = {
   answerRetryMs: 1_000,
   answerDeadlineMs: 15_000,
   hangupRetryMs: 1_500,
-  hangupLifetimeMs: 5 * 60_000,
+  hangupLifetimeMs: 60_000,
   hangupAttempts: 6,
+  hangupSlowRetryMs: 30_000,
 };
 
-/** The phone's answer when it does not know the call it should act on. */
-const NO_CALL = "call_mismatch";
+/** A missed call older than this is history, not news. */
+const NEWS_MS = 24 * 60 * 60_000;
 const PAGE_SIZE = 50;
 const MAX_FRAMES_PER_PACKET = 10;
 
@@ -74,18 +93,21 @@ export class CallService {
     private readonly timing: CallTiming = defaultTiming,
   ) {}
 
-  /** Picks up calls that were in progress when the server restarted. */
+  /** Picks up calls and hang-ups a restart of the server interrupted. */
   resume() {
-    const live = this.db
+    const unfinished = this.db
       .select()
       .from(calls)
-      .where(ne(calls.phase, "ended"))
+      .where(or(ne(calls.phase, "ended"), isNotNull(calls.unconfirmed)))
       .all();
 
-    for (const call of live) {
+    for (const call of unfinished) {
       const session = this.open(call, call.answeredOn === "app");
-      this.watchAgent(session);
-      this.watchClient(session);
+      if (call.phase === "ended") void this.hangUpOnPhone(session);
+      else {
+        this.watchAgent(session);
+        this.watchClient(session);
+      }
     }
   }
 
@@ -135,7 +157,6 @@ export class CallService {
     if (phase === "active") this.activate(session);
 
     if (phase === "ended") {
-      session.endedByPhone = true;
       this.finish(session, this.outcomeOf(session));
       this.release(session);
     }
@@ -148,7 +169,8 @@ export class CallService {
     const call = this.row(id);
     if (!call) return 404;
     if (!secretMatches(secret, call.secretHash)) return 401;
-    return this.sessions.has(id) && call.phase !== "ended" ? 200 : 410;
+    // A refusal makes the phone forget the call, so not before it has hung up.
+    return this.sessions.has(id) ? 200 : 410;
   }
 
   attachAgent(id: string, agent: AgentMedia) {
@@ -179,17 +201,18 @@ export class CallService {
 
     switch (status) {
       case "answer_ok":
-        this.acknowledgeAnswer(session);
+        this.confirmAnswer(session);
         break;
       case "active":
-        this.acknowledgeAnswer(session);
+        this.confirmAnswer(session);
         this.activate(session);
         break;
       case "answer_unavailable":
-        this.refuseAnswer(session, "手机的通话声音通道没有就绪，没有接听");
+        this.stopAnswering(session, "手机的通话声音通道没有就绪，没有接听");
         break;
       case "action_error":
         log("call_agent_error", { call: tag(id), reason: reasonCode(message) });
+        if (message === PhoneError.answeredOnPhone) this.yieldToPhone(session);
         break;
     }
   }
@@ -217,7 +240,7 @@ export class CallService {
     if (!number) throw new AppError(422, "INVALID_NUMBER", "号码格式不对");
 
     const phone = this.phones.requireOnline(request.phoneId);
-    if (this.isBusy(phone.id))
+    if (this.sessionsOf(phone.id).length > 0)
       throw new AppError(409, "PHONE_BUSY", "这台手机正在通话");
 
     const sim = phone.sims.find(({ id }) => id === request.simId);
@@ -271,13 +294,15 @@ export class CallService {
       .then(({ status, error }) => {
         if (status === "completed" || session.call.phase === "ended") return;
 
-        if (status === "failed") {
-          session.endedByPhone = true;
+        if (status === "undelivered") {
+          this.finish(session, "failed", "手机不在线，没有拨出");
+          this.release(session);
+        } else if (status === "failed" && error !== PhoneError.resultUnknown) {
           this.finish(session, "failed", error || "手机没能拨出这个号码");
           this.release(session);
         } else {
           // The phone may have dialled without being able to say so.
-          this.finish(session, "failed", "手机没有响应");
+          this.finish(session, "failed", "手机没有响应，不确定有没有拨出");
           void this.hangUpOnPhone(session);
         }
       });
@@ -285,27 +310,33 @@ export class CallService {
     return toCall(call);
   }
 
-  join(client: AppClient, id: string) {
+  /** `resume`: see `ClientCommand`. */
+  join(client: AppClient, id: string, resume: boolean) {
     const session = this.sessions.get(id);
     if (!session?.controlled || session.call.phase === "ended")
       return fail(client, id, "通话已结束");
 
-    this.attachClient(session, client);
+    this.attachClient(session, client, resume);
   }
 
-  answer(client: AppClient, id: string) {
+  answer(client: AppClient, id: string, resume: boolean) {
     const session = this.sessions.get(id);
 
     if (!session || session.call.phase === "ended")
       return fail(client, id, "来电已结束");
-    if (session.controlled) return this.attachClient(session, client);
-    if (session.call.phase === "active")
+    if (session.controlled) return this.attachClient(session, client, resume);
+    if (
+      session.call.phase === "active" &&
+      session.call.unconfirmed !== "answer"
+    )
       return fail(client, id, "已在手机上接听");
 
     session.controlled = true;
-    this.attachClient(session, client);
+    this.attachClient(session, client, resume);
+    this.store(session, { unconfirmed: "answer" });
     session.answerDeadline = setTimeout(
-      () => this.refuseAnswer(session, "手机没有响应，没有接听"),
+      () =>
+        this.stopAnswering(session, "手机没有响应，不确定有没有接听，请稍等"),
       this.timing.answerDeadlineMs,
     );
     this.sendAnswer(session);
@@ -315,14 +346,17 @@ export class CallService {
   hangUp(id: string) {
     const session = this.sessions.get(id);
     if (!session || session.call.phase === "ended") return false;
+    const { phase, phoneId, unconfirmed } = session.call;
     // Somebody is talking on the phone itself.
-    if (session.call.phase === "active" && !session.controlled) return false;
-
-    if (session.call.phase === "ringing") session.rejected = true;
+    if (phase === "active" && !session.controlled && unconfirmed !== "answer")
+      return false;
+    this.finish(
+      session,
+      phase === "ringing" ? "rejected" : this.outcomeOf(session),
+    );
     // A dial that was not delivered yet must not go out after the user gave up.
-    this.commands.cancel(session.call.phoneId, session.call.id);
-    this.finish(session, this.outcomeOf(session));
-    void this.hangUpOnPhone(session);
+    if (this.commands.withdraw(phoneId, id)) this.release(session);
+    else void this.hangUpOnPhone(session);
 
     return true;
   }
@@ -349,17 +383,25 @@ export class CallService {
 
   clientAudio(client: AppClient, frame: Uint8Array) {
     const session = this.sessionOf(client);
-    if (session?.answered && isAudio(frame)) session.agent?.send(frame);
+    if (!session || !isAudio(frame)) return;
+
+    // A page sends its microphone all the time, zeros when muted. Without it
+    // the page is gone or asleep, even if its connection still looks open.
+    session.clientSeenAt = Date.now();
+    if (session.answered) session.agent?.send(frame);
   }
 
   detachClient(client: AppClient) {
     const session = this.sessionOf(client);
-    if (!session) return;
-    session.client = null;
-    this.watchClient(session);
+    if (session) session.client = null;
   }
 
   // Reads
+
+  /** Whether a call of this phone is ringing or going on. */
+  isLive(phoneId: string) {
+    return this.sessionsOf(phoneId).some(({ call }) => call.phase !== "ended");
+  }
 
   get(id: string): Call {
     const call = this.row(id);
@@ -385,14 +427,31 @@ export class CallService {
       .map(toCall);
   }
 
-  telegramMessage(id: string) {
-    return this.row(id)?.telegramMessageId ?? null;
+  /** Incoming calls the chat should show but does not yet. */
+  unannounced(): string[] {
+    return this.db
+      .select({ id: calls.id })
+      .from(calls)
+      .where(
+        and(
+          eq(calls.direction, "in"),
+          isNull(calls.telegramMessage),
+          gt(calls.at, Date.now() - NEWS_MS),
+          or(ne(calls.phase, "ended"), eq(calls.outcome, "missed")),
+        ),
+      )
+      .all()
+      .map(({ id }) => id);
   }
 
-  setTelegramMessage(id: string, telegramMessageId: number) {
+  telegramMessage(id: string) {
+    return this.row(id)?.telegramMessage ?? null;
+  }
+
+  setTelegramMessage(id: string, telegramMessage: string) {
     this.db
       .update(calls)
-      .set({ telegramMessageId })
+      .set({ telegramMessage })
       .where(eq(calls.id, id))
       .run();
   }
@@ -404,13 +463,13 @@ export class CallService {
       call,
       agent: null,
       client: null,
+      owner: null,
+      clientSeenAt: Date.now(),
       media: "waiting",
       controlled,
       answerId: randomUUID(),
       answered: false,
-      rejected: false,
-      hangingUp: false,
-      endedByPhone: false,
+      warned: false,
     };
     this.sessions.set(call.id, session);
     return session;
@@ -419,6 +478,7 @@ export class CallService {
   /** Forgets the call once neither side has anything left to do. */
   private release(session: CallSession) {
     clearTimers(session);
+    if (session.call.unconfirmed) this.store(session, { unconfirmed: null });
     this.sessions.delete(session.call.id);
     session.agent?.close(1000, "call ended");
     session.agent = null;
@@ -432,13 +492,17 @@ export class CallService {
     clearTimeout(session.answerDeadline);
     this.update(session, {
       phase: "active",
-      answeredOn: session.controlled ? "app" : "phone",
       answeredAt: Date.now(),
+      ...(session.controlled
+        ? { answeredOn: "app", unconfirmed: null }
+        : { answeredOn: "phone" }),
     });
     log("call_active", {
       call: tag(session.call.id),
       on: session.call.answeredOn,
     });
+    // After an answer nobody confirmed, only the phone knows who picked up.
+    this.sendAnswer(session);
   }
 
   private finish(
@@ -448,43 +512,50 @@ export class CallService {
   ) {
     if (session.call.phase === "ended") return;
 
-    clearTimeout(session.answerRetry);
-    clearTimeout(session.answerDeadline);
+    clearTimers(session);
     this.update(session, {
       phase: "ended",
       outcome,
       error,
       endedAt: Date.now(),
+      // Until the phone confirms it. `release` clears this.
+      unconfirmed: outcome === "rejected" ? "reject" : "end",
     });
-    // The phone may keep streaming until it has confirmed the hang-up.
     session.client = null;
     log("call_ended", { call: tag(session.call.id), outcome });
   }
 
-  private update(session: CallSession, patch: Partial<CallRow>) {
+  /** Saves what only the server needs to know. */
+  private store(session: CallSession, patch: Partial<CallRow>) {
     session.call = this.db
       .update(calls)
       .set(patch)
       .where(eq(calls.id, session.call.id))
       .returning()
       .get();
+  }
+
+  private update(session: CallSession, patch: Partial<CallRow>) {
+    this.store(session, patch);
     this.events.emit("call", toCall(session.call));
   }
 
-  private outcomeOf({ call, rejected }: CallSession): CallOutcome {
+  private outcomeOf({ call }: CallSession): CallOutcome {
     if (call.phase === "active") return "completed";
-    if (call.direction === "out") return "unanswered";
-    return rejected ? "rejected" : "missed";
+    return call.direction === "out" ? "unanswered" : "missed";
   }
 
   /**
    * Asks the phone to pick up, or for an outgoing call to open its audio. The
    * phone answers `call_not_ready` while it is still setting the call up, and a
-   * new audio connection always has to be told again.
+   * new audio connection always has to be told again. Once the call is active
+   * this picks nothing up; it asks whether an earlier answer did.
    */
   private sendAnswer(session: CallSession) {
-    if (!session.controlled || !session.agent || session.answered) return;
-    if (session.call.phase === "ended") return;
+    const { phase, unconfirmed } = session.call;
+    const asking = phase === "active" && unconfirmed === "answer";
+    if (!session.controlled && !asking) return;
+    if (!session.agent || session.answered || phase === "ended") return;
 
     clearTimeout(session.answerRetry);
     session.agent.send(
@@ -502,35 +573,73 @@ export class CallService {
     );
   }
 
-  private acknowledgeAnswer(session: CallSession) {
+  private confirmAnswer(session: CallSession) {
+    const { phase, answeredOn, unconfirmed } = session.call;
+    if (phase === "ended") return;
+
+    if (!session.controlled) {
+      if (unconfirmed !== "answer") return;
+      // Picked up after all, when we had already stopped waiting for it. The
+      // page has until the grace period ends to come back for it.
+      session.controlled = true;
+      session.clientSeenAt = Date.now();
+      this.watchClient(session);
+    }
+
     session.answered = true;
     clearTimeout(session.answerRetry);
     clearTimeout(session.answerDeadline);
+    if (phase === "active" && answeredOn !== "app")
+      this.update(session, { answeredOn: "app", unconfirmed: null });
   }
 
-  /** Nothing was picked up: the phone keeps ringing and can be tried again. */
-  private refuseAnswer(session: CallSession, message: string) {
+  /**
+   * The phone keeps ringing for all we know, and can be tried again. The answer
+   * stays unconfirmed: a repeated request may still be on its way.
+   */
+  private stopAnswering(session: CallSession, message: string) {
     if (session.call.phase !== "ringing" || !session.controlled) return;
+    this.letGo(session, message);
+    log("call_answer_refused", { call: tag(session.call.id) });
+  }
 
+  /** Somebody is talking on the phone itself, so nothing here may end that. */
+  private yieldToPhone(session: CallSession) {
+    if (session.call.phase === "ended") return;
+    this.letGo(session, "已在手机上接听");
+    if (session.call.phase === "active")
+      this.update(session, { answeredOn: "phone", unconfirmed: null });
+    else this.store(session, { unconfirmed: null });
+  }
+
+  /** Gives up responsibility for a call without touching the call itself. */
+  private letGo(session: CallSession, message: string) {
     clearTimeout(session.answerRetry);
     clearTimeout(session.answerDeadline);
+    clearTimeout(session.clientGrace);
     session.controlled = false;
     session.answerId = randomUUID();
     if (session.client) fail(session.client, session.call.id, message);
     session.client = null;
-    log("call_answer_refused", { call: tag(session.call.id) });
+    session.owner = null;
   }
 
-  private attachClient(session: CallSession, client: AppClient) {
-    clearTimeout(session.clientGrace);
-    if (session.client && session.client !== client)
-      session.client.send({ type: "call.taken", id: session.call.id });
+  private attachClient(
+    session: CallSession,
+    client: AppClient,
+    resume: boolean,
+  ) {
+    const { id } = session.call;
+    if (resume && session.owner !== null && session.owner !== client.page)
+      return client.send({ type: "call.taken", id });
+
+    if (session.client && session.client.page !== client.page)
+      session.client.send({ type: "call.taken", id });
     session.client = client;
-    client.send({
-      type: "call.media",
-      id: session.call.id,
-      state: session.media,
-    });
+    session.owner = client.page;
+    session.clientSeenAt = Date.now();
+    this.watchClient(session);
+    client.send({ type: "call.media", id, state: session.media });
   }
 
   private setMedia(session: CallSession, state: MediaState) {
@@ -541,38 +650,48 @@ export class CallService {
 
   /** Nobody may be left in a call that no page controls. */
   private watchClient(session: CallSession) {
-    if (!session.controlled || session.call.phase === "ended") return;
     clearTimeout(session.clientGrace);
-    session.clientGrace = setTimeout(() => {
-      log("call_abandoned", { call: tag(session.call.id) });
-      this.hangUp(session.call.id);
-    }, this.timing.clientGraceMs);
+    if (!session.controlled || session.call.phase === "ended") return;
+
+    const left = session.clientSeenAt + this.timing.clientGraceMs - Date.now();
+    if (left > 0) {
+      session.clientGrace = setTimeout(() => this.watchClient(session), left);
+      return;
+    }
+
+    log("call_abandoned", { call: tag(session.call.id) });
+    this.hangUp(session.call.id);
   }
 
   private watchAgent(session: CallSession) {
     clearTimeout(session.agentGrace);
     session.agentGrace = setTimeout(() => {
-      if (session.call.phase === "ended") return;
-      this.finish(
-        session,
-        session.call.phase === "ringing" ? "missed" : "lost",
-      );
+      const { phase, unconfirmed } = session.call;
+      if (phase === "ended") return;
       // A call answered on the phone itself is none of our business.
-      if (session.controlled) void this.hangUpOnPhone(session);
+      const ours = session.controlled || unconfirmed === "answer";
+      this.finish(session, phase === "ringing" ? "missed" : "lost");
+      if (ours) void this.hangUpOnPhone(session);
       else this.release(session);
     }, this.timing.agentGraceMs);
   }
 
-  /** Repeats the hang-up until the phone confirms that the call is over. */
+  /**
+   * Repeats the hang-up until the phone confirms that the call is over. Also
+   * runs for a call that ended before a restart.
+   */
   private async hangUpOnPhone(session: CallSession) {
-    if (session.hangingUp) return;
-    session.hangingUp = true;
+    const { id, phoneId, unconfirmed } = session.call;
+    const action = unconfirmed === "reject" ? "reject" : "end";
 
-    const action = session.rejected ? "reject" : "end";
+    // Without its audio the phone ends the call by itself, which still works
+    // when the command does not.
+    session.agent?.close(1000, "call ended");
 
-    for (let attempt = 1; attempt <= this.timing.hangupAttempts; attempt++) {
-      const phone = this.phones.find(session.call.phoneId);
-      if (!phone || session.endedByPhone) break;
+    for (let refusals = 0; ; ) {
+      const phone = this.phones.find(phoneId);
+      // Unbound: nobody is left to ask.
+      if (!phone) break;
 
       const { status, error } = await this.commands.run(
         phone,
@@ -580,24 +699,45 @@ export class CallService {
         { type: "call_control", action, call: identity(session.call) },
         this.timing.hangupLifetimeMs,
       );
-      if (status === "expired") break;
-      if (status === "failed" && attempt < this.timing.hangupAttempts)
-        await Bun.sleep(this.timing.hangupRetryMs);
-      // "No such call" can also mean that the phone is still placing it, so it
-      // only counts once the phone keeps saying so.
-      else session.endedByPhone = status === "completed" || error === NO_CALL;
+      // The phone may have reported the end in the meantime.
+      if (this.sessions.get(id) !== session) return;
+      if (
+        status === "completed" ||
+        error === PhoneError.callEnded ||
+        error === PhoneError.answeredOnPhone
+      )
+        return this.release(session);
+
+      if (status !== "failed") {
+        this.warn(session);
+        continue;
+      }
+
+      // "No such call" can also mean that the phone is still placing it. When
+      // it keeps saying so, it cannot help any more.
+      const exhausted = ++refusals >= this.timing.hangupAttempts;
+      if (exhausted && error === PhoneError.noSuchCall) break;
+      if (exhausted) this.warn(session);
+      await Bun.sleep(
+        exhausted ? this.timing.hangupSlowRetryMs : this.timing.hangupRetryMs,
+      );
+      if (this.sessions.get(id) !== session) return;
     }
 
-    if (!session.endedByPhone && this.phones.find(session.call.phoneId)) {
-      log("call_hangup_unconfirmed", { call: tag(session.call.id) });
-      this.events.emit("hangupUnconfirmed", toCall(session.call));
-    }
-
+    this.warn(session);
     this.release(session);
   }
 
-  private isBusy(phoneId: string) {
-    return [...this.sessions.values()].some(
+  /** Tells the owner once that the call may still be going on. */
+  private warn(session: CallSession) {
+    if (session.warned) return;
+    session.warned = true;
+    log("call_hangup_unconfirmed", { call: tag(session.call.id) });
+    this.events.emit("hangupUnconfirmed", toCall(session.call));
+  }
+
+  private sessionsOf(phoneId: string) {
+    return [...this.sessions.values()].filter(
       ({ call }) => call.phoneId === phoneId,
     );
   }

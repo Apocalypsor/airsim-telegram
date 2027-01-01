@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "bdfc7a7a-695f-4026-b73f-020ff11d3f4a",
+  "id": "dfe3010f-c4a9-425e-a8c4-b2123d575dfa",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "calls": {
@@ -119,9 +119,16 @@
           "notNull": false,
           "autoincrement": false
         },
-        "telegram_message_id": {
-          "name": "telegram_message_id",
-          "type": "integer",
+        "unconfirmed": {
+          "name": "unconfirmed",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "telegram_message": {
+          "name": "telegram_message",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -249,9 +256,9 @@
           "notNull": true,
           "autoincrement": false
         },
-        "telegram_message_id": {
-          "name": "telegram_message_id",
-          "type": "integer",
+        "telegram_message": {
+          "name": "telegram_message",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -278,7 +285,7 @@
         "messages_telegram": {
           "name": "messages_telegram",
           "columns": [
-            "telegram_message_id"
+            "telegram_message"
           ],
           "isUnique": false
         }

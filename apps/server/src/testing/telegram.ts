@@ -42,7 +42,10 @@ export const startFakeTelegram = (ownerId: number, port = 0) => {
       return { message_id: message.message_id, date: 0, chat: { id: ownerId } };
     },
     editMessageText: (body: SentMessage) => {
-      const message = find(body.message_id);
+      const message = messages.find(
+        ({ message_id }) => message_id === body.message_id,
+      );
+      if (!message) return null;
       message.edits.push(body.text);
       message.text = body.text;
       message.reply_markup = body.reply_markup;
@@ -61,12 +64,6 @@ export const startFakeTelegram = (ownerId: number, port = 0) => {
     },
   };
   const reactions = new Map<number, string>();
-
-  const find = (id: number) => {
-    const message = messages.find(({ message_id }) => message_id === id);
-    if (!message) throw new Error(`no message ${id}`);
-    return message;
-  };
 
   const server = Bun.serve({
     port,
@@ -98,7 +95,13 @@ export const startFakeTelegram = (ownerId: number, port = 0) => {
       }
 
       calls.push(method);
-      const result = methods[method]?.(body as never) ?? true;
+      const answer = methods[method];
+      const result = answer ? answer(body as never) : true;
+      if (result === null)
+        return Response.json(
+          { ok: false, error_code: 400, description: "message not found" },
+          { status: 400 },
+        );
       return Response.json({ ok: true, result });
     },
   });
@@ -147,6 +150,13 @@ export const startFakeTelegram = (ownerId: number, port = 0) => {
         },
       });
       return message_id;
+    },
+    /** What Telegram does when the last update was not confirmed. */
+    repeatUpdate() {
+      const { update_id: _, ...update } = updates.at(-1) as {
+        update_id: number;
+      };
+      push(update);
     },
     /** A tap on a callback button. */
     press(data: string, from = ownerId) {

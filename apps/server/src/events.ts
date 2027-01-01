@@ -4,8 +4,7 @@ interface EventMap {
   phone: [phone: Phone];
   phonePaired: [phone: Phone];
   phoneRemoved: [id: string];
-  /** `silent` marks an old SMS that only now reached the server. */
-  message: [message: Message, silent: boolean];
+  message: [message: Message];
   call: [call: Call];
   /** The phone never confirmed a hang-up; it may still be in the call. */
   hangupUnconfirmed: [call: Call];

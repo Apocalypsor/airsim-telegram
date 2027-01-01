@@ -1,4 +1,8 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { type CallTiming, defaultTiming } from "@server/calls/service";
+import type { defaultLiveness } from "@server/http/sockets";
 import { startServer } from "@server/server";
 import { FakePage } from "@server/testing/page";
 import { FakePhone } from "@server/testing/phone";
@@ -10,7 +14,7 @@ export const BOT_TOKEN = "42:test";
 /** Production rules, compressed so that a test can wait for them. */
 export const fastTiming: CallTiming = {
   ...defaultTiming,
-  clientGraceMs: 150,
+  clientGraceMs: 300,
   agentGraceMs: 400,
   dialLifetimeMs: 250,
   answerRetryMs: 20,
@@ -18,16 +22,28 @@ export const fastTiming: CallTiming = {
   hangupRetryMs: 20,
   hangupLifetimeMs: 400,
   hangupAttempts: 3,
+  hangupSlowRetryMs: 20,
 };
 
-/** The whole server on a real port, with only Telegram replaced. */
+export type Harness = Awaited<ReturnType<typeof startHarness>>;
+
+/**
+ * The whole server on a real port, with only Telegram replaced. Its timers race
+ * with real sockets, which fake timers cannot drive, so the tests use the clock.
+ */
 export const startHarness = async (
-  options: { dataDirectory?: string; timing?: CallTiming } = {},
+  options: {
+    dataDirectory?: string;
+    timing?: CallTiming;
+    liveness?: typeof defaultLiveness;
+    botToken?: string;
+  } = {},
 ) => {
+  const botToken = options.botToken ?? BOT_TOKEN;
   const telegram = startFakeTelegram(OWNER);
   const server = startServer(
     {
-      botToken: BOT_TOKEN,
+      botToken,
       ownerId: OWNER,
       publicUrl: "https://sim.example.com",
       telegramApiUrl: telegram.url,
@@ -36,12 +52,13 @@ export const startHarness = async (
       pageDirectory: "/nonexistent",
     },
     options.timing ?? fastTiming,
+    options.liveness,
   );
   void server.bot.start();
   const origin = `http://127.0.0.1:${server.port}`;
 
   const page = (userId = OWNER) =>
-    new FakePage(origin, signInitData(userId, BOT_TOKEN));
+    new FakePage(origin, signInitData(userId, botToken));
 
   return {
     origin,
@@ -64,6 +81,18 @@ export const startHarness = async (
       telegram.stop();
     },
   };
+};
+
+/** Runs with a data directory that outlives a restart of the server. */
+export const withDirectory = async (
+  run: (directory: string) => Promise<void>,
+) => {
+  const directory = mkdtempSync(join(tmpdir(), "airsim-telegram-"));
+  try {
+    await run(directory);
+  } finally {
+    rmSync(directory, { recursive: true });
+  }
 };
 
 /** Polls until the check returns something truthy. */
