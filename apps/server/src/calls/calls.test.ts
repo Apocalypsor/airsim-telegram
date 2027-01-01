@@ -24,6 +24,12 @@ afterEach(() => app.stop());
 const controls = () =>
   phone.executed.filter(({ type }) => type === "call_control");
 
+/** The chat message about the call from `phone.ring()`. */
+const callNotice = () =>
+  eventually(() =>
+    app.telegram.messages.find(({ text }) => text.includes("+12125550199")),
+  );
+
 /** Dials and brings the call to the point where both sides can talk. */
 const connectOutgoing = async () => {
   const id = randomUUID();
@@ -283,7 +289,7 @@ describe("never leaves a call open", () => {
 describe("incoming call", () => {
   test("is announced, answered from the page and ended by the caller", async () => {
     const call = await phone.ring();
-    const notice = await eventually(() => app.telegram.messages.at(-1));
+    const notice = await callNotice();
     expect(notice.text).toBe("📞 来电\n+12125550199\n测试手机 · SIM 1");
     const [answer, reject] = notice.reply_markup?.inline_keyboard[0] ?? [];
     expect(answer?.web_app?.url).toBe(
@@ -327,7 +333,7 @@ describe("incoming call", () => {
 
   test("can be rejected from the chat", async () => {
     const call = await phone.ring();
-    const notice = await eventually(() => app.telegram.messages.at(-1));
+    const notice = await callNotice();
     app.telegram.press(`reject:${call.call_uuid}`);
     const command = await eventually(() => controls()[0]);
     expect(command.action).toBe("reject");
@@ -344,7 +350,7 @@ describe("incoming call", () => {
 
   test("becomes a missed call with a way to call back", async () => {
     const call = await phone.ring();
-    const notice = await eventually(() => app.telegram.messages.at(-1));
+    const notice = await callNotice();
     await phone.report(call, "ended");
     await eventually(() => notice.text.startsWith("📵 未接来电"));
     const [callBack] = notice.reply_markup?.inline_keyboard[0] ?? [];
