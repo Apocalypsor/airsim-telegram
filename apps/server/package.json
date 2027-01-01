@@ -1,0 +1,9 @@
+{
+  "name": "@airsim-telegram/server",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "drizzle-orm": "^0.45.4",
+    "elysia": "^1.4.34"
+  }
+}

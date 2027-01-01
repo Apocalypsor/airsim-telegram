@@ -1,0 +1,36 @@
+{
+  "name": "airsim-telegram",
+  "version": "0.1.0",
+  "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "workspaces": [
+    "apps/*",
+    "tests/*"
+  ],
+  "scripts": {
+    "dev:server": "bun --watch apps/server/src/index.ts",
+    "dev:page": "bun --cwd apps/page dev",
+    "start": "bun apps/server/src/index.ts",
+    "build": "bun --cwd apps/page build",
+    "lint": "biome check --no-errors-on-unmatched --files-ignore-unknown=true",
+    "typecheck": "bun check -b",
+    "test": "bun test apps",
+    "e2e": "bun --cwd tests/e2e start",
+    "db:generate": "drizzle-kit generate",
+    "prepare": "husky"
+  },
+  "lint-staged": {
+    "*": [
+      "biome check --no-errors-on-unmatched --files-ignore-unknown=true"
+    ]
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@types/bun": "1.4.5",
+    "drizzle-kit": "0.31.11",
+    "husky": "9.1.7",
+    "lint-staged": "17.7.1"
+  }
+}
