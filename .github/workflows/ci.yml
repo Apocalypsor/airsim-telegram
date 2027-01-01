@@ -83,7 +83,7 @@ jobs:
         with:
           name: image
           path: /tmp
-      - run: docker load --input /tmp/image.tar
+      - run: docker load --input /tmp/image.tar && rm /tmp/image.tar
       - uses: actions/download-artifact@v8
         with:
           name: apk-debug
@@ -93,7 +93,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
           E2E_SERIAL: emulator-5554
           E2E_IMAGE: airsim-telegram:ci
@@ -103,8 +103,10 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          # The default of 6 GB does not fit on the runner.
+          disk-size: 4096M
           disable-animations: true
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect
           script: bun run e2e
       - uses: actions/upload-artifact@v7
         if: always()
