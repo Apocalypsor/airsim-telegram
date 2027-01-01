@@ -1,7 +1,6 @@
 # syntax=docker/dockerfile:1
 
 ARG BUN_VERSION=1.4.5
-ARG BUILDPLATFORM
 
 FROM --platform=$BUILDPLATFORM oven/bun:${BUN_VERSION}-alpine AS manifests
 WORKDIR /app

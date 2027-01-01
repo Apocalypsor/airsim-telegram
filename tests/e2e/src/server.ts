@@ -78,8 +78,14 @@ const runImage = async (
   const port = await freePort();
   mkdirSync(directory, { recursive: true });
 
+  // Docker on a Mac already knows the host; there this would name its VM.
+  const host =
+    process.platform === "linux"
+      ? ["--add-host", "host.docker.internal:host-gateway"]
+      : [];
+
   await $`docker rm -f ${CONTAINER}`.quiet().nothrow();
-  await $`docker run -d --name ${CONTAINER} --add-host host.docker.internal:host-gateway -p 127.0.0.1:${port}:8787 -e TELEGRAM_BOT_TOKEN=${BOT_TOKEN} -e TELEGRAM_OWNER_ID=${OWNER} -e TELEGRAM_API_URL=${telegram.origin} -e PUBLIC_URL=${publicUrl} ${image}`.quiet();
+  await $`docker run -d --name ${CONTAINER} ${host} -p 127.0.0.1:${port}:8787 -e TELEGRAM_BOT_TOKEN=${BOT_TOKEN} -e TELEGRAM_OWNER_ID=${OWNER} -e TELEGRAM_API_URL=${telegram.origin} -e PUBLIC_URL=${publicUrl} ${image}`.quiet();
 
   return {
     port: () => port,
