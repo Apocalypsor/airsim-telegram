@@ -9,7 +9,7 @@
 1. **安装 APK。** 从仓库的 Releases 下载 `airsim-telegram-v*.apk`，这是用固定签名打包的，以后可以直接覆盖升级。包名是 `moe.dov.airsimtelegram`，可以和原版 AirSIM 同时安装，但不要让两个 App 同时管理电话，原版要先停用。
 
    ```sh
-   adb install -r airsim-telegram-v0.1.0.apk
+   adb install -r airsim-telegram-v0.2.0.apk
    ```
 
 2. **启动 Shizuku。** 通话声音需要 [Shizuku](https://shizuku.rikka.app/zh-hans/download/) 或 KernelSU Root。启动 Shizuku 后，在本 App 里授权。没有 Root 的手机重启后要重新启动 Shizuku。HyperOS 3 上的 Shizuku 13.6.0 会让音频桥反复退出，请用 13.5.4。
