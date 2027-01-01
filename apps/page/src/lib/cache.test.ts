@@ -53,6 +53,7 @@ const phone = (fields: Partial<Phone> = {}): Phone => ({
   model: "moto g",
   online: true,
   lastSeenAt: 1,
+  pairedAt: 1,
   battery: null,
   sims: [],
   ...fields,

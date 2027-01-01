@@ -50,6 +50,7 @@ CREATE TABLE `phones` (
 	`battery` text,
 	`sims` text NOT NULL,
 	`last_seen_at` integer,
+	`paired_at` integer NOT NULL,
 	`removed_at` integer
 );
 --> statement-breakpoint

@@ -154,8 +154,13 @@ const Field = ({
 
 /** Notices a phone that was not there when the code was shown. */
 const usePaired = (phones: Phone[], onPaired: () => void) => {
-  const known = useRef(new Set(phones.map(({ id }) => id)));
-  const added = phones.find(({ id }) => !known.current.has(id));
+  // Binding a listed phone again counts as well, so IDs alone are not enough.
+  const known = useRef(
+    new Map(phones.map((phone) => [phone.id, phone.pairedAt])),
+  );
+  const added = phones.find(
+    ({ id, pairedAt }) => known.current.get(id) !== pairedAt,
+  );
   const addedId = added?.id;
   const notify = useEffectEvent(() => {
     telegram.feedback("success");

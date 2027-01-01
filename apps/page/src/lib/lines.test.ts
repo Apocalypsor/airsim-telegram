@@ -20,6 +20,7 @@ const phone = (id: string, sims: Sim[], online = true): Phone => ({
   model: "",
   online,
   lastSeenAt: null,
+  pairedAt: 1,
   battery: null,
   sims,
 });

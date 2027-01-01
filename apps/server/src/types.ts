@@ -25,6 +25,8 @@ export interface Phone {
   model: string;
   online: boolean;
   lastSeenAt: number | null;
+  /** Changes when the phone is bound again. */
+  pairedAt: number;
   battery: Battery | null;
   sims: Sim[];
 }

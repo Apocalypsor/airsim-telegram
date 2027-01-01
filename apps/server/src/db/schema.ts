@@ -17,6 +17,7 @@ export const phones = sqliteTable("phones", {
   battery: text("battery", { mode: "json" }).$type<Battery>(),
   sims: text("sims", { mode: "json" }).$type<Sim[]>().notNull(),
   lastSeenAt: integer("last_seen_at"),
+  pairedAt: integer("paired_at").notNull(),
   /** Set when unbound. The row stays so that binding again restores history. */
   removedAt: integer("removed_at"),
 });

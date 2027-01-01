@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "bfbb2adf-5c0d-4475-910b-b4166335898c",
+  "id": "bdfc7a7a-695f-4026-b73f-020ff11d3f4a",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "calls": {
@@ -359,6 +359,13 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false,
+          "autoincrement": false
+        },
+        "paired_at": {
+          "name": "paired_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
           "autoincrement": false
         },
         "removed_at": {

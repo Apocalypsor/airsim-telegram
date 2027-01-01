@@ -73,6 +73,7 @@ export class PhoneService {
       name: claim.name,
       model: claim.model,
       lastSeenAt: Date.now(),
+      pairedAt: Date.now(),
       removedAt: null,
     };
     const row = this.db
@@ -178,6 +179,7 @@ export class PhoneService {
       model: row.model,
       online: this.isOnline(row),
       lastSeenAt: row.lastSeenAt,
+      pairedAt: row.pairedAt,
       battery: row.battery,
       sims: row.sims,
     };
