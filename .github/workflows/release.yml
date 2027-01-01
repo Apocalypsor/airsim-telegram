@@ -1,6 +1,6 @@
 name: Release
 
-# main 更新 latest 镜像；v* 标签另外发布带版本号的镜像和签名 APK。
+# main 通过快速检查后更新 latest 镜像；v* 标签要通过完整检查，再发布带版本号的镜像和签名 APK。
 on:
   push:
     branches: [main]
@@ -17,6 +17,8 @@ permissions:
 jobs:
   verify:
     uses: ./.github/workflows/ci.yml
+    with:
+      full: ${{ startsWith(github.ref, 'refs/tags/v') }}
 
   image:
     name: Publish image
