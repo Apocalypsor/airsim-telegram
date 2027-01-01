@@ -1,0 +1,21 @@
+.DS_Store
+node_modules/
+dist/
+data/
+*.log
+.env
+.env.*
+!.env.example
+
+# Android
+android/*/build/
+android-standalone/build/
+__pycache__/
+*.apk
+*.keystore
+*.jks
+
+# E2E output
+tests/e2e/.cache/
+tests/e2e/artifacts/
+test-results/

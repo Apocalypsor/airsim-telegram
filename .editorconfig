@@ -1,0 +1,18 @@
+root = true
+
+[*]
+indent_style = space
+indent_size = 2
+end_of_line = lf
+charset = utf-8
+trim_trailing_whitespace = true
+insert_final_newline = true
+
+# 上游 AirSIM 源码保持原有格式
+[android/**]
+indent_size = unset
+trim_trailing_whitespace = unset
+
+[android-standalone/**]
+indent_size = unset
+trim_trailing_whitespace = unset
