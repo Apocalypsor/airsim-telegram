@@ -37,7 +37,9 @@ POST /v1/pair
 
 来电字段：`call_id`、`call_uuid`、`generation`、`call_secret`、`number`、`caller_name`、`slot_index`、`issued_at`、`expires_at`。
 
-未知通话返回 404，已结束的通话返回 410，手机据此停止重试。
+未知通话返回 404，已结束的通话返回 410，手机据此停止重试。`ended` 可能上报两次。未接来电由服务端根据状态判断，手机不单独上报。
+
+服务端必须在域名根路径上，手机的命令连接不带额外路径。
 
 ### 命令
 
