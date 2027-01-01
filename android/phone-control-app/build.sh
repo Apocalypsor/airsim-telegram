@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MANIFEST_SOURCE=${AIRSIM_ANDROID_MANIFEST:-"$ROOT/AndroidManifest.xml"}
 OUTPUT_BASENAME=${AIRSIM_ANDROID_OUTPUT_BASENAME:-AirSIM-Phone-Bridge}
-SDK=${ANDROID_SDK_ROOT:-/opt/homebrew/share/android-commandlinetools}
+SDK=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}}
 BUILD_TOOLS="$SDK/build-tools/35.0.0"
 ANDROID_JAR="$SDK/platforms/android-35/android.jar"
 JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home}
@@ -64,7 +64,7 @@ CLASSPATH="$ANDROID_JAR:$(IFS=:; echo "${SHIZUKU_JARS[*]}")"
 SOURCES=()
 while IFS= read -r -d '' source; do SOURCES+=("$source"); done < <(find "$ROOT/src" -name '*.java' -print0)
 while IFS= read -r -d '' source; do SOURCES+=("$source"); done < <(find "$ROOT/../phone-audio-bridge/src" -name '*.java' -print0)
-"$JAVA_HOME/bin/javac" -source 17 -target 17 -Xlint:all -classpath "$CLASSPATH" -d "$CLASSES" "${SOURCES[@]}"
+"$JAVA_HOME/bin/javac" -encoding UTF-8 -source 17 -target 17 -Xlint:all -classpath "$CLASSPATH" -d "$CLASSES" "${SOURCES[@]}"
 
 sh "$ROOT/verify-io-api.sh" "$CLASSES"
 
@@ -80,8 +80,10 @@ if [ "$BUILD_VARIANT" = release ]; then
 else
   cp "$MANIFEST_SOURCE" "$MANIFEST"
 fi
-"$BUILD_TOOLS/aapt2" link -o "$OUT/unsigned.apk" -I "$ANDROID_JAR" \
-  --manifest "$MANIFEST" "$COMPILED_RES"
+LINK_ARGS=(-o "$OUT/unsigned.apk" -I "$ANDROID_JAR" --manifest "$MANIFEST" --replace-version)
+if [ -n "${AIRSIM_VERSION_NAME:-}" ]; then LINK_ARGS+=(--version-name "$AIRSIM_VERSION_NAME"); fi
+if [ -n "${AIRSIM_VERSION_CODE:-}" ]; then LINK_ARGS+=(--version-code "$AIRSIM_VERSION_CODE"); fi
+"$BUILD_TOOLS/aapt2" link "${LINK_ARGS[@]}" "$COMPILED_RES"
 (cd "$DEX" && zip -q -j "$OUT/unsigned.apk" classes*.dex)
 (cd "$ROOT" && zip -q -r "$OUT/unsigned.apk" assets/third-party-mdns)
 "$BUILD_TOOLS/zipalign" -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"

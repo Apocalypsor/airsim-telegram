@@ -17,6 +17,9 @@ package com.airsim.phonecontrol;
  * other endpoints (command polls and completions, SMS posts, the command socket)
  * along different paths, so a heartbeat success alone does not prove the device
  * is fully known again.
+ *
+ * A 401 on the registration itself means the phone was unbound on the server. The
+ * Agent then stays quiet and only asks again at the back-off windows.
  */
 final class RelayRegistrationRecovery {
     static final long INITIAL_DELAY_MILLIS = 60_000L;
@@ -28,6 +31,23 @@ final class RelayRegistrationRecovery {
     private int resyncs;
     private long lastUnauthorizedAt = Long.MIN_VALUE;
     private long lastResyncAt = Long.MIN_VALUE;
+    private String revokedKey;
+
+    /** The server refused these credentials ({@link RelayRegistrationPayload#syncKey}) at registration. */
+    synchronized void onRegistrationRefused(String key) { revokedKey = key; }
+
+    /** Accepted credentials start over: an old 401 must not slow down a new binding. */
+    synchronized void onRegistered() {
+        if (revokedKey == null) return;
+        revokedKey = null;
+        pending = false;
+        nextAllowedAt = 0;
+        delay = INITIAL_DELAY_MILLIS;
+        lastUnauthorizedAt = Long.MIN_VALUE;
+    }
+
+    /** False again as soon as the phone is bound with other credentials. */
+    synchronized boolean revoked(String key) { return key.equals(revokedKey); }
 
     synchronized void onFailure(Throwable error, long nowMillis) {
         if (!(error instanceof RelayHTTPException http) || http.statusCode() != 401) return;
@@ -36,7 +56,7 @@ final class RelayRegistrationRecovery {
     }
 
     synchronized boolean takeResync(long nowMillis) {
-        if (!pending) return false;
+        if (!pending && (revokedKey == null || nowMillis < nextAllowedAt)) return false;
         pending = false;
         lastResyncAt = nowMillis;
         nextAllowedAt = nowMillis + delay;

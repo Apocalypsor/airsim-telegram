@@ -3,7 +3,7 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 OUT="$ROOT/build/jvm-test/sms-confirmation"
 TASK_JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home}
-ANDROID_JAR="${ANDROID_SDK_ROOT:-/opt/homebrew/share/android-commandlinetools}/platforms/android-35/android.jar"
+ANDROID_JAR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}}/platforms/android-35/android.jar"
 mkdir -p "$OUT"
 "$TASK_JAVA_HOME/bin/javac" --release 17 -cp "$ANDROID_JAR:$ROOT/build/jvm-test/sms-compat:$ROOT/build/jvm-test" -d "$OUT" \
   "$ROOT/src/com/airsim/phonecontrol/PrivilegedSmsConfirmation.java" \

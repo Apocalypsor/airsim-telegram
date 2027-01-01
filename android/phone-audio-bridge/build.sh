@@ -3,7 +3,7 @@ set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home}
-ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-/opt/homebrew/share/android-commandlinetools}
+ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}}
 ANDROID_JAR=${ANDROID_JAR:-$ANDROID_SDK_ROOT/platforms/android-35/android.jar}
 D8=${D8:-$ANDROID_SDK_ROOT/build-tools/35.0.0/d8}
 JAVAC=$JAVA_HOME/bin/javac

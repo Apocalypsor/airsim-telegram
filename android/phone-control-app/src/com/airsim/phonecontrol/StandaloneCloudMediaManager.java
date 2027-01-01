@@ -143,7 +143,8 @@ final class StandaloneCloudMediaManager implements Closeable {
             JSONObject payload = identity(registration).put("event", "incoming_call")
                     .put("call_id", descriptor.callID).put("call_uuid", descriptor.callUUID)
                     .put("generation", descriptor.generation).put("call_secret", descriptor.secret)
-                    .put("number", event.optString("number", "")).put("caller_name", "")
+                    .put("number", event.optString("number", ""))
+                    .put("caller_name", ContactNames.find(context, event.optString("number", "")))
                     .put("slot_index", event.optInt("slot_index", -1))
                     .put("issued_at", Instant.now().toString())
                     .put("expires_at", Instant.now().plusSeconds(90).toString())
@@ -191,27 +192,6 @@ final class StandaloneCloudMediaManager implements Closeable {
                         .put("source", "agent").put("timestamp", Instant.now().toString())
                         .put("trace_id", "standalone-" + descriptor.callUUID + "-" + phase);
                 postCallState(registration, relay, lifecycle);
-                if ("active".equals(phase) || "ended".equals(phase)) {
-                    JSONObject owner = identity(registration).put("event", "call_owner")
-                            .put("call_id", descriptor.callID).put("call_uuid", descriptor.callUUID)
-                            .put("generation", descriptor.generation).put("owner", "android")
-                            .put("phase", phase)
-                            .put("direction", direction)
-                            .put("number", event.optString("number", ""))
-                            .put("slot_index", event.optInt("slot_index", -1))
-                            .put("timestamp", Instant.now().toString());
-                    // Only an explicit native terminal fact can authorize a missed alert.
-                    if ("ended".equals(phase) && event.has("missed"))
-                        owner.put("missed", event.optBoolean("missed", false));
-                    // Best effort: an older Relay may not know owner=android yet, and
-                    // this notification must never block the authoritative call path.
-                    try {
-                        relay.postJSON(registration, "/v1/events/call-owner", owner, 12_000);
-                    } catch (Exception error) {
-                        BridgeLog.info("standalone_call_owner_push_failed type="
-                                + error.getClass().getSimpleName());
-                    }
-                }
             }
             if ("ended".equals(state)) closeActive(descriptor);
         }

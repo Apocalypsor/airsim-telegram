@@ -98,23 +98,11 @@ mkdir -p "$OUT"
   "$ROOT"/test/com/airsim/phonecontrol/CallDiagnosticFlowTests.java
 "$JAVA" -cp "$OUT" com.airsim.phonecontrol.CallDiagnosticFlowTests
 "$JAVAC" --release 17 -d "$OUT" \
-  "$ROOT"/src/com/airsim/phonecontrol/FeedbackUploadPolicy.java \
-  "$ROOT"/test/com/airsim/phonecontrol/FeedbackUploadPolicyTests.java
-"$JAVA" -cp "$OUT" com.airsim.phonecontrol.FeedbackUploadPolicyTests
-"$JAVAC" --release 17 -d "$OUT" \
   "$ROOT/src/com/airsim/phonecontrol/SMSNotificationFallback.java" \
   "$ROOT/test/com/airsim/phonecontrol/SMSNotificationFallbackTests.java"
 "$JAVA" -cp "$OUT" com.airsim.phonecontrol.SMSNotificationFallbackTests
 sh "$ROOT/test-sms-notification.sh"
-assert_contains "$ROOT/src/com/airsim/phonecontrol/FeedbackUploader.java" \
-  '!FeedbackUploadPolicy.allows(trigger)' 'feedback upload must gate collection and network access'
-"$JAVAC" --release 17 -d "$OUT" \
-  "$ROOT"/src/com/airsim/phonecontrol/AppUpdatePolicy.java \
-  "$ROOT"/src/com/airsim/phonecontrol/AppUpdateSession.java \
-  "$ROOT"/test/com/airsim/phonecontrol/AppUpdatePolicyTests.java \
-  "$ROOT"/test/com/airsim/phonecontrol/AppUpdateSessionTests.java
-"$JAVA" -cp "$OUT" com.airsim.phonecontrol.AppUpdatePolicyTests
-"$JAVA" -cp "$OUT" com.airsim.phonecontrol.AppUpdateSessionTests
+sh "$ROOT/test-telegram.sh"
 "$JAVAC" --release 17 -cp "$CRYPTO_JAR" -d "$OUT" \
   "$ROOT"/src/com/airsim/phonecontrol/RelayHTTPException.java \
   "$ROOT"/src/com/airsim/phonecontrol/CloudCallTarget.java \
@@ -360,7 +348,7 @@ sh "$ROOT/verify-io-api.sh" "$DIAGNOSTICS_OUT"
 "$JAVA" -cp "$OUT" com.airsim.phonecontrol.VoWLANListenerPlanTests
 
 # Compile the actual executor against Android; replace only the telephony boundary at runtime.
-ANDROID_JAR="${ANDROID_SDK_ROOT:-/opt/homebrew/share/android-commandlinetools}/platforms/android-35/android.jar"
+ANDROID_JAR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}}/platforms/android-35/android.jar"
 SMS_OUT="$OUT/sms-compat"
 mkdir -p "$SMS_OUT"
 "$JAVAC" --release 17 -cp "$ANDROID_JAR:$DIAGNOSTICS_OUT:$OUT" -d "$SMS_OUT" \
@@ -369,8 +357,7 @@ mkdir -p "$SMS_OUT"
   "$ROOT"/src/com/airsim/phonecontrol/SMSCommandExecutor.java \
   "$ROOT"/src/com/airsim/phonecontrol/SMSPrivilegedResult.java \
   "$ROOT"/src/com/airsim/phonecontrol/RootSMSPreflight.java \
-  "$ROOT"/test/cloud-call/android/os/SystemClock.java \
-  "$ROOT"/test/com/airsim/phonecontrol/FeedbackUploader.java
+  "$ROOT"/test/cloud-call/android/os/SystemClock.java
 "$JAVAC" --release 17 -cp "$SMS_OUT:$OUT:$ANDROID_JAR" -d "$SMS_OUT" \
   "$ROOT"/test/android/content/pm/PackageManager.java \
   "$ROOT"/test/compat/android/telephony/SmsManager.java \

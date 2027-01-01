@@ -150,9 +150,16 @@ final class StandaloneAgentGateway {
             return new JSONObject().put("configured", true).put("local_mode", true).toString();
         }
         String deviceID = registration.getString("device_id");
-        String hint = deviceID.length() <= 8 ? deviceID : "…" + deviceID.substring(deviceID.length() - 8);
+        String hint = deviceID.length() <= 8 ? deviceID : deviceID.substring(0, 8);
         BridgeLog.info("standalone_pairing_saved device_id_hint=" + DebugRedactor.safeIdentifier(hint));
         return new JSONObject().put("configured", true).put("device_id_hint", hint).toString();
+    }
+
+    /** Forgets the server. Without a registration the service drops its command socket; media is closed here. */
+    void unbind() throws Exception {
+        store.clearRegistration();
+        StandaloneCloudMediaManager.get(context).close();
+        BridgeLog.info("standalone_unbound");
     }
 
     void sendCallEvent(String json) throws Exception {
@@ -171,7 +178,6 @@ final class StandaloneAgentGateway {
         JSONObject message = ingestion.message().put("event", "incoming_sms");
         if (ingestion.firstDelivery()) NotificationForwarder.handle(context, message);
         if (ingestion.changed()) {
-            com.airsim.phonecontrol.voble.VoBLEGatewayService.publishSMS(context, message);
             agentEvents.advance();
             if (store.configured() && store.cloudEnabled()) StandaloneAgentService.start(context);
         }

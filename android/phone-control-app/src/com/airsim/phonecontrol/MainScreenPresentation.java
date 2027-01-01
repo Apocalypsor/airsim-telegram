@@ -3,60 +3,6 @@ package com.airsim.phonecontrol;
 public final class MainScreenPresentation {
     private MainScreenPresentation() {}
 
-    public static String connectionModeTitle(
-            boolean vowlanReady,
-            boolean cloudEnabled,
-            boolean relayConfigured,
-            String lastError) {
-        if (vowlanReady) return "VoWLAN 模式";
-        if (cloudEnabled && relayConfigured && lastError != null && !lastError.isBlank()) {
-            return "云端链路异常";
-        }
-        if (cloudEnabled && relayConfigured) return "云端模式";
-        if (cloudEnabled) return "云端尚未配置";
-        return "VoWLAN 未连接";
-    }
-
-    public static String connectionModeDetail(
-            boolean vowlanReady,
-            boolean cloudEnabled,
-            boolean relayConfigured,
-            String lastError) {
-        if (vowlanReady) return "三星局域网控制与 PCM 已就绪；通话优先走 VoWLAN";
-        if (cloudEnabled && relayConfigured && lastError != null && !lastError.isBlank()) {
-            return "Relay / Agent 最近错误：" + lastError;
-        }
-        if (cloudEnabled && relayConfigured) return "云端 Relay 已配置，等待 Agent 心跳验证";
-        if (cloudEnabled) return "云端已开启，但 Relay 或设备注册不完整";
-        return "请连接同一 Wi-Fi / 三星热点，或开启并配置云端 Relay";
-    }
-
-    public static String formatPairingCode(String code) {
-        if (code == null) return "--- ---";
-        String digits = code.replaceAll("[^0-9]", "");
-        if (digits.length() != 6) return "--- ---";
-        return digits.substring(0, 3) + " " + digits.substring(3);
-    }
-
-    static String pairingSummary(boolean localMode, boolean smsKeySaved, boolean gatewayListening) {
-        String sms = localMode ? "本地模式 · 不使用云端短信"
-                : smsKeySaved ? "云端短信加密密钥已保存" : "云端短信加密未启用";
-        return sms + "\n" + (gatewayListening ? "配对时本机通话网关已监听" : "配对时本机通话网关尚未就绪");
-    }
-
-    public static String voBLEAuthenticationStatus(
-            boolean credentialStored, boolean authenticated, String pairingCode) {
-        if (authenticated) return "已认证并连接";
-        if (!"--- ---".equals(formatPairingCode(pairingCode))) return "请在两端核对安全码";
-        if (credentialStored) return "已保存认证凭据 · 等待 iPhone 连接";
-        return "等待 iPhone 发起首次配对";
-    }
-
-    public static String voBLEPairingCode(String pairingCode) {
-        String formatted = formatPairingCode(pairingCode);
-        return "--- ---".equals(formatted) ? "等待 iPhone 发起配对" : formatted;
-    }
-
     public static String recentLogLines(String log, String filter, int maximum) {
         if (log == null || log.isBlank() || maximum <= 0) return "暂无 Debug 日志";
         String category = filter == null ? "" : filter.trim();
@@ -91,15 +37,6 @@ public final class MainScreenPresentation {
         return visible.length() == 0 ? "暂无相关日志" : visible.toString();
     }
 
-    public static String latestContaining(String log, String keyword) {
-        if (log == null || log.isBlank() || keyword == null || keyword.isBlank()) return "";
-        String[] lines = log.split("\\R");
-        for (int index = lines.length - 1; index >= 0; index--) {
-            if (lines[index].contains(keyword)) return lines[index].trim();
-        }
-        return "";
-    }
-
     private static boolean matchesAny(String line, String... keywords) {
         if (keywords == null || keywords.length == 0) return true;
         String lower = line.toLowerCase(java.util.Locale.ROOT);
@@ -113,21 +50,19 @@ public final class MainScreenPresentation {
     public static String activitySummary(String line) {
         if (line == null || line.isBlank()) return "无事件内容";
         String value = line.toLowerCase(java.util.Locale.ROOT);
-        if (value.contains("pairing_completed")) return "本机已保存 VoWLAN 配对";
-        if (value.contains("pairing_started")) return "等待 iPhone 配对";
+        if (value.contains("standalone_pairing_saved")) return "已绑定 Telegram 机器人";
+        if (value.contains("standalone_unbound")) return "已解除绑定";
+        if (value.contains("standalone_registration_refused")) return "绑定已在 Telegram 端解除";
+        if (value.contains("telegram_binding_failed")) return "绑定没有完成";
+        if (value.contains("telegram_pairing_refused")) return "服务器没有接受配对码";
+        if (value.contains("standalone_command_channel_connected")) return "已连接 Telegram 服务器";
+        if (value.contains("standalone_command_retry")) return "和服务器断开，稍后重连";
         if (value.contains("watchdog_created")) return "Agent 守护服务已启动";
         if (value.contains("watchdog_configuration_available")) return "Linux Agent 配置已载入";
         if (value.contains("application_started")) return "应用服务已启动";
         if (value.contains("shizuku_user_service_connected")) return "Shizuku PCM 桥已连接";
         if (value.contains("shizuku_binder_received")) return "Shizuku 已连接";
         if (value.contains("shizuku_permission_granted")) return "Shizuku 权限已授予";
-        if (value.contains("vowlan_service_created")) return "VoWLAN 服务已启动";
-        if (value.contains("vowlan_service_start_requested")) return "VoWLAN 服务启动中";
-        if (value.contains("vowlan_ready")) return "VoWLAN 局域网服务已就绪";
-        if (value.contains("vowlan_state") && value.contains("paired=true")
-                && value.contains("agent_ready=true") && value.contains("pcm_ready=true")) {
-            return "VoWLAN 健康检查通过";
-        }
         if (value.contains("http_request_finished") && value.contains("status=200")
                 && value.contains("/api/android/status")) {
             return "Linux Agent 状态接口返回 HTTP 200";

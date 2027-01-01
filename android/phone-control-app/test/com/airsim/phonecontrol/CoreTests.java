@@ -41,6 +41,8 @@ public final class CoreTests {
         assertEquals(456, AppInformation.privilegedServiceVersion(versionContext));
         versionInfo.versionCode = 457;
         assertEquals(457, AppInformation.privilegedServiceVersion(versionContext));
+        versionInfo.versionCode = 1;
+        assertEquals(1, AppInformation.privilegedServiceVersion(versionContext));
         versionInfo.versionCode = 0;
         assertTrue(AppInformation.privilegedServiceVersion(versionContext) > 9);
         versionInfo.versionCode = 456;
@@ -49,7 +51,7 @@ public final class CoreTests {
         versionContext.getPackageManager().info = null;
         assertTrue(AppInformation.privilegedServiceVersion(versionContext) > 9);
         assertEquals("未知版本", AppInformation.version(versionContext));
-        assertEquals("https://github.com/kai-wu-cortex/AirSIM/releases", AppInformation.RELEASES_URL);
+        assertEquals("https://github.com/Apocalypsor/airsim-telegram/releases", AppInformation.RELEASES_URL);
 		assertCrashReportIsSanitizedBoundedAndPersisted();
 		assertCrashSharePayloadRequiresAReportAndSanitizesRecentLogs();
 		assertVoBLEAudioVectorAndBounds();
@@ -95,10 +97,10 @@ public final class CoreTests {
 				"--listen-port", "7580", "");
 		assertTrue(!invokeIsStaleAudioBridgeForPackage(11_417, 27_671, bridgeCommand,
 				"CLASSPATH=/data/app/~~x/com.airsim.phonecontrol-y/base.apk\0",
-				"com.airsim.phonecontrol.standalone"));
+				"moe.dov.airsimtelegram"));
 		assertTrue(invokeIsStaleAudioBridgeForPackage(11_418, 27_671, bridgeCommand,
-				"CLASSPATH=/data/app/~~x/com.airsim.phonecontrol.standalone-y/base.apk\0",
-				"com.airsim.phonecontrol.standalone"));
+				"CLASSPATH=/data/app/~~x/moe.dov.airsimtelegram-y/base.apk\0",
+				"moe.dov.airsimtelegram"));
 		java.net.Inet4Address loopback = (java.net.Inet4Address) java.net.InetAddress.getByName("127.0.0.1");
 		try (java.net.ServerSocket occupied = new java.net.ServerSocket(0, 1, loopback);
 				java.net.ServerSocket fallback = VoWLANPortBinder.bind(loopback, occupied.getLocalPort(), 2)) {
@@ -594,38 +596,23 @@ public final class CoreTests {
 		assertEquals(DialerRoleSetupPolicy.Action.SETTINGS,
 				DialerRoleSetupPolicy.afterPrivilegedAttempt(false));
 		assertArrayEquals(new String[]{"cmd", "role", "add-role-holder",
-				"android.app.role.DIALER", "com.airsim.phonecontrol.standalone"},
+				"android.app.role.DIALER", "moe.dov.airsimtelegram"},
 				PrivilegedBridgeProtocol.dialerRoleGrantCommand(
-						"com.airsim.phonecontrol.standalone"));
+						"moe.dov.airsimtelegram"));
 		assertArrayEquals(new String[]{"cmd", "role", "get-role-holders",
 				"android.app.role.DIALER"}, PrivilegedBridgeProtocol.dialerRoleQueryCommand());
 		assertTrue(PrivilegedBridgeProtocol.isDialerRoleHolder(
-				"com.android.contacts\ncom.airsim.phonecontrol.standalone\n",
-				"com.airsim.phonecontrol.standalone"));
+				"com.android.contacts\nmoe.dov.airsimtelegram\n",
+				"moe.dov.airsimtelegram"));
 		assertTrue(!PrivilegedBridgeProtocol.isDialerRoleHolder(
-				"com.airsim.phonecontrol.standalone.debug\n",
-				"com.airsim.phonecontrol.standalone"));
+				"moe.dov.airsimtelegram.debug\n",
+				"moe.dov.airsimtelegram"));
 		try {
 			PrivilegedBridgeProtocol.dialerRoleGrantCommand("com.airsim;id");
 			throw new AssertionError("unsafe package name must fail");
 		} catch (IllegalArgumentException expected) {
 			assertContains(expected.getMessage(), "package");
 		}
-		assertEquals("266 145", MainScreenPresentation.formatPairingCode("266145"));
-		assertEquals("本地模式 · 不使用云端短信\n配对时本机通话网关已监听",
-				MainScreenPresentation.pairingSummary(true, false, true));
-		assertEquals("云端短信加密密钥已保存\n配对时本机通话网关尚未就绪",
-				MainScreenPresentation.pairingSummary(false, true, false));
-		assertEquals("云端短信加密未启用\n配对时本机通话网关已监听",
-				MainScreenPresentation.pairingSummary(false, false, true));
-		assertEquals("等待 iPhone 发起首次配对",
-				MainScreenPresentation.voBLEAuthenticationStatus(false, false, ""));
-		assertEquals("请在两端核对安全码",
-				MainScreenPresentation.voBLEAuthenticationStatus(false, false, "266145"));
-		assertEquals("已认证并连接",
-				MainScreenPresentation.voBLEAuthenticationStatus(true, true, ""));
-		assertEquals("266 145", MainScreenPresentation.voBLEPairingCode("266145"));
-		assertEquals("等待 iPhone 发起配对", MainScreenPresentation.voBLEPairingCode(""));
 		assertEquals(
 				"22:45 VoWLAN 健康检查通过\n22:43 VoWLAN 广播已发现",
 				MainScreenPresentation.recentLogLines(
@@ -635,16 +622,12 @@ public final class CoreTests {
 		assertEquals("Linux Agent 状态接口返回 HTTP 200",
 				MainScreenPresentation.activitySummary(
 						"2026-09-25T10:11:12Z http_request_finished method=GET path=/api/android/status status=200"));
-		assertEquals("本机已保存 VoWLAN 配对",
-				MainScreenPresentation.activitySummary("pairing_completed peer=iphone"));
+		assertEquals("已绑定 Telegram 机器人",
+				MainScreenPresentation.activitySummary("standalone_pairing_saved device_id_hint=fixture"));
 		assertEquals("Shizuku PCM 桥已连接",
 				MainScreenPresentation.activitySummary("shizuku_user_service_connected uid=2000"));
 		assertEquals("Agent 守护服务已启动",
 				MainScreenPresentation.activitySummary("watchdog_created"));
-		assertEquals("VoWLAN 服务已启动",
-				MainScreenPresentation.activitySummary("vowlan_service_created"));
-		assertEquals("vowlan_state", MainScreenPresentation.activitySummary(
-				"vowlan_state paired=true agent_ready=false pcm_ready=true"));
 		assertEquals("unrecognized",
 				MainScreenPresentation.activitySummary("unrecognized verbose internal entry"));
 		String detailed = "2026-10-07T10:11:12Z ERROR [pool-1] "
@@ -655,18 +638,6 @@ public final class CoreTests {
 				MainScreenPresentation.eventBody(detailed));
 		assertTrue(MainScreenPresentation.isErrorLog(detailed));
 		assertEquals("plain log entry", MainScreenPresentation.eventBody("plain log entry"));
-		assertEquals("VoWLAN 模式", MainScreenPresentation.connectionModeTitle(
-				true, true, true, ""));
-		assertEquals("云端模式", MainScreenPresentation.connectionModeTitle(
-				false, true, true, ""));
-		assertEquals("云端链路异常", MainScreenPresentation.connectionModeTitle(
-				false, true, true, "推送中继返回 HTTP 401"));
-		assertEquals("云端 Relay 已配置，等待 Agent 心跳验证",
-				MainScreenPresentation.connectionModeDetail(false, true, true, ""));
-		assertEquals("vowlan_state paired=true pcm_ready=false",
-				MainScreenPresentation.latestContaining(
-						"push_status ok=true\nvowlan_state paired=true pcm_ready=false",
-						"vowlan_state"));
 		assertEquals("shizuku_binder_dead\npcm_probe_failed port=7580",
 				MainScreenPresentation.recentMatchingLogLines(
 						"push_status ok=true\npcm_probe_failed port=7580\nshizuku_binder_dead",
@@ -1637,7 +1608,7 @@ public final class CoreTests {
 		RuntimeException crash = new RuntimeException(
 				"number=+8613800000000 token=super-secret-value " + repeated);
 		String report = CrashReportFormatter.format(
-				"0.9.6", "com.airsim.phonecontrol.standalone",
+				"0.9.6", "moe.dov.airsimtelegram",
 				"samsung", "SM-F766U", 35, "main", crash);
 		assertContains(report, "AirSIM Android Crash Report");
 		assertContains(report, "RuntimeException");
@@ -1688,8 +1659,8 @@ public final class CoreTests {
 	private static boolean invokeIsStaleAudioBridge(
 			int candidatePid, int ownerPid, String commandLine) throws Exception {
 		return invokeIsStaleAudioBridgeForPackage(candidatePid, ownerPid, commandLine,
-				"CLASSPATH=/data/app/~~x/com.airsim.phonecontrol.standalone-y/base.apk\0",
-				"com.airsim.phonecontrol.standalone");
+				"CLASSPATH=/data/app/~~x/moe.dov.airsimtelegram-y/base.apk\0",
+				"moe.dov.airsimtelegram");
 	}
 
 	private static void assertPCMOwnerWaitsForIdle() {

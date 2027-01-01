@@ -12,9 +12,8 @@ import static com.airsim.phonecontrol.CloudSMSStatus.Result.*;
 
 /** Real response decoding, uploader cooldown and ledger callbacks, with no network or SMS data. */
 public final class CloudSMSStatusTests {
-    private static final Response PUSH = new Response(202, "{\"pushed\":true}", 0);
-    private static final Response REPEAT = new Response(202, "{\"duplicate\":true}", 0);
-    private static final Response FAILURE = new Response(502, "{\"error\":\"APNs delivery failed\"}", 20_000);
+    private static final Response ACCEPTED = new Response(202, "{\"accepted\":true}", 0);
+    private static final Response FAILURE = new Response(503, "{\"error\":\"fixture\"}", 20_000);
     private static int cases;
 
     private final CloudSMSUploader uploader = new CloudSMSUploader(() -> 0);
@@ -33,7 +32,7 @@ public final class CloudSMSStatusTests {
             public void settled(String id) { settled.add(id); status.settled(id); }
             public void rejected(String id) { rejected.add(id); status.rejected(id); }
         }, (error, verdict, attempt, pause) -> {
-            if (verdict != CloudSMSUploader.Verdict.DROP) status.retrying(error);
+            if (verdict != CloudSMSUploader.Verdict.DROP) status.retrying();
         }, () -> now, () -> transport.isCurrent(epoch) && generation.isCurrent(), true);
     }
 
@@ -47,15 +46,16 @@ public final class CloudSMSStatusTests {
 
     private void recovery() throws Exception {
         flush(0, id -> FAILURE, "older", "newer");
-        expect(PUSH_FAILED, 1);
-        flush(19_999, id -> PUSH, "older", "newer");
+        expect(RETRYING, 1);
+        equal(false, status.summary().description().contains("fixture"));
+        flush(19_999, id -> ACCEPTED, "older", "newer");
         equal(List.of("older"), sent); // Retry-After still applies to the whole queue.
         flush(20_000, id -> {
             if (id.equals("older")) {
                 equal(List.of("newer"), settled);
-                expect(PUSH_FAILED, 1);
+                expect(RETRYING, 1);
             }
-            return PUSH;
+            return ACCEPTED;
         }, "older", "newer");
         equal(List.of("older", "newer", "older"), sent);
         equal(List.of("newer", "older"), settled);
@@ -63,30 +63,11 @@ public final class CloudSMSStatusTests {
         cases++;
     }
 
-    private void accepted(Response response, CloudSMSStatus.Result result) throws Exception {
+    private void accepted(Response response) throws Exception {
         flush(0, id -> response, "one");
         equal(List.of("one"), sent);
         equal(sent, settled);
-        expect(result, 0);
-        cases++;
-    }
-
-    private void ambiguousFailure() throws Exception {
-        flush(0, id -> new Response(502, "{\"error\":\"fixture\"}", 0), "one");
-        expect(RETRYING, 1);
-        equal(false, status.summary().description().contains("fixture"));
-        flush(15_000, id -> REPEAT, "one");
-        expect(DUPLICATE, 0);
-        equal(List.of("one"), settled);
-        cases++;
-    }
-
-    private void retryResponse(int code, String body, CloudSMSStatus.Result expected) throws Exception {
-        flush(0, id -> new Response(code, body, 0), "one");
-        expect(expected, 1);
-        equal(false, status.summary().description().contains("fixture"));
-        equal(List.of(), settled);
-        equal(List.of(), rejected);
+        expect(SENT, 0);
         cases++;
     }
 
@@ -94,11 +75,11 @@ public final class CloudSMSStatusTests {
         flush(0, id -> new Response(202, "not-json", 0), "one");
         expect(RETRYING, 1);
         equal(List.of(), settled);
-        flush(4_999, id -> PUSH, "one");
+        flush(4_999, id -> ACCEPTED, "one");
         equal(List.of("one"), sent);
         flush(5_000, id -> new Response(200, "{}", 0), "one");
         equal(List.of("one"), settled);
-        expect(UNCONFIRMED, 0);
+        expect(RECOVERED, 0);
         cases++;
     }
 
@@ -115,17 +96,17 @@ public final class CloudSMSStatusTests {
     private void eviction() throws Exception {
         flush(0, id -> FAILURE, "one");
         flush(20_000, id -> new Response(503, "", 0), "one", "two");
-        expect(PUSH_FAILED, 2);
-        flush(20_001, id -> PUSH, "two");
+        expect(RETRYING, 2);
+        flush(20_001, id -> ACCEPTED, "two");
         expect(RETRYING, 1);
-        flush(20_002, id -> PUSH);
+        flush(20_002, id -> ACCEPTED);
         expect(NONE, 0);
         cases++;
     }
 
     private void disconnect() throws Exception {
-        flush(0, id -> PUSH, "one");
-        expect(PUSHED, 0);
+        flush(0, id -> ACCEPTED, "one");
+        expect(SENT, 0);
         equal(status, CloudSMSStatus.forConnection(status, epoch, gate.generation()));
         gate.disableAndDrain(0);
         expect(NONE, 0);
@@ -143,39 +124,29 @@ public final class CloudSMSStatusTests {
             flush(20_000, id -> {
                 started.countDown();
                 if (!release.await(5, TimeUnit.SECONDS)) throw new AssertionError("timeout");
-                return PUSH;
+                return ACCEPTED;
             }, "one");
             return null;
         });
         new Thread(upload).start();
         equal(true, started.await(5, TimeUnit.SECONDS));
-        expect(PUSH_FAILED, 1); // Reading from the UI does not wait for the POST.
+        expect(RETRYING, 1); // Reading from the UI does not wait for the POST.
         transport.configure(null);
         long next = transport.configure("replacement");
         var replacement = CloudSMSStatus.forConnection(status, next, gate.generation());
         release.countDown();
         upload.get(5, TimeUnit.SECONDS);
         equal(List.of(), settled);
-        expect(PUSH_FAILED, 1);
+        expect(RETRYING, 1);
         equal(CloudSMSStatus.Summary.EMPTY, replacement.summary());
         cases++;
     }
 
     public static void main(String[] args) throws Exception {
         new CloudSMSStatusTests().recovery();
-        new CloudSMSStatusTests().accepted(PUSH, PUSHED);
-        new CloudSMSStatusTests().accepted(REPEAT, DUPLICATE);
-        for (var response : List.of(new Response(204, "", 0), new Response(202, "{}", 0),
-                new Response(200, PUSH.body(), 0), new Response(202, "{\"pushed\":\"true\"}", 0),
-                new Response(202, "{\"pushed\":true,\"duplicate\":true}", 0))) {
-            new CloudSMSStatusTests().accepted(response, UNCONFIRMED);
+        for (var response : List.of(ACCEPTED, new Response(202, "", 0), new Response(204, "", 0))) {
+            new CloudSMSStatusTests().accepted(response);
         }
-        new CloudSMSStatusTests().ambiguousFailure();
-        new CloudSMSStatusTests().retryResponse(502,
-                "{\n  \"trace\": \"fixture\",\n  \"error\": \"APNs delivery failed\"\n}", PUSH_FAILED);
-        new CloudSMSStatusTests().retryResponse(502, "<html>APNs delivery failed</html>", RETRYING);
-        new CloudSMSStatusTests().retryResponse(502, "{\"message\":\"APNs delivery failed\"}", RETRYING);
-        new CloudSMSStatusTests().retryResponse(503, FAILURE.body(), RETRYING);
         new CloudSMSStatusTests().malformed();
         new CloudSMSStatusTests().rejection();
         new CloudSMSStatusTests().eviction();

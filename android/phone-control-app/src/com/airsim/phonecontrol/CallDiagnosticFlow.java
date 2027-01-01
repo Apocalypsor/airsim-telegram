@@ -64,7 +64,7 @@ final class CallDiagnosticFlow {
             if (ingress == null || baseline == null) return summary + "；缺少 WebSocket 收包计数";
             String detail = "；当前连接收包 " + ingress.received() + "，无效 " + ingress.invalid()
                     + "，切换丢弃 " + ingress.transitionDrop();
-            if (ingress.received() == baseline.received()) return summary + "；期间未收到二进制包，核对 iPhone 发送和 Relay 转发" + detail;
+            if (ingress.received() == baseline.received()) return summary + "；期间未收到二进制包，核对 Mini App 麦克风和服务器转发" + detail;
             if (ingress.invalid() > baseline.invalid()) return summary + "；收到无效包，检查媒体帧格式" + detail;
             if (ingress.transitionDrop() > baseline.transitionDrop()) return summary + "；切换时丢弃上行包，检查双工状态" + detail;
             return summary + "；已收到二进制包，检查音频帧处理" + detail;

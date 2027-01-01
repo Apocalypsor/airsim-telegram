@@ -38,7 +38,7 @@ final class AgentAudioCompatibility {
         if (!redirected && !liveMixedTx && "ok".equals(fields.get("pcm_cap_query")) && "missing".equals(tx)) {
             return result(Level.INCOMPATIBLE, "当前设备暂不兼容 AirSIM · 需要适配",
                 "待适配：通话音频上行注入。特权查询未发现 Telephony Tx，也没有三星 VOICE_TX 接口。",
-                "配对与短信不受此检测限制；需要为当前系统提供可用的通话发送后端。");
+                "绑定与短信不受此检测限制；需要为当前系统提供可用的通话发送后端。");
         }
         if (!"running".equals(fields.get("pcm"))) return result(Level.ATTENTION, "PCM 音频桥尚未运行",
             "先检查权限通道、用户服务和本机 PCM 监听启动情况。", "进程未启动不能直接判断为芯片不兼容。");
@@ -81,8 +81,8 @@ final class AgentAudioCompatibility {
                 "下行待验证：系统未公开通话接收端口，仍需验证 VOICE_DOWNLINK 采集，不能据此判定无下行。");
         }
         if (!"true".equals(fields.get("pcm_initialized"))) {
-            points.add("当前没有初始化中的远程音频会话。空闲、尚未配对或仅本机通话时不会主动采集声音。");
-            points.add("双向通话待验证：配对后手动进行一次通话，检测会自动观察实际数据与路由。");
+            points.add("当前没有初始化中的远程音频会话。空闲、尚未绑定或仅本机通话时不会主动采集声音。");
+            points.add("双向通话待验证：绑定后手动进行一次通话，检测会自动观察实际数据与路由。");
             return new Result(Level.PENDING, "ok".equals(fields.get("pcm_cap_query"))
                 ? "基础检查完成 · 双向通话待验证" : "检测信息不完整 · 双向通话待验证", List.copyOf(points));
         }
@@ -116,8 +116,8 @@ final class AgentAudioCompatibility {
         }
         boolean downStalled = number(fields, "pcm_down_bytes") <= 0 || number(fields, "pcm_down_idle_ms") >= 8_000;
         boolean upStalled = number(fields, "pcm_up_bytes") <= 0 || number(fields, "pcm_up_idle_ms") >= 8_000;
-        if (downStalled) points.add("下行未推进：检查 VOICE_DOWNLINK 采集、系统读取错误及手机到 iPhone 的媒体链路。");
-        if (upStalled) points.add("上行未推进：检查 iPhone 音频会话、网络 / 蓝牙传输及 Telephony Tx 写入；不能直接归因为芯片不兼容。");
+        if (downStalled) points.add("下行未推进：检查 VOICE_DOWNLINK 采集、系统读取错误及手机到服务器的媒体链路。");
+        if (upStalled) points.add("上行未推进：检查 Mini App 麦克风、网络传输及 Telephony Tx 写入；不能直接归因为芯片不兼容。");
         if (downStalled || upStalled) return new Result(Level.ATTENTION, "双向 PCM 链路异常", List.copyOf(points));
         if (!"verified".equals(fields.get("pcm_route"))) {
             points.add("双向数据在传输，但上行路由尚未验证；需要检查 Telephony Tx / 厂商路由适配。隐藏路由需人工确认对端声音。");
@@ -125,7 +125,7 @@ final class AgentAudioCompatibility {
         }
         if ("redmi9_mtk_experimental".equals(fields.get("pcm_profile"))
                 && !"telephony".equals(fields.get("pcm_capture_route"))) {
-            points.add("Redmi 9 试验性适配尚未确认实际下行路由；不能把初始化成功视为 iPhone 已能听到声音。");
+            points.add("Redmi 9 试验性适配尚未确认实际下行路由；不能把初始化成功视为对方已能听到声音。");
             return new Result(Level.PENDING, "Redmi 9 下行路由待验证", List.copyOf(points));
         }
         if (number(fields, "pcm_down_peak") <= 1 || number(fields, "pcm_up_peak") <= 1) {

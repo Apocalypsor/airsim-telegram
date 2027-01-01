@@ -56,6 +56,9 @@ public final class StandaloneAgentService extends Service {
     private volatile boolean commandChannelConnected;
     private final RelayCommandRetryState commandRetry = new RelayCommandRetryState();
     private RelayCommandConfiguration<JSONObject> commandConfiguration;
+    /** Why the command channel of this configuration epoch is down; null once it connects. */
+    private record LinkFailure(long epoch, String reason) {}
+    private volatile LinkFailure linkFailure;
     private final android.content.SharedPreferences.OnSharedPreferenceChangeListener commandPreferences =
             (preferences, key) -> smsSnapshot();
 
@@ -81,7 +84,7 @@ public final class StandaloneAgentService extends Service {
         if (!generation.isCurrent()) throw new IllegalStateException("纯本地模式已开启，禁止发送云端心跳");
         var snapshot = active.commandConfiguration.snapshot();
         if (snapshot.scope() == null || !active.store.cloudEnabled())
-            throw new IllegalStateException("云端未开启或尚未配对，请先检查云端配置");
+            throw new IllegalStateException("还没有绑定 Telegram 机器人，或绑定已解除");
         active.relay.postJSON(snapshot.registration(), "/v1/devices/register",
                 RelayRegistrationPayload.forRelay(snapshot.registration()), 15_000, generation);
         if (!generation.isCurrent() || !active.commandConfiguration.isCurrent(snapshot))
@@ -126,7 +129,6 @@ public final class StandaloneAgentService extends Service {
             SimSlotJson.startSignals(this);
             StandaloneAgentGateway.get(this).simSlotsChanged();
         });
-        VoWLANGatewayService.start(this);
         worker.execute(this::loop);
         worker.execute(this::commandLoop);
         worker.execute(this::smsLoop);
@@ -189,11 +191,16 @@ public final class StandaloneAgentService extends Service {
                 var snapshot = commandConfiguration.snapshot();
                 JSONObject registration = snapshot.registration();
                 if (registration == null || !store.cloudEnabled()) {
-                    update(registration == null ? "内置 Agent 在线 · 等待 iPhone 配对" : "内置 Agent 在线 · 云端已关闭");
+                    update(registration == null ? "内置 Agent 在线 · 等待绑定 Telegram" : "内置 Agent 在线 · 云端已关闭");
                     Thread.sleep(2_000);
                     continue;
                 }
-                syncRegistration(registration);
+                if (!syncRegistration(registration)) {
+                    CALL_EVENTS.clear();
+                    update(TelegramLinkStatus.REVOKED);
+                    Thread.sleep(2_000);
+                    continue;
+                }
                 long now = System.currentTimeMillis();
                 // 120s remains inside the 150s cloud-online window and cuts
                 // Relay heartbeat/observability churn on weak cellular links.
@@ -219,7 +226,7 @@ public final class StandaloneAgentService extends Service {
                     catch (Exception error) { if (commandConfiguration.isCurrent(snapshot)) commandFailure(snapshot.epoch(), -1, error); }
                 }
                 failures = 0;
-                update("内置 Agent 在线 · Relay 已连接");
+                update("内置 Agent 在线 · " + linkStatus(this).title());
                 Thread.sleep(2_000);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
@@ -236,21 +243,58 @@ public final class StandaloneAgentService extends Service {
         }
     }
 
-    private void syncRegistration(JSONObject registration) throws Exception {
+    /** False while the server refuses this binding. */
+    private boolean syncRegistration(JSONObject registration) throws Exception {
         JSONObject payload = RelayRegistrationPayload.forRelay(registration);
-        int hash = RelayRegistrationPayload.syncKey(registration).hashCode();
+        String key = RelayRegistrationPayload.syncKey(registration);
+        int hash = key.hashCode();
         // A Relay 401 means the device record is gone; re-post the unchanged registration. The
         // signal is one-shot, so a failed re-post waits for the next back-off window instead of
         // retrying every cycle.
         if (registrationRecovery.takeResync(android.os.SystemClock.elapsedRealtime())) {
             BridgeLog.info("standalone_relay_reregister reason=unauthorized");
+        } else if (registrationRecovery.revoked(key)) {
+            return false;
         } else if (hash == syncedRegistrationHash) {
-            return;
+            return true;
         }
-        relay.postJSON(registration, "/v1/devices/register", payload, 15_000);
+        try {
+            relay.postJSON(registration, "/v1/devices/register", payload, 15_000);
+        } catch (RelayHTTPException error) {
+            if (error.statusCode() != 401) throw error;
+            registrationRecovery.onRegistrationRefused(key);
+            BridgeLog.info("standalone_registration_refused");
+            return false;
+        }
+        registrationRecovery.onRegistered();
+        if (hash != syncedRegistrationHash) {
+            // A new binding needs the model, battery and SIM list now, not two minutes later.
+            lastHeartbeat = 0;
+            nextHeartbeatAttempt = 0;
+        }
         syncedRegistrationHash = hash;
         store.recordSuccess();
         BridgeLog.info("standalone_relay_registration_synced");
+        return true;
+    }
+
+    /** Cheap enough for the status page to poll. */
+    static TelegramLinkStatus linkStatus(Context context) {
+        StandaloneAgentService active = instance;
+        if (active == null) {
+            // Android creates the service shortly after the process; only a longer absence is a fault.
+            boolean starting = android.os.SystemClock.elapsedRealtime()
+                    - android.os.Process.getStartElapsedRealtime() < 10_000;
+            return TelegramLinkStatus.of(new StandaloneAgentStore(context).registration(), false, false,
+                    starting ? "" : "后台服务没有运行，请重新打开 App");
+        }
+        var snapshot = active.commandConfiguration.snapshot();
+        JSONObject registration = snapshot.registration();
+        LinkFailure failure = active.linkFailure;
+        return TelegramLinkStatus.of(registration,
+                registration != null && active.registrationRecovery.revoked(RelayRegistrationPayload.syncKey(registration)),
+                active.commandChannelConnected,
+                failure == null || failure.epoch() != snapshot.epoch() ? "" : failure.reason());
     }
 
     private void sendHeartbeat(JSONObject registration) throws Exception {
@@ -349,6 +393,7 @@ public final class StandaloneAgentService extends Service {
                 if (!running || !commandRetry.attach(epoch, socket)) continue;
                 commandSocket = socket;
                 commandChannelConnected = true;
+                linkFailure = null;
                 connectedAt = android.os.SystemClock.elapsedRealtime();
                 socket.setReadTimeout(20_000);
                 BridgeLog.info("standalone_command_channel_connected");
@@ -384,7 +429,8 @@ public final class StandaloneAgentService extends Service {
     private String commandScope(JSONObject registration) {
         String scope = null;
         if (!RelayEgressGate.shared.isBlocked() && running && registration != null && !registration.optBoolean("local_mode",false)
-                && registration.optBoolean("cloud_enabled",true)) {
+                && registration.optBoolean("cloud_enabled",true)
+                && !registrationRecovery.revoked(RelayRegistrationPayload.syncKey(registration))) {
             String id = agentID(registration);
             if (RelayCommandRetryState.validAgentID(id)) {
                 // Only transport identity participates: SIM, metadata and push-token refreshes do not reconnect.
@@ -404,6 +450,7 @@ public final class StandaloneAgentService extends Service {
         RetryDecision decision = commandRetry.failedFor(epoch, now, connectedAt < 0 ? 0 : Math.max(0, now - connectedAt),
                 error, java.util.concurrent.ThreadLocalRandom.current().nextDouble());
         if (decision == null) return;
+        linkFailure = new LinkFailure(epoch, TelegramPairing.failure(error));
         BridgeLog.info("standalone_command_retry reason=" + decision.reason() + " tier=" + decision.failures()
                 + " delay_ms=" + decision.delayMillis() + " fallback=false");
     }
@@ -412,7 +459,7 @@ public final class StandaloneAgentService extends Service {
         var generation = RelayEgressGate.shared.generation();
         if (store == null || !store.cloudEnabled()) return;
         JSONObject registration = store.registration();
-        if (registration == null) return;
+        if (commandScope(registration) == null) return;
         synchronized (callEventLock) {
             for (int attempt = 0; attempt < 3; attempt++) {
                 if (!generation.isCurrent()) return;
@@ -496,8 +543,8 @@ public final class StandaloneAgentService extends Service {
         // One SMS the Relay refuses or cannot push must neither stall the others nor fail the agent cycle.
         CloudSMSStatus status = snapshot.status();
         smsUploader.flush(new ArrayList<>(events.keySet()),
-                status.observe(events.keySet(), id -> relay.post(registration, "/v1/events/sms", events.get(id), 12_000,
-                        generation, smsTransport, snapshot.epoch())),
+                status.observe(events.keySet(), id -> relay.post(registration, "/v1/events/sms",
+                        withSenderName(events.get(id)), 12_000, generation, smsTransport, snapshot.epoch())),
                 new CloudSMSUploader.Ledger() {
                     public void settled(String id) throws Exception {
                         if (generation.isCurrent() && commandConfiguration.isCurrent(snapshot.configuration()) && smsTransport.isCurrent(snapshot.epoch())) {
@@ -518,6 +565,12 @@ public final class StandaloneAgentService extends Service {
                         && smsTransport.isCurrent(snapshot.epoch()), keys != null);
     }
 
+    /** Looked up per upload, so a long offline queue does not query every contact on each pass. */
+    private JSONObject withSenderName(JSONObject event) throws Exception {
+        String name = ContactNames.find(this, event.optString("sender"));
+        return name.isEmpty() ? event : event.put("sender_name", name);
+    }
+
     private void smsFailure(CloudSMSStatus status, Throwable smsError, CloudSMSUploader.Verdict verdict,
                             int attempt, long pauseMillis) {
         registrationRecovery.onFailure(smsError, android.os.SystemClock.elapsedRealtime());
@@ -525,7 +578,7 @@ public final class StandaloneAgentService extends Service {
         if (verdict == CloudSMSUploader.Verdict.DROP) {
             BridgeLog.info("standalone_sms_upload_dropped attempt=" + attempt + detail);
         } else {
-            var result = status.retrying(smsError);
+            var result = status.retrying();
             BridgeLog.info("standalone_sms_upload_retry verdict=" + verdict.name().toLowerCase(java.util.Locale.ROOT)
                     + " attempt=" + attempt + " pause_ms=" + pauseMillis + " result=" + result + detail);
         }

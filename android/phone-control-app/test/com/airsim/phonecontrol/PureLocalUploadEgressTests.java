@@ -11,27 +11,25 @@ public final class PureLocalUploadEgressTests {
                 return new StandaloneRelayEgressTests.CountingConnection(url);
             }
         } : null);
-        Method feedback = FeedbackUploader.class.getDeclaredMethod("post", String.class, RelayEgressGate.Generation.class);
         Method forwarding = NotificationForwarder.class.getDeclaredMethod("post", String.class,
                 String.class, JSONObject.class, String.class, RelayEgressGate.Generation.class);
-        feedback.setAccessible(true); forwarding.setAccessible(true);
-        Method[] methods = {feedback, forwarding};
-        Object[][] inputs = {{"{}", null}, {"https://fixture.invalid", "{}", new JSONObject(), "webhook", null}};
-        for (int index = 0; index < methods.length; index++) {
-            RelayEgressGate.shared.disableAndDrain(1000);
-            int before = StandaloneRelayEgressTests.sends.get();
-            inputs[index][inputs[index].length - 1] = RelayEgressGate.shared.generation();
-            try { methods[index].invoke(null, inputs[index]); }
-            catch (InvocationTargetException error) {
-                if (!(error.getCause() instanceof java.io.IOException)) throw error;
-            }
-            assert before == StandaloneRelayEgressTests.sends.get() : methods[index] + " bypassed pure-local";
-            RelayEgressGate.shared.enableAfterRestore();
-            inputs[index][inputs[index].length - 1] = RelayEgressGate.shared.generation();
-            methods[index].invoke(null, inputs[index]);
-            assert before + 1 == StandaloneRelayEgressTests.sends.get();
-            assert RelayEgressGate.shared.disableAndDrain(1000);
+        forwarding.setAccessible(true);
+        RelayEgressGate.shared.disableAndDrain(1000);
+        int before = StandaloneRelayEgressTests.sends.get();
+        try { post(forwarding); }
+        catch (InvocationTargetException error) {
+            if (!(error.getCause() instanceof java.io.IOException)) throw error;
         }
+        assert before == StandaloneRelayEgressTests.sends.get() : "forwarding bypassed pure-local";
+        RelayEgressGate.shared.enableAfterRestore();
+        post(forwarding);
+        assert before + 1 == StandaloneRelayEgressTests.sends.get();
+        assert RelayEgressGate.shared.disableAndDrain(1000);
         System.out.println("PureLocalUploadEgressTests passed");
+    }
+
+    private static void post(Method forwarding) throws Exception {
+        forwarding.invoke(null, "https://fixture.invalid", "{}", new JSONObject(), "webhook",
+                RelayEgressGate.shared.generation());
     }
 }

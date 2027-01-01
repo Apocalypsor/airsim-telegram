@@ -51,6 +51,21 @@ public final class RelayRegistrationRecoveryTests {
         check(!d.takeResync(179_999), "window keeps growing to 120 s despite heartbeat success");
         d.onFailure(new RelayHTTPException(401, ""), 180_000);
         check(d.takeResync(180_000), "second window opens after 120 s");
+
+        // Unbound on the server: registration itself gets 401. Ask again only at the back-off windows.
+        var u = new RelayRegistrationRecovery();
+        u.onFailure(new RelayHTTPException(401, ""), 0);
+        check(u.takeResync(0), "first 401 registers again");
+        u.onRegistrationRefused("old");
+        check(u.revoked("old"), "refused credentials are revoked");
+        check(!u.takeResync(59_999), "a revoked phone stays quiet inside the window");
+        check(u.takeResync(60_000), "a revoked phone still probes, so a server mistake can heal");
+        check(!u.takeResync(179_999), "probes back off");
+        check(!u.revoked("new"), "binding again leaves the revoked state at once");
+        u.onRegistered();
+        check(!u.revoked("old") && !u.takeResync(180_000), "accepted credentials stop the probes");
+        u.onFailure(new RelayHTTPException(401, ""), 200_000);
+        check(u.takeResync(200_000), "a new binding starts with a fresh back-off");
         System.out.println("RelayRegistrationRecoveryTests passed");
     }
 }

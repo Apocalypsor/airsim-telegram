@@ -3,11 +3,9 @@ package com.airsim.phonecontrol;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.net.URI;
-import java.util.Locale;
 
 /** Private persistent state for the Agent embedded in the standalone APK. */
 final class StandaloneAgentStore {
@@ -54,9 +52,6 @@ final class StandaloneAgentStore {
             value.put("android_agent_kind", RuntimeMode.isStandalone(context) ? "standalone" : "avf");
             changed = true;
         }
-        if (value.optString("android_phone_number", "").isBlank()) {
-            value.put("android_phone_number", AndroidAgentIdentity.phoneNumber(context)); changed = true;
-        }
         return changed;
     }
 
@@ -68,12 +63,14 @@ final class StandaloneAgentStore {
         if (localMode) value.put("cloud_enabled", false);
         if (value.has("device_id")) value.put("device_id", value.optString("device_id", "").trim());
         value.put("relay_url", trimTrailingSlash(value.optString("relay_url", "").trim()));
-        for (String key : new String[]{"voip_token", "alert_token", "watch_voip_token",
-                "live_activity_push_to_start_token"}) {
-            if (value.has(key)) value.put(key, value.optString(key, "").toLowerCase(Locale.ROOT));
-        }
         preferences.edit().putString(REGISTRATION, value.toString()).remove(LAST_ERROR).apply();
         return value;
+    }
+
+    synchronized void clearRegistration() {
+        if (!preferences.edit().remove(REGISTRATION).remove(LAST_ERROR).remove(LAST_HEARTBEAT).commit()) {
+            throw new IllegalStateException("registration_clear_failed");
+        }
     }
 
     synchronized void restoreSnapshot(String encoded) throws Exception {
@@ -147,14 +144,11 @@ final class StandaloneAgentStore {
                 .put("cloud_enabled", !RelayEgressGate.shared.isBlocked() && configured && !localMode
                         && registration.optBoolean("cloud_enabled", true))
                 .put("configured", configured)
-                .put("call_push_ready", configured && (!registration.optString("voip_token", "").isEmpty()
-                        || !registration.optString("watch_voip_token", "").isEmpty()))
-                .put("message_push_ready", configured && !registration.optString("alert_token", "").isEmpty())
                 .put("last_error", lastError())
                 .put("wan_interface", "android-default");
         if (configured) {
             result.put("device_id", registration.optString("device_id", ""));
-            result.put("environment", registration.optString("environment", ""));
+            result.put("bot_username", registration.optString("bot_username", ""));
             result.put("relay_url", registration.optString("relay_url", ""));
         }
         return result;
@@ -173,47 +167,15 @@ final class StandaloneAgentStore {
         // Local claim metadata never belongs in the stored or relayed registration.
         value.remove("e2e_key");
         value.remove("pairing_client_id");
-        if (value.optBoolean("local_mode", false)) {
-            if (value.optBoolean("cloud_enabled", false)) {
-                throw new IllegalArgumentException("本地模式不能启用云端模式");
-            }
-            return;
-        }
         String deviceID = value.optString("device_id", "").trim();
         String secret = value.optString("device_secret", "");
-        String bundleID = value.optString("bundle_id", "").trim();
-        String environment = value.optString("environment", "");
         String relayURL = value.optString("relay_url", "").trim();
         if (deviceID.isEmpty() || deviceID.length() > 128) throw new IllegalArgumentException("device_id 无效");
         if (secret.length() < 16 || secret.length() > 512) throw new IllegalArgumentException("device_secret 无效");
-        if (bundleID.isEmpty() || bundleID.length() > 255) throw new IllegalArgumentException("bundle_id 无效");
-        if (!"sandbox".equals(environment) && !"production".equals(environment)) {
-            throw new IllegalArgumentException("environment 必须是 sandbox 或 production");
-        }
         URI relay = URI.create(relayURL);
         if (!"https".equalsIgnoreCase(relay.getScheme()) || relay.getHost() == null
                 || relay.getRawUserInfo() != null) {
             throw new IllegalArgumentException("relay_url 必须是无凭据的 HTTPS 地址");
-        }
-        boolean hasToken = false;
-        for (String key : new String[]{"voip_token", "alert_token", "watch_voip_token",
-                "live_activity_push_to_start_token"}) {
-            String token = value.optString(key, "");
-            if (!token.isEmpty()) {
-                hasToken = true;
-                if ((token.length() & 1) != 0 || !token.matches("[0-9a-fA-F]{16,512}")) {
-                    throw new IllegalArgumentException(key + " 无效");
-                }
-            }
-        }
-        if (!hasToken) throw new IllegalArgumentException("至少需要一个 APNs token");
-        String watchToken = value.optString("watch_voip_token", "");
-        if (!watchToken.isEmpty() && !(bundleID + ".watchkitapp").equals(value.optString("watch_bundle_id", ""))) {
-            throw new IllegalArgumentException("watch_bundle_id 与主应用不匹配");
-        }
-        JSONArray capabilities = value.optJSONArray("agent_media_capabilities");
-        if (capabilities == null) {
-            value.put("agent_media_capabilities", new JSONArray().put("legacy_pcm"));
         }
     }
 

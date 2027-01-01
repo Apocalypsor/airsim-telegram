@@ -130,7 +130,7 @@ public final class VoBLECompatibilityDeviceTests {
         int attempts;
         RuntimeException rejection = new IllegalStateException("background start not allowed");
         LaunchContext() { super(null); }
-        @Override public String getPackageName() { return "com.airsim.phonecontrol.standalone"; }
+        @Override public String getPackageName() { return "moe.dov.airsimtelegram"; }
         @Override public int checkSelfPermission(String permission) {
             return granted ? PackageManager.PERMISSION_GRANTED : PackageManager.PERMISSION_DENIED;
         }

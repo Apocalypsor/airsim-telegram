@@ -4,7 +4,7 @@ ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 OUT=$(mktemp -d "${TMPDIR:-/tmp}/airsim-sim-signals.XXXXXX")
 trap 'rm -rf "$OUT"' EXIT
 TASK_JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home}
-ANDROID_JAR="${ANDROID_SDK_ROOT:-/opt/homebrew/share/android-commandlinetools}/platforms/android-35/android.jar"
+ANDROID_JAR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}}/platforms/android-35/android.jar"
 JSON_JAR="$ROOT/build/dependencies/json-20240303.jar"
 if [ ! -f "$JSON_JAR" ]; then
     mkdir -p "$(dirname "$JSON_JAR")"

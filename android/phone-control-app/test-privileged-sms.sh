@@ -3,7 +3,7 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 OUT="$ROOT/build/jvm-test/privileged-sms"
 TASK_JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home}
-SDK=${ANDROID_SDK_ROOT:-/opt/homebrew/share/android-commandlinetools}
+SDK=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}}
 ANDROID_JAR="$SDK/platforms/android-35/android.jar"
 mkdir -p "$OUT"
 "$TASK_JAVA_HOME/bin/javac" --release 17 -cp "$ANDROID_JAR" \

@@ -4,7 +4,7 @@ ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 BASE="$ROOT/build/jvm-test"
 OUT="$BASE/hangup-guard"
 TASK_JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home}
-SDK=${ANDROID_SDK_ROOT:-/opt/homebrew/share/android-commandlinetools}
+SDK=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}}
 ANDROID_JAR="$SDK/platforms/android-35/android.jar"
 BUILT="$ROOT/../../android-standalone/build/android/classes"
 mkdir -p "$OUT"

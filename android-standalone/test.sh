@@ -33,8 +33,10 @@ assert_contains "$S" 'relay.postJSON(registration, "/v1/devices/register", paylo
   'registration sync must upload only the fields the Relay reads'
 assert_contains "$S" 'RelayRegistrationPayload.forRelay(snapshot.registration())' \
   'manual heartbeat must upload only the fields the Relay reads'
-assert_contains "$S" 'RelayRegistrationPayload.syncKey(registration).hashCode()' \
-  'a new Relay URL must re-register at once'
+assert_contains "$S" 'String key = RelayRegistrationPayload.syncKey(registration);' \
+  'a new server or new credentials must re-register at once'
+assert_contains "$S" 'registrationRecovery.onRegistrationRefused(key);' \
+  'a registration the server refuses must be shown as unbound instead of retried forever'
 assert_contains "$S" 'registrationRecovery.onFailure(heartbeatError' \
   'heartbeat 401 must request re-registration'
 assert_contains "$S" 'registrationRecovery.onFailure(error, android.os.SystemClock.elapsedRealtime());' \
@@ -55,7 +57,7 @@ assert_contains "$S" 'BridgeLog.error("standalone_call_event_drop_failed", aband
   'a failure while closing a dropped call must not escape to the event worker thread'
 assert_contains "$S" 'smsUploader.flush(' \
   'cloud SMS must go through the uploader so one message cannot block the queue'
-assert_contains "$S" 'status.observe(events.keySet(), id -> relay.post(registration, "/v1/events/sms", events.get(id), 12_000,' \
+assert_contains "$S" 'status.observe(events.keySet(), id -> relay.post(registration, "/v1/events/sms",' \
   'cloud SMS must be posted by the uploader'"'"'s sender'
 assert_not_contains "$S" 'relay.postJSON(registration, "/v1/events/sms", event, 12_000)' \
   'the old in-loop SMS post (first failure blocks the queue) must be gone'
@@ -90,32 +92,38 @@ assert_contains "$M" 'if (descriptor != null && !CloudCallTarget.owns(descriptor
 assert_contains "$M" 'try { event = new JSONObject(encoded); } catch (Exception ignored) { return; }' \
   'an unparsable dropped event must not escape the event worker'
 
-W="$ROOT/../android/phone-control-app/src/com/airsim/phonecontrol/VoWLANGatewayService.java"
-assert_contains "$W" 'START_GATE.request(' \
-  'VoWLAN service start must be idempotent while the service is already running'
-B="$ROOT/../android/phone-control-app/src/com/airsim/phonecontrol/voble/VoBLEGatewayService.java"
-assert_contains "$B" 'active.recoveryRequest.request(' \
-  'VoBLE service start must be idempotent while the service is already running'
-
-assert_contains "$MANIFEST" 'package="com.airsim.phonecontrol.standalone"' \
-  'standalone package id is missing'
-python3 - "$MANIFEST" "$ROOT/../android/phone-control-app/AndroidManifest.xml" <<'VERSION_CHECK'
+for gone in BLUETOOTH MULTICAST CONNECTED_DEVICE VoWLAN VoBLE; do
+  assert_not_contains "$MANIFEST" "$gone" "$gone has no peer in this app and must not be declared"
+done
+for source in StandaloneAgentService StandaloneAgentGateway StandaloneBridgeApplication BootReceiver AirSIMInCallService MainActivity; do
+  for gone in VoWLANGatewayService VoBLEGatewayService PairingServer; do
+    assert_not_contains "$ROOT/../android/phone-control-app/src/com/airsim/phonecontrol/$source.java" "$gone" \
+      "$source must not start $gone"
+  done
+done
+if grep -rlE 'remotepilot|api\.github\.com' "$ROOT/../android/phone-control-app/src" "$ROOT/../android/phone-audio-bridge/src" "$MANIFEST"; then
+  echo 'FAIL: the app must never contact the upstream servers or repository' >&2
+  exit 1
+fi
+python3 - "$MANIFEST" "$ROOT/../android/phone-control-app/res/xml/network_security_config.xml" <<'IDENTITY_CHECK'
 import sys
 import xml.etree.ElementTree as ET
 android = "{http://schemas.android.com/apk/res/android}"
-standalone, bridge = (ET.parse(path).getroot() for path in sys.argv[1:])
-code = standalone.get(android + "versionCode", "")
-if not code.isdecimal() or int(code) <= 0 or code != bridge.get(android + "versionCode"):
-    raise SystemExit("FAIL: Standalone and bridge APK version codes must be positive and match")
-if standalone.get(android + "versionName") != bridge.get(android + "versionName"):
-    raise SystemExit("FAIL: Standalone and bridge APK version names must match")
-for manifest in (standalone, bridge):
-    if not any(p.get(android + "name") == "android.permission.CHANGE_WIFI_MULTICAST_STATE"
-               for p in manifest.findall("uses-permission")):
-        raise SystemExit("FAIL: Wi-Fi and hotspot discovery require multicast permission")
-VERSION_CHECK
-assert_contains "$MANIFEST" 'android:versionName="0.9.12"' \
-  'standalone version name does not match the current Android candidate'
+manifest, network = (ET.parse(path).getroot() for path in sys.argv[1:])
+package = "moe.dov.airsimtelegram"
+if manifest.get("package") != package:
+    raise SystemExit("FAIL: unexpected package id")
+for provider in manifest.iter("provider"):
+    if not provider.get(android + "authorities").startswith(package + "."):
+        raise SystemExit("FAIL: provider authority does not follow the package id")
+if manifest.find("application").get(android + "networkSecurityConfig") != "@xml/network_security_config":
+    raise SystemExit("FAIL: network security config is not used")
+base = network.find("base-config")
+if base.get("cleartextTrafficPermitted") != "false" or network.findall("domain-config"):
+    raise SystemExit("FAIL: cleartext must stay forbidden for every host")
+if [c.get("src") for c in base.iter("certificates")] != ["system"]:
+    raise SystemExit("FAIL: release builds may only trust system CAs")
+IDENTITY_CHECK
 assert_contains "$MANIFEST" 'com.airsim.phonecontrol.STANDALONE_AGENT' \
   'standalone runtime flag is missing'
 assert_contains "$MANIFEST" 'com.airsim.phonecontrol.StandaloneAgentService' \
@@ -138,7 +146,7 @@ sh "$ROOT/../android/phone-control-app/test-sms-ingress.sh"
 "$ROOT/build.sh" >/dev/null
 # JVM tests use Java 17. Check the actual DEX as well: the SDK's D8 leaves
 # Stream.toList unmodified, which terminates periodic sampling on API 29–33.
-DEXDUMP="${ANDROID_SDK_ROOT:-/opt/homebrew/share/android-commandlinetools}/build-tools/35.0.0/dexdump"
+DEXDUMP="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}}/build-tools/35.0.0/dexdump"
 "$DEXDUMP" -d "$ROOT/build/android/dex/classes.dex" | LC_ALL=C awk '
     /Class descriptor/ { flow = ($0 ~ /phonecontrol\/CallDiagnostic(s|Flow)/) }
     flow && /Ljava\/util\/stream\/Stream;.toList:/ { bad = 1 }
@@ -148,7 +156,8 @@ sh "$ROOT/../android/phone-control-app/test-cloud-call.sh"
 sh "$ROOT/../android/phone-control-app/test-gateway-lifecycle.sh"
 sh "$ROOT/../android/phone-control-app/test-owned-dial.sh"
 sh "$ROOT/../android/phone-control-app/test-pure-local-integration.sh"
-APK="$ROOT/build/android/AirSIM-Android-Standalone-debug.apk"
+APK="$ROOT/build/android/airsim-telegram-debug.apk"
+sh "$ROOT/../android/phone-control-app/verify-apk.sh" "$APK"
 python3 - "$APK" "$ROOT/../android/phone-control-app" <<'DISCOVERY_APK'
 import sys
 from pathlib import Path
@@ -164,7 +173,8 @@ with ZipFile(sys.argv[1]) as apk:
             raise SystemExit("FAIL: discovery runtime missing from APK: " + name.decode())
 print("Discovery APK dependency and license checks passed")
 DISCOVERY_APK
-APKANALYZER=${APKANALYZER:-$(command -v apkanalyzer || true)}
+APKANALYZER=${APKANALYZER:-${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}}/cmdline-tools/latest/bin/apkanalyzer}
+if [ ! -x "$APKANALYZER" ]; then APKANALYZER=$(command -v apkanalyzer || true); fi
 if [ -z "$APKANALYZER" ]; then
   echo "FAIL: apkanalyzer is required to verify the built role manifest" >&2
   exit 1

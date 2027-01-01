@@ -251,7 +251,7 @@ public final class DefaultCallAccount {
                 return extras;
             }
         }
-        throw new IllegalStateException("所选通话卡已关闭或移除，请在 iPhone 上重新选择");
+        throw new IllegalStateException("所选通话卡已关闭或移除，请重新选择");
     }
 
 

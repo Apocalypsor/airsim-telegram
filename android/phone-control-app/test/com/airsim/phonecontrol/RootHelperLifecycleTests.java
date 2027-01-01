@@ -3,7 +3,7 @@ package com.airsim.phonecontrol;
 public final class RootHelperLifecycleTests {
     private static int checks;
     public static void main(String[] args) {
-        String pkg = "com.airsim.phonecontrol.standalone";
+        String pkg = "moe.dov.airsimtelegram";
         String cache = "/data/user/0/" + pkg + "/cache";
         String old = String.join("\0", "app_process", "/system/bin", "com.airsim.phonecontrol.RootBridgeMain", pkg,
                 "21064", cache + "/root-bridge-a9403c18-1450-410a-adb2-a9a00ce8f636.token") + '\0';
