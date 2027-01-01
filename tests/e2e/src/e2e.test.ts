@@ -271,6 +271,25 @@ step("来电：在聊天里直接拒接", async () => {
   await until("消息显示已拒接", () => message.text.startsWith("🚫 已拒接"));
 });
 
+step("在手机上接起来的电话，远程挂不断", async () => {
+  const { message } = await ring();
+  const data = message.reply_markup?.inline_keyboard[0]?.[1]?.callback_data;
+  await android.pressAnswer();
+  await until("消息显示已在手机上接听", () =>
+    message.text.startsWith("📞 已在手机上接听"),
+  );
+
+  const before = telegram.answers.length;
+  telegram.press(data ?? "");
+  await until("拒接按钮有回应", () => telegram.answers.length > before);
+  // A hang-up would have arrived by then.
+  await Bun.sleep(3_000);
+  expect(await android.callState()).toBe("busy");
+
+  await android.carrierHangsUp(PERSON);
+  await idle();
+});
+
 step("来电：没接到变成未接，可以回拨", async () => {
   const { message } = await ring();
   await android.carrierHangsUp(PERSON);

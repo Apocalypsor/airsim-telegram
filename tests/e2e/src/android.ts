@@ -149,6 +149,10 @@ export class Android {
 
   // The person holding the phone
 
+  async pressAnswer() {
+    await this.shell("input keyevent KEYCODE_CALL");
+  }
+
   async pressEndCall() {
     await this.shell("input keyevent KEYCODE_ENDCALL");
   }
