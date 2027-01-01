@@ -65,6 +65,7 @@ describe("live socket", () => {
     socket = new LiveSocket({
       url: "wss://example.test/api/ws",
       initData: "signed",
+      page: "page-1",
       createSocket: () => new FakeSocket() as unknown as WebSocket,
       random: () => 1,
     });
@@ -82,7 +83,7 @@ describe("live socket", () => {
     expect(socket.send({ type: "call.join", id: "c1" })).toBe(true);
 
     expect(latest().sent.map((text) => JSON.parse(text as string))).toEqual([
-      { type: "auth", initData: "signed" },
+      { type: "auth", initData: "signed", page: "page-1" },
       { type: "call.join", id: "c1" },
     ]);
     expect(events).toEqual([{ type: "ready" }]);
@@ -117,9 +118,35 @@ describe("live socket", () => {
     expect(count()).toBe(1);
   });
 
+  test("keeps trying when the server found the login too slow", () => {
+    latest().lose(4408);
+    expect(socket.status).toBe("waiting");
+    jest.advanceTimersByTime(500);
+    expect(count()).toBe(2);
+  });
+
+  test("gives up on an attempt that stays unanswered", () => {
+    const stuck = latest();
+    jest.advanceTimersByTime(7999);
+    expect(count()).toBe(1);
+    jest.advanceTimersByTime(1);
+    expect(stuck.closed).toBe(true);
+    expect(count()).toBe(2);
+
+    // Connected, but the login is never answered.
+    latest().onopen?.();
+    jest.advanceTimersByTime(8000);
+    expect(count()).toBe(3);
+
+    latest().accept();
+    jest.advanceTimersByTime(60_000);
+    expect(count()).toBe(3);
+  });
+
   test("connects at once when the page returns, without waiting", () => {
     latest().lose();
     socket.revive();
+    latest().accept();
     expect(count()).toBe(2);
     // The planned attempt is off.
     jest.advanceTimersByTime(60_000);

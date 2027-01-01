@@ -21,6 +21,7 @@ export const useLiveCalls = () => {
 
   return {
     ringing: live.find(({ phase }) => phase === "ringing"),
+    waiting: live.find(calls.isWaiting),
     /** The call of this page comes first when there are several. */
     current: live.find((call) => call.id === id) ?? live[0],
   };

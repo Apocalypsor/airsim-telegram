@@ -1,11 +1,9 @@
-import { fetchCall } from "@page/hooks/use-calls-query";
-import { api, isUncertain, unwrap } from "@page/lib/api";
 import { backoff } from "@page/lib/backoff";
-import { keys, putCall } from "@page/lib/cache";
+import { keys, type Pages, putCall } from "@page/lib/cache";
 import type { LiveSocket } from "@page/lib/live-socket";
-import { telegram } from "@page/lib/telegram";
-import {
-  type AudioHealth,
+import { isMissing, isUncertain } from "@page/lib/request-error";
+import type {
+  AudioHealth,
   CallAudio,
 } from "@page/modules/calls/audio/call-audio";
 import {
@@ -19,10 +17,25 @@ import { toast } from "sonner";
 export interface DialRequest {
   phoneId: string;
   number: string;
-  name: string;
   simId?: string;
   /** Shown until the server's own record arrives. */
   sim: string;
+}
+
+/** What the controller needs from the browser, Telegram and the server. */
+export interface CallEnvironment {
+  socket: LiveSocket;
+  client: QueryClient;
+  /** Opens microphone and loudspeaker. Called directly inside a tap. */
+  openAudio: (options: ConstructorParameters<typeof CallAudio>[0]) => CallAudio;
+  placeCall: (request: {
+    id: string;
+    phoneId: string;
+    number: string;
+    simId?: string;
+  }) => Promise<Call>;
+  fetchCall: (id: string) => Promise<Call>;
+  feedback: (kind: "success" | "warning" | "error") => void;
 }
 
 /**
@@ -37,6 +50,8 @@ export interface CallState {
   /** The call this page is responsible for, or last was. */
   id: string | null;
   step: CallStep | null;
+  /** What the user last asked for. */
+  action: Action["type"] | null;
   media: MediaState;
   muted: boolean;
   /** Null when there is nothing to switch. */
@@ -57,14 +72,19 @@ interface Session {
   id: string;
   action: Action;
   audio: CallAudio;
-  /** The server knows that this page wants the call. */
+  /** Something was sent, so the server may know about this. */
   requested: boolean;
+  /** The server has the call, so its sound can be asked for. */
+  placed: boolean;
+  /** The server gave the sound to this page at least once. */
+  joined: boolean;
   heardAt: number;
 }
 
 const IDLE: CallState = {
   id: null,
   step: null,
+  action: null,
   media: "waiting",
   muted: false,
   speaker: null,
@@ -76,6 +96,17 @@ const IDLE: CallState = {
 const DIAL_ATTEMPTS = 5;
 /** The phone streams constantly, so this long without sound is a dead line. */
 const STALLED_MS = 5000;
+/** How long the server may take to confirm a hang-up, twice. */
+const CONFIRM_MS = 1500;
+/** A dial may still be on its way, so "no such call" is not final at once. */
+const MISSING_CHECKS = 5;
+
+interface HangUp {
+  timer?: ReturnType<typeof setTimeout>;
+  /** How often confirmation failed to come. */
+  failures: number;
+  missing: number;
+}
 
 /**
  * Everything this page does with calls. Lives outside React, because a call
@@ -85,14 +116,19 @@ export class CallController {
   private state = IDLE;
   private session: Session | null = null;
   private last: { id: string; action: Action } | null = null;
-  /** Hang-ups the server has not confirmed; repeated after reconnecting. */
-  private readonly hungUp = new Set<string>();
+  /** Hang-ups the server has not confirmed; repeated until it does. */
+  private readonly hungUp = new Map<string, HangUp>();
+  /** Answers that were reported as failed, but may still go through. */
+  private readonly failedAnswers = new Set<string>();
   private readonly listeners = new Set<() => void>();
 
-  constructor(
-    private readonly socket: LiveSocket,
-    private readonly client: QueryClient,
-  ) {
+  private readonly socket: LiveSocket;
+  private readonly client: QueryClient;
+
+  constructor(private readonly environment: CallEnvironment) {
+    const { socket, client } = environment;
+    this.socket = socket;
+    this.client = client;
     setInterval(() => this.watchConnection(), 1000);
     socket.subscribe(() => {
       if (socket.status === "unauthorized") this.release();
@@ -109,6 +145,16 @@ export class CallController {
   /** False once the user hung up, even if the server has not heard of it. */
   isLive = (call: Call) => call.phase !== "ended" && !this.hungUp.has(call.id);
 
+  /**
+   * The phone picked up after this page was told that it did not. Somebody is
+   * on the line, and the server hangs up soon unless this page joins.
+   */
+  isWaiting = (call: Call) =>
+    call.phase === "active" &&
+    call.answeredOn === "app" &&
+    this.isLive(call) &&
+    this.failedAnswers.has(call.id);
+
   // Started by a tap. Nothing may be awaited before `begin`.
 
   /** Returns the ID of the new call, or null while another one is going on. */
@@ -122,7 +168,7 @@ export class CallController {
       phoneId: request.phoneId,
       direction: "out",
       number: request.number,
-      name: request.name,
+      name: "",
       sim: request.sim,
       phase: "dialing",
       answeredOn: "app",
@@ -161,13 +207,13 @@ export class CallController {
     // A dial that was never requested does not exist for the server.
     const unknown = session?.action.type === "dial" && !session.requested;
 
+    this.markEnded(id);
+    if (!unknown) this.sendHangUp(id);
+
+    // Rejecting a second call must not touch the one going on.
+    if (this.session && !session) return this.patch({});
     this.release();
     this.patch(IDLE);
-    this.markEnded(id);
-    if (unknown) return;
-
-    this.hungUp.add(id);
-    this.socket.send({ type: "call.hangup", id });
   }
 
   toggleMute() {
@@ -200,9 +246,8 @@ export class CallController {
   handleEvent(event: ServerEvent) {
     switch (event.type) {
       case "ready":
-        for (const id of this.hungUp)
-          this.socket.send({ type: "call.hangup", id });
-        if (this.session?.requested) this.claim(this.session);
+        for (const id of this.hungUp.keys()) this.sendHangUp(id);
+        if (this.session?.placed) this.claim(this.session);
         break;
       case "call":
         this.handleCall(event.call);
@@ -210,6 +255,7 @@ export class CallController {
       case "call.media":
         if (this.session?.id !== event.id) return;
         this.session.heardAt = Date.now();
+        this.session.joined = true;
         this.patch({ step: "joined", media: event.state });
         break;
       case "call.taken":
@@ -235,8 +281,10 @@ export class CallController {
       id,
       action,
       requested: false,
+      placed: false,
+      joined: false,
       heardAt: Date.now(),
-      audio: new CallAudio({
+      audio: this.environment.openAudio({
         onFrame: (frame) => {
           if (this.session === session) this.socket.sendAudio(frame);
         },
@@ -247,7 +295,8 @@ export class CallController {
     };
     this.session = session;
     this.last = { id, action };
-    this.patch({ ...IDLE, id, step: "microphone" });
+    this.failedAnswers.delete(id);
+    this.patch({ ...IDLE, id, step: "microphone", action: action.type });
     void this.run(session);
   }
 
@@ -262,10 +311,11 @@ export class CallController {
       this.patch({
         ...IDLE,
         id,
+        action: action.type,
         problem:
           error instanceof MicrophoneError ? error.problem : "unsupported",
       });
-      telegram.feedback("error");
+      this.environment.feedback("error");
       return;
     }
 
@@ -281,6 +331,7 @@ export class CallController {
 
     if (action.type === "dial" && !(await this.place(session, action.request)))
       return;
+    session.placed = true;
     this.claim(session);
   }
 
@@ -291,92 +342,180 @@ export class CallController {
 
     for (let attempt = 0; ; attempt++) {
       try {
-        const call = unwrap(
-          await api.calls.post({
-            id,
-            phoneId,
-            number,
-            ...(simId ? { simId } : {}),
-          }),
-        );
+        const call = await this.environment.placeCall({
+          id,
+          phoneId,
+          number,
+          ...(simId ? { simId } : {}),
+        });
         if (this.session === session) {
           putCall(this.client, call);
           return true;
         }
         // Hung up in the meantime, possibly before the server knew the call.
-        this.socket.send({ type: "call.hangup", id });
+        this.sendHangUp(id);
         return false;
       } catch (error) {
         if (!isUncertain(error)) {
-          this.hungUp.delete(id);
+          this.forgetHangUp(id);
           if (this.session === session) this.fail(id, (error as Error).message);
           return false;
         }
 
         if (this.session !== session || attempt + 1 >= DIAL_ATTEMPTS) {
           // It may have been placed after all.
-          if (this.session === session) {
-            this.hungUp.add(id);
+          if (this.session === session)
             this.fail(id, "连不上服务器，不确定有没有拨出，请看一下手机");
-          }
-          this.socket.send({ type: "call.hangup", id });
+          this.sendHangUp(id);
           return false;
         }
 
-        await new Promise((resolve) => setTimeout(resolve, backoff(attempt)));
+        await pause(backoff(attempt));
         if (this.session !== session) return false;
       }
     }
   }
 
-  /** Tells the server that the sound belongs here. Safe to repeat. */
-  private claim({ id, action }: Session) {
+  /**
+   * Tells the server that the sound belongs here. Once it did, repeating this
+   * after a reconnect must not win over a page the user has moved to since.
+   */
+  private claim({ id, action, joined }: Session) {
     this.socket.send({
       type: action.type === "answer" ? "call.answer" : "call.join",
       id,
+      ...(joined ? { resume: true } : {}),
     });
+  }
+
+  /**
+   * Repeats a hang-up until the server confirms it. A connection that died
+   * unnoticed accepts everything, so without an answer it is replaced, and
+   * `ready` sends the hang-up again.
+   */
+  private sendHangUp(id: string) {
+    const hangUp = this.hungUp.get(id) ?? { failures: 0, missing: 0 };
+    this.hungUp.set(id, hangUp);
+    if (!this.socket.send({ type: "call.hangup", id }))
+      if (this.socket.status === "waiting")
+        // Too important to sit out the pause before the next attempt.
+        this.socket.connect();
+    this.expectConfirmation(id, hangUp);
+  }
+
+  private expectConfirmation(id: string, hangUp: HangUp) {
+    clearTimeout(hangUp.timer);
+    const timer = setTimeout(async () => {
+      const call = await Promise.race([this.lookUp(id), pause(CONFIRM_MS)]);
+      // Confirmed or sent again while waiting.
+      if (this.hungUp.get(id) !== hangUp || hangUp.timer !== timer) return;
+      if (this.socket.status === "unauthorized") return;
+
+      const isOver =
+        call === null
+          ? ++hangUp.missing >= MISSING_CHECKS
+          : call?.phase === "ended" ||
+            // Somebody is talking on the phone itself by now.
+            (call?.phase === "active" && call.answeredOn === "phone");
+      if (isOver) {
+        this.forgetHangUp(id);
+        if (call) putCall(this.client, call);
+        return this.patch({});
+      }
+
+      if (call !== null && ++hangUp.failures === 2)
+        toast.error("还没有确认挂断，正在重试。请看一下手机");
+      this.expectConfirmation(id, hangUp);
+      if (this.socket.status === "open") this.socket.connect();
+    }, CONFIRM_MS);
+    hangUp.timer = timer;
+  }
+
+  private forgetHangUp(id: string) {
+    clearTimeout(this.hungUp.get(id)?.timer);
+    this.hungUp.delete(id);
+  }
+
+  /** The call, null when the server has none, undefined when unreachable. */
+  private lookUp(id: string): Promise<Call | null | undefined> {
+    return this.environment
+      .fetchCall(id)
+      .catch((error) => (isMissing(error) ? null : undefined));
+  }
+
+  /** What this page believes about a call. */
+  private known(id: string) {
+    return (
+      this.client.getQueryData<Call>(keys.call(id)) ??
+      this.client
+        .getQueryData<Pages<Call>>(keys.calls)
+        ?.pages.flat()
+        .find((call) => call.id === id)
+    );
   }
 
   private handleCall(call: Call) {
     if (call.phase === "ended") {
-      this.hungUp.delete(call.id);
+      this.forgetHangUp(call.id);
+      this.failedAnswers.delete(call.id);
       if (this.session?.id !== call.id) return;
       this.release();
       this.patch(IDLE);
-      if (call.outcome !== "completed") telegram.feedback("warning");
+      if (call.outcome !== "completed") this.environment.feedback("warning");
       return;
     }
 
+    // The server does not end a call that was picked up on the phone itself.
+    if (call.phase === "active" && call.answeredOn === "phone")
+      this.forgetHangUp(call.id);
+
     if (this.session?.id !== call.id || call.phase !== "active") return;
     if (call.answeredOn === "phone") this.abandon(call.id, "已在手机上接听");
-    else telegram.feedback("success");
+    else this.environment.feedback("success");
   }
 
   private async handleError(id: string, message: string) {
-    const call = await fetchCall(id).catch(() => null);
-    if (call) putCall(this.client, call);
-    if (this.session?.id !== id) return;
+    const session = this.session?.id === id ? this.session : null;
 
-    if (!call || call.phase === "ended") {
-      this.release();
-      this.patch(IDLE);
-    } else if (call.phase === "ringing" || call.answeredOn !== "app")
+    // Not answered. The phone may still pick up late, see `isWaiting`.
+    if (session && this.known(id)?.phase === "ringing") {
+      this.failedAnswers.add(id);
       this.abandon(id, message);
-    else toast.error(message);
+    }
+
+    for (let attempt = 0; ; attempt++) {
+      const call = await this.lookUp(id);
+      if (call) putCall(this.client, call);
+      if (!session || this.session !== session) return;
+
+      if (call === null || call?.phase === "ended") {
+        this.release();
+        return this.patch(IDLE);
+      }
+      if (call && (call.phase === "ringing" || call.answeredOn === "phone"))
+        return this.abandon(id, message);
+
+      if (attempt === 0) toast.error(message);
+      // Not knowing is no reason to drop a call, nor to keep the microphone
+      // open for one that is over, so ask until there is an answer.
+      if (call) return;
+      await pause(backoff(attempt));
+      if (this.session !== session) return;
+    }
   }
 
   /** The call goes on, but not here. */
   private abandon(id: string, notice: string) {
     this.release();
     this.patch({ ...IDLE, id, notice });
-    telegram.feedback("warning");
+    this.environment.feedback("warning");
   }
 
   private fail(id: string, error: string) {
     this.release();
     this.patch(IDLE);
     this.markEnded(id, error);
-    telegram.feedback("error");
+    this.environment.feedback("error");
   }
 
   /** Shows the end at once; the server's own record replaces this. */
@@ -396,9 +535,9 @@ export class CallController {
 
   /** A dead connection can look open for a long time; missing sound tells. */
   private watchConnection() {
-    if (document.hidden || this.socket.status !== "open") return;
     if (!this.session || this.state.media !== "live") return;
     if (Date.now() - this.session.heardAt < STALLED_MS) return;
+    if (document.hidden || this.socket.status !== "open") return;
 
     this.session.heardAt = Date.now();
     this.socket.connect();
@@ -414,6 +553,11 @@ export class CallController {
     for (const listener of this.listeners) listener();
   }
 }
+
+const pause = (milliseconds: number) =>
+  new Promise<undefined>((resolve) =>
+    setTimeout(() => resolve(undefined), milliseconds),
+  );
 
 const outcomeOf = ({ phase, direction }: Call): CallOutcome => {
   if (phase === "active") return "completed";

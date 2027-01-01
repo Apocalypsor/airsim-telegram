@@ -6,12 +6,12 @@ import {
 } from "@page/components/page-state";
 import { useCallsQuery } from "@page/hooks/use-calls-query";
 import { usePhones } from "@page/hooks/use-session-query";
-import { useStartCall } from "@page/hooks/use-start-call";
 import { formatListTime } from "@page/lib/format";
-import { callThrough, lineHint, linesOf, simName } from "@page/lib/lines";
+import { lineHint } from "@page/lib/lines";
 import { normalizeNumber } from "@page/lib/numbers";
 import { callerName, describeCall } from "@page/modules/calls/describe";
 import type { Call, Phone as PhoneType } from "@server/types";
+import { useNavigate } from "@tanstack/react-router";
 import { cn } from "cn";
 import { Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing } from "lucide-react";
 
@@ -55,7 +55,7 @@ export const Recents = () => {
 };
 
 const CallRow = ({ call, phones }: { call: Call; phones: PhoneType[] }) => {
-  const startCall = useStartCall();
+  const navigate = useNavigate();
   const number = normalizeNumber(call.number);
   const missed = call.outcome === "missed";
   const Icon = missed
@@ -64,16 +64,22 @@ const CallRow = ({ call, phones }: { call: Call; phones: PhoneType[] }) => {
       ? PhoneIncoming
       : PhoneOutgoing;
 
-  // Call back the way the call came, if that SIM is still there.
-  const lines = linesOf(phones.filter(({ id }) => id === call.phoneId));
-  const line =
-    lines.find(({ sim }) => sim && simName(sim) === call.sim) ?? lines[0];
-
   return (
     <button
       type="button"
-      disabled={!number || !line || call.phase !== "ended"}
-      onClick={() => line && startCall(callThrough(line, number, call.name))}
+      disabled={!number || call.phase !== "ended"}
+      // Only fills in the number: a tap on a list must never place a call.
+      onClick={() =>
+        navigate({
+          to: "/calls",
+          search: {
+            view: "dial",
+            phone: call.phoneId,
+            sim: call.sim,
+            number,
+          },
+        })
+      }
       className="flex min-h-17 w-full items-center gap-3.5 px-5 py-2.5 text-left outline-none transition-colors focus-visible:bg-accent enabled:active:bg-accent"
     >
       <Icon

@@ -2,6 +2,7 @@ import { calls } from "@page/app/services";
 import { ErrorState } from "@page/components/page-state";
 import { Button } from "@page/components/ui/button";
 import { Skeleton } from "@page/components/ui/skeleton";
+import { useArmed, useSurface } from "@page/hooks/use-armed";
 import { useCallState, useLiveStatus } from "@page/hooks/use-call";
 import { useCallQuery } from "@page/hooks/use-calls-query";
 import { useGoBack } from "@page/hooks/use-go-back";
@@ -32,11 +33,6 @@ interface CallFrameProps {
   children?: ReactNode;
 }
 
-/**
- * The button that ends a call appears where the one that started it was. The
- * second half of a double tap must not hang up again.
- */
-const DOUBLE_TAP_MS = 600;
 const LEAVE_MS = 2000;
 /** A reason takes longer to read than an outcome. */
 const LEAVE_AFTER_ERROR_MS = 8000;
@@ -48,7 +44,21 @@ export const CallScreen = ({ id }: { id: string }) => {
   const state = current.id === id ? current : null;
 
   const ended = call !== undefined && !calls.isLive(call);
-  useRinging(call?.phase === "ringing" && !ended && !state?.step);
+  const waiting = call !== undefined && calls.isWaiting(call);
+  const own = Boolean(state?.step && state.step !== "taken");
+  // A dial that failed this way never left the page. Every other call goes on.
+  const notDialled = Boolean(state?.problem) && state?.action === "dial";
+  const armed = useArmed();
+  useRinging(waiting || (call?.phase === "ringing" && !ended && !own));
+  useSurface(
+    ended
+      ? "ended"
+      : notDialled
+        ? "not dialled"
+        : own
+          ? "own"
+          : (call?.phase ?? "loading"),
+  );
 
   useEffect(() => {
     if (!ended) return;
@@ -87,11 +97,11 @@ export const CallScreen = ({ id }: { id: string }) => {
       </CallFrame>
     );
 
-  if (state?.problem && call.direction === "out")
+  if (state?.problem && notDialled)
     return (
       <CallFrame
         call={call}
-        detail={<MicrophoneHelp problem={state.problem} outgoing />}
+        detail={<MicrophoneHelp problem={state.problem} action="dial" />}
       >
         <div className="flex gap-3">
           <Button
@@ -102,15 +112,19 @@ export const CallScreen = ({ id }: { id: string }) => {
           >
             返回
           </Button>
-          <Button size="lg" className="px-8" onClick={() => calls.retry()}>
+          <Button
+            size="lg"
+            className="px-8"
+            aria-disabled={!armed}
+            onClick={() => armed && calls.retry()}
+          >
             重试
           </Button>
         </div>
       </CallFrame>
     );
 
-  if (state?.step && state.step !== "taken")
-    return <OwnCall call={call} state={state} />;
+  if (state && own) return <OwnCall call={call} state={state} />;
 
   const hangUp = () => calls.hangUp(id);
 
@@ -122,7 +136,7 @@ export const CallScreen = ({ id }: { id: string }) => {
         status="来电"
         detail={
           state?.problem ? (
-            <MicrophoneHelp problem={state.problem} outgoing={false} />
+            <MicrophoneHelp problem={state.problem} action={state.action} />
           ) : (
             state?.notice && <Notice>{state.notice}</Notice>
           )
@@ -155,12 +169,14 @@ export const CallScreen = ({ id }: { id: string }) => {
       status={<Progress call={call} />}
       detail={
         state?.problem ? (
-          <MicrophoneHelp problem={state.problem} outgoing={false} />
+          <MicrophoneHelp problem={state.problem} action={state.action} />
         ) : (
           <Notice>
-            {state?.step === "taken"
-              ? "声音已经转到另一个页面"
-              : "这通电话的声音不在这个页面"}
+            {waiting
+              ? "电话接通了，对方正在等。请点“回到通话”，不然 20 秒内会自动挂断"
+              : state?.step === "taken"
+                ? "声音已经转到另一个页面"
+                : "这通电话的声音不在这个页面"}
           </Notice>
         )
       }
@@ -181,7 +197,6 @@ export const CallScreen = ({ id }: { id: string }) => {
 /** A call whose sound is, or is about to be, on this page. */
 const OwnCall = ({ call, state }: { call: Call; state: CallState }) => {
   const connected = useLiveStatus() === "open";
-  const [shownAt] = useState(Date.now);
   const [keypad, setKeypad] = useState(false);
   const [digits, setDigits] = useState("");
   const active = call.phase === "active";
@@ -217,9 +232,7 @@ const OwnCall = ({ call, state }: { call: Call; state: CallState }) => {
       tone="end"
       icon={Phone}
       label="挂断"
-      onClick={() => {
-        if (Date.now() - shownAt > DOUBLE_TAP_MS) calls.hangUp(call.id);
-      }}
+      onClick={() => calls.hangUp(call.id)}
     />
   );
 

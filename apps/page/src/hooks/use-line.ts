@@ -1,4 +1,4 @@
-import { type Line, linesOf, pickLine, simName } from "@page/lib/lines";
+import { linesOf, pickLine, simName } from "@page/lib/lines";
 import type { Phone } from "@server/types";
 import { useState } from "react";
 
@@ -22,14 +22,15 @@ export const useLine = (
 
   const lines = linesOf(phones);
   const remembered = localStorage.getItem(storageKey);
-  const suits = (line: Line) =>
-    (!phoneId || line.phone.id === phoneId) &&
-    (!sim || (line.sim !== null && simName(line.sim) === sim));
-  const suitable = phoneId || sim ? lines.filter(suits) : [];
+  const ofPhone = lines.filter(({ phone }) => !phoneId || phone.id === phoneId);
+  const ofSim = ofPhone.filter(
+    (line) => sim && line.sim && simName(line.sim) === sim,
+  );
 
   const line =
     lines.find(({ key }) => key === chosen) ??
-    pickLine(suitable, purpose, remembered) ??
+    pickLine(ofSim, purpose, remembered) ??
+    pickLine(ofPhone, purpose, remembered) ??
     pickLine(lines, purpose, remembered);
 
   const choose = (key: string) => {

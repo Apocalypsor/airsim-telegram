@@ -59,14 +59,9 @@ export const lineHint = (phones: Phone[], phoneId: string, sim: string) => {
 };
 
 /** The details of a call through this line. */
-export const callThrough = (
-  { phone, sim }: Line,
-  number: string,
-  name: string,
-) => ({
+export const callThrough = ({ phone, sim }: Line, number: string) => ({
   phoneId: phone.id,
   number,
-  name,
   sim: sim ? simName(sim) : "",
   ...(sim ? { simId: sim.id } : {}),
 });

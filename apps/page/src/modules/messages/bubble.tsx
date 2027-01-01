@@ -12,7 +12,8 @@ interface BubbleProps {
   /** False when the next bubble says the same about time and SIM. */
   showDetails: boolean;
   onNumber: (number: string) => void;
-  onRetry: () => void;
+  /** Missing when this message was already sent again. */
+  onRetry: (() => void) | undefined;
 }
 
 export const Bubble = ({
@@ -78,9 +79,11 @@ export const Bubble = ({
       {failed && (
         <div className="flex max-w-[82%] items-center gap-2 pl-1.5">
           <p className="text-[13px] text-destructive">{error || "没有发出"}</p>
-          <Button variant="secondary" size="sm" onClick={onRetry}>
-            重试
-          </Button>
+          {onRetry && (
+            <Button variant="secondary" size="sm" onClick={onRetry}>
+              重试
+            </Button>
+          )}
         </div>
       )}
     </div>

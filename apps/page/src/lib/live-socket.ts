@@ -6,6 +6,8 @@ export type LiveStatus = "connecting" | "open" | "waiting" | "unauthorized";
 interface Options {
   url: string;
   initData: string;
+  /** Names this page, so the server recognises it after a reconnect. */
+  page: string;
   createSocket?: (url: string) => WebSocket;
   random?: () => number;
 }
@@ -13,6 +15,11 @@ interface Options {
 type Command = Exclude<ClientCommand, { type: "auth" }>;
 
 const UNAUTHORIZED = 4401;
+/**
+ * An attempt started while the network was away can stay unanswered for
+ * minutes, long after the network is back.
+ */
+const CONNECT_TIMEOUT_MS = 8000;
 /** Queued sound beyond half a second would only arrive too late. */
 const MAX_QUEUED_BYTES = 8000;
 /** A connection that was heard from this recently is not worth replacing. */
@@ -47,26 +54,30 @@ export class LiveSocket {
     const {
       url,
       initData,
+      page,
       createSocket = (url) => new WebSocket(url),
     } = this.options;
     const socket = createSocket(url);
     socket.binaryType = "arraybuffer";
     this.socket = socket;
+    this.retry = setTimeout(() => this.connect(), CONNECT_TIMEOUT_MS);
 
     socket.onopen = () =>
-      socket.send(JSON.stringify({ type: "auth", initData }));
+      socket.send(JSON.stringify({ type: "auth", initData, page }));
     socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
       this.heardAt = Date.now();
       if (typeof data !== "string") return this.onAudio(data);
 
       const event = JSON.parse(data) as ServerEvent;
       if (event.type === "ready") {
+        clearTimeout(this.retry);
         this.attempt = 0;
         this.setStatus("open");
       }
       this.onEvent(event);
     };
     socket.onclose = ({ code }) => {
+      clearTimeout(this.retry);
       this.socket = null;
       if (code === UNAUTHORIZED) return this.setStatus("unauthorized");
       this.setStatus("waiting");

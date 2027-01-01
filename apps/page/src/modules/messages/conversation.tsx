@@ -10,11 +10,10 @@ import {
   useSendMessage,
 } from "@page/hooks/use-send-message";
 import { usePhones } from "@page/hooks/use-session-query";
-import { useStartCall } from "@page/hooks/use-start-call";
-import { isUncertain } from "@page/lib/api";
 import { formatDay, isSameDay } from "@page/lib/format";
-import { callThrough } from "@page/lib/lines";
+import { simName } from "@page/lib/lines";
 import { normalizeNumber } from "@page/lib/numbers";
+import { isUncertain } from "@page/lib/request-error";
 import { Bubble } from "@page/modules/messages/bubble";
 import { Composer } from "@page/modules/messages/composer";
 import { useMarkRead } from "@page/modules/messages/use-mark-read";
@@ -34,7 +33,6 @@ const GROUP_MS = 3 * 60_000;
 
 export const Conversation = ({ phoneId, peer }: ConversationProps) => {
   const navigate = useNavigate();
-  const startCall = useStartCall();
   const phones = usePhones();
   const messages = useMessagesQuery(phoneId, peer);
   const drafts = useDrafts(phoneId, peer);
@@ -66,11 +64,33 @@ export const Conversation = ({ phoneId, peer }: ConversationProps) => {
       />
     );
 
+  /** Calling takes another tap there. */
+  const openDialPad = (number: string) =>
+    navigate({
+      to: "/calls",
+      search: {
+        view: "dial",
+        phone: phoneId,
+        number,
+        ...(line?.sim ? { sim: simName(line.sim) } : {}),
+      },
+    });
+
+  const replaced = new Set(drafts.map(({ draft }) => draft.retryOf));
   const storedIds = new Set(stored.map(({ id }) => id));
   const timeline = [
     ...stored.toReversed().map((message) => ({
       message,
-      onRetry: () => send({ phoneId, to: peer, body: message.body, ...simId }),
+      onRetry: replaced.has(message.id)
+        ? undefined
+        : () =>
+            send({
+              phoneId,
+              to: peer,
+              body: message.body,
+              retryOf: message.id,
+              ...simId,
+            }),
     })),
     ...drafts
       .filter(({ draft, message }) => !message && !storedIds.has(draft.id))
@@ -100,7 +120,7 @@ export const Conversation = ({ phoneId, peer }: ConversationProps) => {
               size="icon"
               aria-label="打电话"
               className="text-primary"
-              onClick={() => startCall(callThrough(line, number, name))}
+              onClick={() => openDialPad(number)}
             >
               <PhoneIcon />
             </Button>
@@ -155,12 +175,7 @@ export const Conversation = ({ phoneId, peer }: ConversationProps) => {
                     message={message}
                     hint={lines.length > 1 ? message.sim : ""}
                     showDetails={!next || !isGrouped(message, next)}
-                    onNumber={(number) =>
-                      navigate({
-                        to: "/calls",
-                        search: { view: "dial", phone: phoneId, number },
-                      })
-                    }
+                    onNumber={openDialPad}
                     onRetry={onRetry}
                   />
                 </div>

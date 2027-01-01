@@ -1,5 +1,6 @@
 import { LinePicker } from "@page/components/line-picker";
 import { Button } from "@page/components/ui/button";
+import { useArmed } from "@page/hooks/use-armed";
 import { useLine } from "@page/hooks/use-line";
 import { useStartCall } from "@page/hooks/use-start-call";
 import { callThrough } from "@page/lib/lines";
@@ -16,16 +17,23 @@ interface DialPadProps {
   phones: Phone[];
   /** Where the number came from; empty to use the last choice. */
   phoneId: string;
+  sim: string;
   initialNumber: string;
 }
 
 const MAX_LENGTH = 40;
 
-export const DialPad = ({ phones, phoneId, initialNumber }: DialPadProps) => {
+export const DialPad = ({
+  phones,
+  phoneId,
+  sim,
+  initialNumber,
+}: DialPadProps) => {
+  const armed = useArmed();
   const startCall = useStartCall();
   const input = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState(dialableCharacters(initialNumber));
-  const { lines, line, choose } = useLine("voice", phones, { phoneId });
+  const { lines, line, choose } = useLine("voice", phones, { phoneId, sim });
   const number = normalizeNumber(value);
 
   /** Types at the cursor, like the keyboard this pad replaces. */
@@ -119,7 +127,8 @@ export const DialPad = ({ phones, phoneId, initialNumber }: DialPadProps) => {
           aria-label="拨号"
           disabled={!number || !line}
           className="size-18 short:size-14 rounded-full bg-success text-success-foreground hover:bg-success/85"
-          onClick={() => line && startCall(callThrough(line, number, ""))}
+          aria-disabled={!armed}
+          onClick={() => armed && line && startCall(callThrough(line, number))}
         >
           <PhoneIcon className="size-7 fill-current" strokeWidth={0} />
         </Button>

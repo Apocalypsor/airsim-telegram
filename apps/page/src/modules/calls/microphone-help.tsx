@@ -1,5 +1,6 @@
 import { telegram } from "@page/lib/telegram";
 import type { MicrophoneProblem } from "@page/modules/calls/audio/microphone";
+import type { CallState } from "@page/modules/calls/call-controller";
 
 const SETTINGS: Record<string, string> = {
   ios: "打开 iPhone 的“设置 → 隐私与安全性 → 麦克风”，允许 Telegram。",
@@ -34,10 +35,10 @@ const describe = (problem: MicrophoneProblem) => {
 /** Why nothing was answered or dialled, and what to do about it. */
 export const MicrophoneHelp = ({
   problem,
-  outgoing,
+  action,
 }: {
   problem: MicrophoneProblem;
-  outgoing: boolean;
+  action: CallState["action"];
 }) => {
   const { title, steps } = describe(problem);
 
@@ -47,7 +48,12 @@ export const MicrophoneHelp = ({
       className="w-full max-w-sm rounded-2xl bg-destructive/10 px-4 py-3.5 text-left"
     >
       <p className="font-semibold text-destructive">
-        {title}，{outgoing ? "没有拨出" : "没有接听"}
+        {title}，
+        {action === "join"
+          ? "声音接不过来"
+          : action === "dial"
+            ? "没有拨出"
+            : "没有接听"}
       </p>
       <p className="mt-1 text-[15px] leading-snug">{steps}</p>
     </div>

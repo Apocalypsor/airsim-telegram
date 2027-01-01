@@ -1,22 +1,11 @@
 import { treaty } from "@elysiajs/eden";
+import { RequestError } from "@page/lib/request-error";
 import { telegram } from "@page/lib/telegram";
 import type { AppApi } from "@server/http/app";
 
 interface ErrorBody {
   code: string;
   message: string;
-}
-
-/** A failed request, with a message that can be shown as it is. */
-export class RequestError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    /** The server refused it, so it certainly had no effect. */
-    readonly refused: boolean,
-  ) {
-    super(message);
-  }
 }
 
 export const api = treaty<AppApi>(window.location.origin, {
@@ -44,13 +33,6 @@ export const unwrap = <T>({
 
   return data as NonNullable<T>;
 };
-
-/** True when nobody can say whether the request took effect. */
-export const isUncertain = (error: unknown) =>
-  !(error instanceof RequestError) || !error.refused;
-
-export const isUnauthorized = (error: unknown) =>
-  error instanceof RequestError && error.status === 401;
 
 const isErrorBody = (value: unknown): value is ErrorBody =>
   typeof value === "object" &&

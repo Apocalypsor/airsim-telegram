@@ -10,12 +10,14 @@ import { Grip, History, Phone } from "lucide-react";
 interface CallsScreenProps {
   view?: "dial";
   phone?: string;
+  sim?: string;
   number?: string;
 }
 
 export const CallsScreen = ({
   view,
   phone = "",
+  sim = "",
   number = "",
 }: CallsScreenProps) => {
   const navigate = useNavigate();
@@ -35,9 +37,10 @@ export const CallsScreen = ({
       data && (
         // A new link from the chat starts with its own number.
         <DialPad
-          key={`${phone}|${number}`}
+          key={`${phone}|${sim}|${number}`}
           phones={data.phones}
           phoneId={phone}
+          sim={sim}
           initialNumber={number}
         />
       )

@@ -1,7 +1,7 @@
 import { FullPageNotice } from "@page/app/full-page-notice";
 import { useLiveStatus } from "@page/hooks/use-call";
 import { useSessionQuery } from "@page/hooks/use-session-query";
-import { isUnauthorized } from "@page/lib/api";
+import { isUnauthorized } from "@page/lib/request-error";
 import { telegram } from "@page/lib/telegram";
 import type { PropsWithChildren } from "react";
 

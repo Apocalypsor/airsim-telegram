@@ -1,3 +1,4 @@
+import { useArmed } from "@page/hooks/use-armed";
 import { cn } from "cn";
 import type { LucideIcon } from "lucide-react";
 
@@ -27,23 +28,28 @@ export const RoundButton = ({
   pressed,
   disabled,
   onClick,
-}: RoundButtonProps) => (
-  <div className="flex w-22 flex-col items-center gap-2 short:gap-1">
-    <button
-      type="button"
-      aria-label={label}
-      aria-pressed={pressed}
-      disabled={disabled}
-      onClick={onClick}
-      className={cn(
-        "grid size-18 place-items-center short:size-14 rounded-full outline-none transition focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-95 disabled:opacity-40",
-        TONES[tone],
-      )}
-    >
-      <Icon className="size-7" strokeWidth={tone === "neutral" ? 1.8 : 0} />
-    </button>
-    <span aria-hidden="true" className="text-[13px] text-muted-foreground">
-      {label}
-    </span>
-  </div>
-);
+}: RoundButtonProps) => {
+  const armed = useArmed() || tone === "neutral";
+
+  return (
+    <div className="flex w-22 flex-col items-center gap-2 short:gap-1">
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={pressed}
+        disabled={disabled}
+        aria-disabled={!armed}
+        onClick={() => armed && onClick()}
+        className={cn(
+          "grid size-18 place-items-center short:size-14 rounded-full outline-none transition focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-95 disabled:opacity-40",
+          TONES[tone],
+        )}
+      >
+        <Icon className="size-7" strokeWidth={tone === "neutral" ? 1.8 : 0} />
+      </button>
+      <span aria-hidden="true" className="text-[13px] text-muted-foreground">
+        {label}
+      </span>
+    </div>
+  );
+};

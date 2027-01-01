@@ -1,3 +1,4 @@
+import { calls } from "@page/app/services";
 import { CallTimer } from "@page/modules/calls/call-timer";
 import { callerName } from "@page/modules/calls/describe";
 import type { Call } from "@server/types";
@@ -15,7 +16,13 @@ export const CallBar = ({ call }: { call: Call }) => (
   >
     <Phone aria-hidden="true" className="size-4 fill-current" strokeWidth={0} />
     <span className="min-w-0 flex-1 truncate">{callerName(call)}</span>
-    {call.phase !== "ended" && <span>{LABELS[call.phase]}</span>}
+    {call.phase !== "ended" && (
+      <span>
+        {calls.isWaiting(call)
+          ? "对方在等，点这里回到通话"
+          : LABELS[call.phase]}
+      </span>
+    )}
     {call.phase === "active" && call.answeredAt !== null && (
       <CallTimer since={call.answeredAt} />
     )}
