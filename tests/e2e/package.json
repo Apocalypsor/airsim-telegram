@@ -3,6 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "bun src/run.ts"
+    "start": "bun test src/e2e.test.ts"
+  },
+  "dependencies": {
+    "playwright": "^1.66.1"
   }
 }

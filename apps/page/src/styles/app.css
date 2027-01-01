@@ -1,0 +1,157 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+/* Small phones, where the dial pad would not fit otherwise. */
+@custom-variant short (@media (max-height: 640px));
+
+@theme inline {
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC",
+    "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  --color-link: var(--link);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+
+  --spacing-safe-top: var(--safe-top);
+  --spacing-safe-bottom: var(--safe-bottom);
+
+  --animate-ring: ring 2s ease-out infinite;
+  @keyframes ring {
+    from {
+      transform: scale(1);
+      opacity: 0.35;
+    }
+    to {
+      transform: scale(1.7);
+      opacity: 0;
+    }
+  }
+}
+
+/*
+ * Telegram keeps its own variables current, so mapping them here is all it
+ * takes to follow the user's theme. The fallbacks are only seen outside it.
+ */
+:root {
+  --background: var(--tg-theme-bg-color, #ffffff);
+  --foreground: var(--tg-theme-text-color, #0f1419);
+  --hint: var(--tg-theme-hint-color, #8a9199);
+  --primary: var(--tg-theme-button-color, #2481cc);
+  --primary-foreground: var(--tg-theme-button-text-color, #ffffff);
+  --link: var(--tg-theme-link-color, #2481cc);
+  --destructive: var(--tg-theme-destructive-text-color, #d93b3b);
+  --destructive-foreground: #ffffff;
+  --success: #1f9d4d;
+  --success-foreground: #ffffff;
+  --muted: var(--tg-theme-secondary-bg-color, #f1f3f5);
+
+  --card: var(--tg-theme-section-bg-color, var(--background));
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --secondary: color-mix(in oklab, var(--foreground) 7%, var(--background));
+  --secondary-foreground: var(--foreground);
+  --accent: var(--secondary);
+  --accent-foreground: var(--foreground);
+  /* Telegram's hint colour alone is too faint for small text. */
+  --muted-foreground: color-mix(in oklab, var(--hint) 72%, var(--foreground));
+  --border: color-mix(in oklab, var(--foreground) 12%, transparent);
+  --input: color-mix(in oklab, var(--foreground) 18%, transparent);
+  --ring: var(--primary);
+  --radius: 0.75rem;
+
+  --safe-top: calc(
+    var(--tg-safe-area-inset-top, 0px) +
+    var(--tg-content-safe-area-inset-top, 0px)
+  );
+  --safe-bottom: max(
+    var(--tg-safe-area-inset-bottom, 0px) +
+    var(--tg-content-safe-area-inset-bottom, 0px),
+    env(safe-area-inset-bottom, 0px)
+  );
+}
+
+.dark {
+  color-scheme: dark;
+  --background: var(--tg-theme-bg-color, #17212b);
+  --foreground: var(--tg-theme-text-color, #f5f5f5);
+  --hint: var(--tg-theme-hint-color, #7d8b99);
+  --primary: var(--tg-theme-button-color, #3e88c8);
+  --link: var(--tg-theme-link-color, #6ab3f3);
+  --destructive: var(--tg-theme-destructive-text-color, #ec5f5f);
+  --success: #2fa85a;
+  --muted: var(--tg-theme-secondary-bg-color, #232e3c);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    /* The page itself never scrolls, only the lists inside it. */
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  button,
+  a,
+  select {
+    touch-action: manipulation;
+  }
+  button:not(:disabled),
+  [role="tab"] {
+    cursor: pointer;
+  }
+}
+
+/* Outside any layer, so it wins over every animation class. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
+    transition-duration: 0.01ms;
+  }
+}
+
+#root {
+  position: absolute;
+  inset-inline: 0;
+  top: var(--viewport-top, 0);
+  height: var(--viewport-height, 100%);
+}

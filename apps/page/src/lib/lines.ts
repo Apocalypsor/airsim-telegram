@@ -1,0 +1,72 @@
+import type { Phone, Sim } from "@server/types";
+
+/** One way to call or text: a phone, or one SIM of a phone with several. */
+export interface Line {
+  key: string;
+  phone: Phone;
+  /** Only set when the phone has a choice. */
+  sim: Sim | null;
+  label: string;
+}
+
+type Purpose = "voice" | "sms";
+
+/** The name the server stores with messages and calls. */
+export const simName = ({ slot }: Sim) => (slot >= 0 ? `SIM ${slot + 1}` : "");
+
+export const simTitle = (sim: Sim) =>
+  [simName(sim), sim.carrier || sim.label].filter(Boolean).join(" ") ||
+  "SIM 卡";
+
+export const linesOf = (phones: Phone[]): Line[] =>
+  phones.flatMap((phone): Line[] => {
+    const name = phones.length > 1 ? phone.name : "";
+    if (phone.sims.length < 2)
+      return [{ key: phone.id, phone, sim: null, label: phone.name }];
+
+    return phone.sims.map((sim) => ({
+      key: `${phone.id}|${sim.id}`,
+      phone,
+      sim,
+      label: [name, simTitle(sim)].filter(Boolean).join(" · "),
+    }));
+  });
+
+/** The remembered line if it still exists, otherwise the phone's own default. */
+export const pickLine = (
+  lines: Line[],
+  purpose: Purpose,
+  remembered: string | null,
+): Line | undefined =>
+  lines.find(({ key }) => key === remembered) ??
+  lines.find(
+    ({ phone, sim }) =>
+      phone.online &&
+      (!sim || (purpose === "voice" ? sim.defaultVoice : sim.defaultSms)),
+  ) ??
+  lines.find(({ phone }) => phone.online) ??
+  lines[0];
+
+/** Where something came from, or nothing when there is only one possibility. */
+export const lineHint = (phones: Phone[], phoneId: string, sim: string) => {
+  const phone = phones.find(({ id }) => id === phoneId);
+  return [
+    phones.length > 1 && phone?.name,
+    phone && phone.sims.length > 1 && sim,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+};
+
+/** The details of a call through this line. */
+export const callThrough = (
+  { phone, sim }: Line,
+  number: string,
+  name: string,
+) => ({
+  phoneId: phone.id,
+  number,
+  name,
+  sim: sim ? simName(sim) : "",
+  ...(sim ? { simId: sim.id } : {}),
+});

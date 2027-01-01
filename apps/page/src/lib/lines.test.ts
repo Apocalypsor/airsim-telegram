@@ -1,0 +1,57 @@
+import { expect, test } from "bun:test";
+import { lineHint, linesOf, pickLine } from "@page/lib/lines";
+import type { Phone, Sim } from "@server/types";
+
+const sim = (slot: number, fields: Partial<Sim> = {}): Sim => ({
+  id: `s${slot}`,
+  slot,
+  label: "",
+  number: "",
+  carrier: "",
+  signal: null,
+  defaultVoice: false,
+  defaultSms: false,
+  ...fields,
+});
+
+const phone = (id: string, sims: Sim[], online = true): Phone => ({
+  id,
+  name: id,
+  model: "",
+  online,
+  lastSeenAt: null,
+  battery: null,
+  sims,
+});
+
+const dual = phone("moto", [
+  sim(0, { defaultSms: true }),
+  sim(1, { defaultVoice: true }),
+]);
+const single = phone("a52", [sim(0)]);
+
+test("starts with the SIM the phone itself would use", () => {
+  const lines = linesOf([dual]);
+  expect(pickLine(lines, "voice", null)?.sim?.slot).toBe(1);
+  expect(pickLine(lines, "sms", null)?.sim?.slot).toBe(0);
+});
+
+test("the last choice wins until it disappears", () => {
+  const remembered = "moto|s0";
+  expect(pickLine(linesOf([dual]), "voice", remembered)?.sim?.slot).toBe(0);
+  expect(pickLine(linesOf([single]), "voice", remembered)?.phone.id).toBe(
+    "a52",
+  );
+});
+
+test("a phone that is online goes before one that is not", () => {
+  const lines = linesOf([phone("old", [sim(0)], false), single]);
+  expect(pickLine(lines, "voice", null)?.phone.id).toBe("a52");
+});
+
+test("says where something came from only when there is a choice", () => {
+  expect(lineHint([single], "a52", "SIM 1")).toBe("");
+  expect(lineHint([dual], "moto", "SIM 1")).toBe("SIM 1");
+  expect(lineHint([single, dual], "a52", "SIM 1")).toBe("a52");
+  expect(lineHint([single, dual], "moto", "SIM 2")).toBe("moto · SIM 2");
+});
