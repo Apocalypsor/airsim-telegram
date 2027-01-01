@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { HttpError, type Transformer } from "grammy";
 
 const PAUSE_SECONDS = 3;
@@ -30,6 +31,8 @@ export const persist =
       }
 
       const pause = response?.parameters?.retry_after ?? PAUSE_SECONDS;
-      await Bun.sleep(Math.min(pause, MAX_PAUSE_SECONDS) * 1000);
+      await sleep(Math.min(pause, MAX_PAUSE_SECONDS) * 1000, undefined, {
+        signal: stopped,
+      });
     }
   };

@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
+import { startServer } from "@server/server";
 import { persist } from "@server/telegram/persist";
+import { eventually } from "@server/testing/harness";
+import { startFakeTelegram } from "@server/testing/telegram";
 import { HttpError, type Transformer } from "grammy";
 
 const never = new AbortController().signal;
@@ -40,6 +43,25 @@ test("repeats what Telegram may accept later", async () => {
 test("gives up on what Telegram will never accept", async () => {
   expect((await request("sendMessage", [400])).attempts).toBe(1);
   expect((await request("sendMessage", [500])).attempts).toBe(20);
+});
+
+test("being stopped while still connecting is not a failure", async () => {
+  const telegram = startFakeTelegram(1);
+  telegram.broken.add("deleteWebhook");
+  const server = startServer({
+    botToken: "42:test",
+    ownerId: 1,
+    publicUrl: "https://sim.example.com",
+    telegramApiUrl: telegram.url,
+    port: 0,
+    dataDirectory: ":memory:",
+    pageDirectory: "/nonexistent",
+  });
+  const running = server.bot.start();
+  await eventually(() => telegram.calls.includes("setMyCommands"));
+  await server.stop();
+  await running;
+  telegram.stop();
 });
 
 test("leaves polling to grammY and stops with the server", async () => {

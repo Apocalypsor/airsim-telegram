@@ -71,6 +71,15 @@ export class TelegramBot {
 
   /** Runs until `stop` is called; rejects when Telegram refuses the bot. */
   async start() {
+    try {
+      await this.run();
+    } catch (error) {
+      // Being stopped while still connecting is not a failure.
+      if (!this.stopped.signal.aborted) throw error;
+    }
+  }
+
+  private async run() {
     await this.bot.init();
     this.username = this.bot.botInfo.username ?? "";
     log("telegram_started", { bot: this.username });
