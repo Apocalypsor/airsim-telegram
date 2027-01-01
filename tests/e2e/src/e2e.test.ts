@@ -333,5 +333,11 @@ step("解除绑定后手机立刻断开", async () => {
     .click();
   await appears(/还没有绑定|绑定手机/);
   await android.open();
-  await until("手机显示已被解除绑定", () => android.find("解除绑定"), 120_000);
+  // The emulator has no Shizuku, and the app reminds its owner about that.
+  await android.tap("稍后");
+  await until(
+    "手机显示已被解除绑定",
+    () => android.find("已在 Telegram 端解除绑定"),
+    120_000,
+  );
 });
