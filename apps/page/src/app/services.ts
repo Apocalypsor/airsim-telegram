@@ -1,5 +1,6 @@
 import { fetchCall, placeCall } from "@page/hooks/use-calls-query";
 import { applyEvent } from "@page/lib/cache";
+import { dialPadPath } from "@page/lib/launch";
 import { LiveSocket } from "@page/lib/live-socket";
 import { queryClient } from "@page/lib/query-client";
 import { telegram } from "@page/lib/telegram";
@@ -21,6 +22,12 @@ export const calls = new CallController({
   openAudio: (options) => new CallAudio(options),
   placeCall,
   fetchCall,
+  reload: (action) => {
+    // Nothing was dialled, so the address of that call leads nowhere.
+    if (action.type === "dial")
+      window.history.replaceState(null, "", `#${dialPadPath(action.request)}`);
+    window.location.reload();
+  },
   feedback: telegram.feedback,
 });
 

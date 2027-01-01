@@ -3,6 +3,7 @@ import { keys, type Pages } from "@page/lib/cache";
 import type { LiveSocket, LiveStatus } from "@page/lib/live-socket";
 import { RequestError } from "@page/lib/request-error";
 import type { CallAudio } from "@page/modules/calls/audio/call-audio";
+import { ReloadRequired } from "@page/modules/calls/audio/microphone";
 import { CallController } from "@page/modules/calls/call-controller";
 import type { Call, ClientCommand } from "@server/types";
 import { QueryClient } from "@tanstack/react-query";
@@ -52,6 +53,8 @@ const missing = () => Promise.reject(new RequestError("x", 404, true));
 let socket: FakeSocket;
 let client: QueryClient;
 let openAudio: number;
+let microphone: Promise<void>;
+let reloaded: string[];
 let fetchCall: (id: string) => Promise<Call>;
 let placeCall: () => Promise<Call>;
 let calls: CallController;
@@ -91,6 +94,8 @@ beforeEach(() => {
   socket = new FakeSocket();
   client = new QueryClient();
   openAudio = 0;
+  microphone = Promise.resolve();
+  reloaded = [];
   fetchCall = unreachable;
   placeCall = unreachable;
   calls = new CallController({
@@ -100,7 +105,7 @@ beforeEach(() => {
       openAudio++;
       let open = true;
       return {
-        ready: Promise.resolve(),
+        ready: microphone,
         output: { detect: async () => false },
         play() {},
         setMuted() {},
@@ -113,6 +118,7 @@ beforeEach(() => {
     },
     fetchCall: (id) => fetchCall(id),
     placeCall: () => placeCall(),
+    reload: ({ type }) => reloaded.push(type),
     feedback: () => {},
   });
 });
@@ -244,6 +250,20 @@ test("a tap while disconnected still counts as a tap afterwards", async () => {
   socket.status = "open";
   calls.handleEvent({ type: "ready" });
   expect(sent("call.join")).toEqual([{ type: "call.join", id: A }]);
+});
+
+test("a microphone that needs a reload neither answers nor dials", async () => {
+  microphone = Promise.reject(new ReloadRequired());
+  show(call(A));
+  calls.answer(A);
+  await pass();
+  calls.dial({ phoneId: "p1", number: "10086", sim: "" });
+  await pass();
+
+  expect(reloaded).toEqual(["answer", "dial"]);
+  expect(socket.sent).toEqual([]);
+  expect(openAudio).toBe(0);
+  expect(calls.getState().problem).toBeNull();
 });
 
 test("an answer that goes through after all asks for the user", async () => {

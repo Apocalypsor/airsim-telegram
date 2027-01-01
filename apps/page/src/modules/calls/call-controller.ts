@@ -9,6 +9,7 @@ import type {
 import {
   MicrophoneError,
   type MicrophoneProblem,
+  ReloadRequired,
 } from "@page/modules/calls/audio/microphone";
 import type { Call, CallOutcome, MediaState, ServerEvent } from "@server/types";
 import type { QueryClient } from "@tanstack/react-query";
@@ -35,6 +36,8 @@ export interface CallEnvironment {
     simId?: string;
   }) => Promise<Call>;
   fetchCall: (id: string) => Promise<Call>;
+  /** Loads the page again, at a place where the user can repeat the action. */
+  reload: (action: Action) => void;
   feedback: (kind: "success" | "warning" | "error") => void;
 }
 
@@ -62,7 +65,7 @@ export interface CallState {
   problem: MicrophoneProblem | null;
 }
 
-type Action =
+export type Action =
   | { type: "dial"; request: DialRequest }
   | { type: "answer" }
   | { type: "join" };
@@ -308,6 +311,8 @@ export class CallController {
     } catch (error) {
       if (this.session !== session) return;
       this.release();
+      if (error instanceof ReloadRequired)
+        return this.environment.reload(action);
       this.patch({
         ...IDLE,
         id,

@@ -2,9 +2,17 @@ import { telegram } from "@page/lib/telegram";
 import type { MicrophoneProblem } from "@page/modules/calls/audio/microphone";
 import type { CallState } from "@page/modules/calls/call-controller";
 
+const ASKED_AGAIN = "如果刚才点了“不允许”，关闭这个页面重新打开，会再问一次。";
+/** Telegram's web clients remember a refusal and never ask again. */
+const BOT_PROFILE =
+  "点聊天顶上的机器人名字，在资料页里允许麦克风，再回来重试。";
+
 const SETTINGS: Record<string, string> = {
-  ios: "打开 iPhone 的“设置 → 隐私与安全性 → 麦克风”，允许 Telegram。",
-  android: "在系统设置里找到 Telegram，打开“权限 → 麦克风”。",
+  ios: `打开 iPhone 的“设置 → 隐私与安全性 → 麦克风”，允许 Telegram。${ASKED_AGAIN}`,
+  android: `在系统设置里找到 Telegram，打开“权限 → 麦克风”。${ASKED_AGAIN}`,
+  web: BOT_PROFILE,
+  weba: BOT_PROFILE,
+  webk: BOT_PROFILE,
 };
 
 const describe = (problem: MicrophoneProblem) => {
@@ -12,7 +20,9 @@ const describe = (problem: MicrophoneProblem) => {
     case "denied":
       return {
         title: "没有麦克风权限",
-        steps: `${SETTINGS[telegram.platform] ?? "在系统或浏览器设置里允许 Telegram 使用麦克风。"}如果刚才点了“不允许”，关闭这个页面重新打开，会再问一次。`,
+        steps:
+          SETTINGS[telegram.platform] ??
+          `在系统设置里允许 Telegram 使用麦克风。${ASKED_AGAIN}`,
       };
     case "missing":
       return {

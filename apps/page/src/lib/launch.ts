@@ -21,6 +21,18 @@ export const launchPath = (query: string): string | null => {
   return null;
 };
 
+/** The dial pad with everything filled in, ready for a tap on 拨号. */
+export const dialPadPath = ({
+  phoneId,
+  sim,
+  number,
+}: {
+  phoneId: string;
+  sim: string;
+  number: string;
+}) =>
+  `/calls${defaultStringifySearch({ view: "dial", phone: phoneId, sim, number })}`;
+
 /**
  * Moves the destination into the router's part of the address. The query is
  * removed, so a reload stays where the user is instead of starting over.

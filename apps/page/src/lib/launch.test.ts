@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { launchPath } from "@page/lib/launch";
+import { dialPadPath, launchPath } from "@page/lib/launch";
 import { defaultParseSearch } from "@tanstack/react-router";
 
 const open = (query: Record<string, string>) => {
@@ -28,6 +28,21 @@ test("calling back fills in the dial pad", () => {
   expect(open({ phone: "p1", dial: "+12125550100" })).toEqual({
     pathname: "/calls",
     search: { view: "dial", phone: "p1", number: "+12125550100" },
+  });
+});
+
+test("a dial that needs a reload comes back to the filled-in dial pad", () => {
+  const [pathname, search] = dialPadPath({
+    phoneId: "p1",
+    sim: "SIM 2",
+    number: "10086",
+  }).split("?");
+  expect(pathname).toBe("/calls");
+  expect(defaultParseSearch(search ?? "")).toEqual({
+    view: "dial",
+    phone: "p1",
+    sim: "SIM 2",
+    number: "10086",
   });
 });
 
