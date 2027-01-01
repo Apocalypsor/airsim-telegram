@@ -8,9 +8,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
 import java.util.function.LongSupplier;
-import java.util.function.BooleanSupplier;
 
 /**
  * Uploads queued incoming SMS to the Relay so that no message can hold back the ones behind it,
@@ -23,18 +23,31 @@ import java.util.function.BooleanSupplier;
 final class CloudSMSUploader {
     static final long FIRST_RETRY_MILLIS = 5_000L;
     static final long MAX_RETRY_MILLIS = 300_000L;
+
     /** Bounds a batch; the service runs it separately from heartbeat and command polling. */
     static final int MAX_SENDS_PER_FLUSH = 10;
 
-    interface Sender { void send(String deliveryID) throws Exception; }
+    interface Sender {
+        void send(String deliveryID) throws Exception;
+    }
+
     /** Called for a delivered and for a dropped message alike: both leave the cloud queue. */
     interface Ledger {
         void settled(String deliveryID) throws Exception;
+
         void rejected(String deliveryID) throws Exception;
     }
-    interface Listener { void failed(Throwable error, Verdict verdict, int attempt, long pauseMillis); }
+
+    interface Listener {
+        void failed(Throwable error, Verdict verdict, int attempt, long pauseMillis);
+    }
+
     /** RETRY: the Relay answered; STOP: no answer; DROP: refused for good. */
-    enum Verdict { RETRY, DROP, STOP }
+    enum Verdict {
+        RETRY,
+        DROP,
+        STOP
+    }
 
     private static final class Retry {
         long dueAt;
@@ -45,13 +58,23 @@ final class CloudSMSUploader {
     private final RelayCommandRetryState pause = new RelayCommandRetryState();
     private final DoubleSupplier jitter;
 
-    CloudSMSUploader() { this(() -> ThreadLocalRandom.current().nextDouble()); }
+    CloudSMSUploader() {
+        this(() -> ThreadLocalRandom.current().nextDouble());
+    }
 
-    CloudSMSUploader(DoubleSupplier jitter) { this.jitter = jitter; }
+    CloudSMSUploader(DoubleSupplier jitter) {
+        this.jitter = jitter;
+    }
 
     /** Sends due messages, fewest failures first. Only Sender failures are handled here. */
-    synchronized void flush(List<String> pending, Sender sender, Ledger ledger, Listener listener,
-                            LongSupplier clock, BooleanSupplier current) throws Exception {
+    synchronized void flush(
+            List<String> pending,
+            Sender sender,
+            Ledger ledger,
+            Listener listener,
+            LongSupplier clock,
+            BooleanSupplier current)
+            throws Exception {
         long nowMillis = clock.getAsLong();
         if (!current.getAsBoolean()) return;
         retries.keySet().retainAll(new HashSet<>(pending));
@@ -77,10 +100,18 @@ final class CloudSMSUploader {
                 if (retry == null) retries.put(id, retry = new Retry());
                 retry.attempts++;
                 nowMillis = clock.getAsLong();
-                retry.dueAt = nowMillis + Math.min(MAX_RETRY_MILLIS, FIRST_RETRY_MILLIS << Math.min(retry.attempts - 1, 6));
-                long pauseMillis = pause.failed(nowMillis, 0, error, jitter.getAsDouble()).delayMillis();
-                listener.failed(error, error instanceof RelayHTTPException ? Verdict.RETRY : Verdict.STOP,
-                        retry.attempts, pauseMillis);
+                retry.dueAt =
+                        nowMillis
+                                + Math.min(
+                                        MAX_RETRY_MILLIS,
+                                        FIRST_RETRY_MILLIS << Math.min(retry.attempts - 1, 6));
+                long pauseMillis =
+                        pause.failed(nowMillis, 0, error, jitter.getAsDouble()).delayMillis();
+                listener.failed(
+                        error,
+                        error instanceof RelayHTTPException ? Verdict.RETRY : Verdict.STOP,
+                        retry.attempts,
+                        pauseMillis);
                 return;
             }
             if (!current.getAsBoolean()) return;
@@ -90,23 +121,30 @@ final class CloudSMSUploader {
         }
     }
 
-    private int attempts(String id) { return attempts(retries.get(id)); }
+    private int attempts(String id) {
+        return attempts(retries.get(id));
+    }
 
-    private static int attempts(Retry retry) { return retry == null ? 0 : retry.attempts; }
+    private static int attempts(Retry retry) {
+        return retry == null ? 0 : retry.attempts;
+    }
 
     /**
-     * The server refused this SMS itself. Matches its exact answer, not any 400 from a proxy in between:
-     * everything else can clear up and is retried rather than discarded.
+     * The server refused this SMS itself. Matches its exact answer, not any 400 from a proxy in
+     * between: everything else can clear up and is retried rather than discarded.
      */
     static boolean rejected(Throwable error) {
-        return error instanceof RelayHTTPException http && http.statusCode() == 400
+        return error instanceof RelayHTTPException http
+                && http.statusCode() == 400
                 && "{\"error\":\"invalid incoming SMS\"}".equals(http.detailBody().trim());
     }
 
     /** A carrier clock that runs fast must not date a message in the future. */
     static String uploadTimestamp(String stored, long nowMillis) {
         try {
-            return Instant.parse(stored).toEpochMilli() > nowMillis ? Instant.ofEpochMilli(nowMillis).toString() : stored;
+            return Instant.parse(stored).toEpochMilli() > nowMillis
+                    ? Instant.ofEpochMilli(nowMillis).toString()
+                    : stored;
         } catch (RuntimeException unreadable) {
             return Instant.ofEpochMilli(nowMillis).toString();
         }

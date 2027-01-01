@@ -16,8 +16,8 @@ final class SMSNotificationFallback {
 
     // MIUI decorates its notification preview with the unread total. This
     // is never applied to a broadcast PDU or an inbox row.
-    private static final Pattern UNREAD_COUNT = Pattern.compile(
-            "^[\\[［]\\s*[1-9][0-9]{0,5}\\s*[条條]\\s*[\\]］]\\s*");
+    private static final Pattern UNREAD_COUNT =
+            Pattern.compile("^[\\[［]\\s*[1-9][0-9]{0,5}\\s*[条條]\\s*[\\]］]\\s*");
 
     // Keep only a digest of the receiving number in the receipt ledger.
     // Carrier names aren't stable or unique enough for correlation.
@@ -25,18 +25,30 @@ final class SMSNotificationFallback {
         boolean compatible(Line other) {
             return (slot.isEmpty() || other.slot.isEmpty() || slot.equals(other.slot))
                     && (subID < 0 || other.subID < 0 || subID == other.subID)
-                    && (numberHash.isEmpty() || other.numberHash.isEmpty() || numberHash.equals(other.numberHash));
+                    && (numberHash.isEmpty()
+                            || other.numberHash.isEmpty()
+                            || numberHash.equals(other.numberHash));
         }
 
         Line fillingFrom(Line other) {
-            return new Line(slot.isEmpty() ? other.slot : slot, subID < 0 ? other.subID : subID,
+            return new Line(
+                    slot.isEmpty() ? other.slot : slot,
+                    subID < 0 ? other.subID : subID,
                     numberHash.isEmpty() ? other.numberHash : numberHash);
         }
     }
 
-    record Receipt(String canonicalID, String nativeID, String notificationID,
-                   String fingerprint, long receivedAt, long savedAt, Line line) {
-        boolean contains(String id) { return id.equals(nativeID) || id.equals(notificationID); }
+    record Receipt(
+            String canonicalID,
+            String nativeID,
+            String notificationID,
+            String fingerprint,
+            long receivedAt,
+            long savedAt,
+            Line line) {
+        boolean contains(String id) {
+            return id.equals(nativeID) || id.equals(notificationID);
+        }
     }
 
     // Exact system placeholders only. Never redact a real SMS just because it
@@ -45,9 +57,17 @@ final class SMSNotificationFallback {
         if (value == null) return false;
         String text = value.trim().replaceAll("[。.!！]+$", "").toLowerCase(java.util.Locale.ROOT);
         return switch (text) {
-            case "收到敏感短信", "收到一条敏感短信", "你收到一条敏感短信", "您收到一条敏感短信",
-                 "您收到了一条敏感短信", "你收到了一条敏感短信", "敏感通知内容已隐藏",
-                 "敏感通知内容已被隐藏", "敏感内容已隐藏", "sensitive notification content hidden" -> true;
+            case "收到敏感短信",
+                    "收到一条敏感短信",
+                    "你收到一条敏感短信",
+                    "您收到一条敏感短信",
+                    "您收到了一条敏感短信",
+                    "你收到了一条敏感短信",
+                    "敏感通知内容已隐藏",
+                    "敏感通知内容已被隐藏",
+                    "敏感内容已隐藏",
+                    "sensitive notification content hidden" ->
+                    true;
             default -> false;
         };
     }
@@ -67,7 +87,8 @@ final class SMSNotificationFallback {
     static String notificationBody(String text, String expanded) {
         String body = preview(text);
         String big = preview(expanded);
-        if (!big.isEmpty() && !isRedactedBody(big)
+        if (!big.isEmpty()
+                && !isRedactedBody(big)
                 && (body.isEmpty() || isRedactedBody(body) || big.startsWith(body))) return big;
         return body;
     }
@@ -90,7 +111,8 @@ final class SMSNotificationFallback {
     static String lineNumberKey(String value) {
         String digits = phoneNumber(value);
         // Compare the entire subscriber number, never a masked value or last four digits.
-        if (digits.matches("(?:\\+86|0086|86)1[3-9][0-9]{9}")) return digits.substring(digits.length() - 11);
+        if (digits.matches("(?:\\+86|0086|86)1[3-9][0-9]{9}"))
+            return digits.substring(digits.length() - 11);
         return digits.matches("[+]?[0-9]{7,20}") ? digits : "";
     }
 
@@ -104,8 +126,9 @@ final class SMSNotificationFallback {
         if (value.isEmpty() || body == null || body.isBlank()) return "";
         String number = phoneNumber(value);
         if (!number.isEmpty()) value = number;
-        byte[] digest = MessageDigest.getInstance("SHA-256").digest(
-                (value + "\0" + body.trim()).getBytes(StandardCharsets.UTF_8));
+        byte[] digest =
+                MessageDigest.getInstance("SHA-256")
+                        .digest((value + "\0" + body.trim()).getBytes(StandardCharsets.UTF_8));
         StringBuilder result = new StringBuilder();
         for (byte b : digest) result.append(String.format(java.util.Locale.ROOT, "%02x", b & 255));
         return result.toString();
@@ -119,12 +142,13 @@ final class SMSNotificationFallback {
     // itself supply a reply address. Require a real native observation with
     // identical content, compatible slot and a unique match within MATCH_MS.
     private static List<String> carrierAliases(boolean nativeSMS, String sender) {
-        if (nativeSMS) return switch (phoneNumber(sender)) {
-            case "10000", "10001" -> List.of("中国电信");
-            case "10086" -> List.of("中国移动");
-            case "10010" -> List.of("中国联通");
-            default -> List.of();
-        };
+        if (nativeSMS)
+            return switch (phoneNumber(sender)) {
+                case "10000", "10001" -> List.of("中国电信");
+                case "10086" -> List.of("中国移动");
+                case "10010" -> List.of("中国联通");
+                default -> List.of();
+            };
         return switch (sender) {
             case "中国电信" -> List.of("10000", "10001");
             case "中国移动" -> List.of("10086");
@@ -133,8 +157,15 @@ final class SMSNotificationFallback {
         };
     }
 
-    static Receipt match(List<Receipt> receipts, boolean nativeSMS, String fingerprint,
-                         long receivedAt, Line line, String sender, String content) throws Exception {
+    static Receipt match(
+            List<Receipt> receipts,
+            boolean nativeSMS,
+            String fingerprint,
+            long receivedAt,
+            Line line,
+            String sender,
+            String content)
+            throws Exception {
         if (fingerprint.isEmpty() || receivedAt <= 0) return null;
         List<String> candidates = new ArrayList<>();
         candidates.add(fingerprint);
@@ -145,7 +176,8 @@ final class SMSNotificationFallback {
         long window = MATCH_MS + (candidates.size() > 1 ? 1_000 : 0);
         Receipt candidate = null;
         for (Receipt receipt : receipts) {
-            if (nativeSMS ? !receipt.nativeID().isEmpty() : !receipt.notificationID().isEmpty()) continue;
+            if (nativeSMS ? !receipt.nativeID().isEmpty() : !receipt.notificationID().isEmpty())
+                continue;
             if (!candidates.contains(receipt.fingerprint())
                     || receipt.receivedAt() < receivedAt - window
                     || receipt.receivedAt() > receivedAt + window) continue;

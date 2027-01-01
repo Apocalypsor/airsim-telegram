@@ -15,16 +15,21 @@ final class BridgeProtocol {
 
     /** A liveness probe connected and closed without speaking PCM. Not a failure. */
     static final class ProbeClosed extends IOException {
-        ProbeClosed() { super("client closed before PCM handshake"); }
+        ProbeClosed() {
+            super("client closed before PCM handshake");
+        }
     }
 
     static void acceptHandshake(InputStream input, OutputStream output) throws IOException {
         acceptHandshake(input, output, () -> {});
     }
 
-    interface AudioStartup { void start() throws IOException; }
+    interface AudioStartup {
+        void start() throws IOException;
+    }
 
-    static void acceptHandshake(InputStream input, OutputStream output, AudioStartup startup) throws IOException {
+    static void acceptHandshake(InputStream input, OutputStream output, AudioStartup startup)
+            throws IOException {
         readHello(input);
         startup.start();
         writeReady(output);
@@ -46,29 +51,40 @@ final class BridgeProtocol {
     }
 
     /** Separate local-only receive path. Legacy handshake validation remains strict. */
-    enum Mode { EARLY, PCM, HANDSFREE, HANDSFREE_MIXED }
+    enum Mode {
+        EARLY,
+        PCM,
+        HANDSFREE,
+        HANDSFREE_MIXED
+    }
 
     static boolean readMediaHello(InputStream input) throws IOException {
         return readMode(input, null, 0, () -> 0L) == Mode.EARLY;
     }
 
-    static Mode readMode(InputStream input, HandsfreePermit permit, int port,
-            java.util.function.LongSupplier clock) throws IOException {
+    static Mode readMode(
+            InputStream input,
+            HandsfreePermit permit,
+            int port,
+            java.util.function.LongSupplier clock)
+            throws IOException {
         byte[] hello = new byte[CLIENT_HELLO.length];
-        int offset=0;
-        while(offset<hello.length) {
-            int count=input.read(hello,offset,hello.length-offset);
-            if(count<0) throw new ProbeClosed();
-            offset+=count;
+        int offset = 0;
+        while (offset < hello.length) {
+            int count = input.read(hello, offset, hello.length - offset);
+            if (count < 0) throw new ProbeClosed();
+            offset += count;
         }
         if (Arrays.equals(hello, CLIENT_HELLO)) return Mode.PCM;
-        if (Arrays.equals(hello, "AIRSIMRX01\n".getBytes(StandardCharsets.US_ASCII))) return Mode.EARLY;
+        if (Arrays.equals(hello, "AIRSIMRX01\n".getBytes(StandardCharsets.US_ASCII)))
+            return Mode.EARLY;
         // Both variants require an authorised, one-use local call session.
-        Mode requested = switch (new String(hello, StandardCharsets.US_ASCII)) {
-            case "AIRSIMHF01\n" -> Mode.HANDSFREE;
-            case "AIRSIMHF03\n" -> Mode.HANDSFREE_MIXED;
-            default -> null;
-        };
+        Mode requested =
+                switch (new String(hello, StandardCharsets.US_ASCII)) {
+                    case "AIRSIMHF01\n" -> Mode.HANDSFREE;
+                    case "AIRSIMHF03\n" -> Mode.HANDSFREE_MIXED;
+                    default -> null;
+                };
         if (permit != null && requested != null) {
             byte[] proof = new byte[HandsfreePermit.SIZE];
             new java.io.DataInputStream(input).readFully(proof);

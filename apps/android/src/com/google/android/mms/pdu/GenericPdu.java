@@ -20,14 +20,10 @@ package com.google.android.mms.pdu;
 import com.google.android.mms.InvalidHeaderValueException;
 
 public class GenericPdu {
-    /**
-     * The headers of pdu.
-     */
+    /** The headers of pdu. */
     PduHeaders mPduHeaders = null;
 
-    /**
-     * Constructor.
-     */
+    /** Constructor. */
     public GenericPdu() {
         mPduHeaders = new PduHeaders();
     }
@@ -63,8 +59,8 @@ public class GenericPdu {
      * Set X-Mms-Message-Type field value.
      *
      * @param value the value
-     * @throws InvalidHeaderValueException if the value is invalid.
-     *         RuntimeException if field's value is not Octet.
+     * @throws InvalidHeaderValueException if the value is invalid. RuntimeException if field's
+     *     value is not Octet.
      */
     public void setMessageType(int value) throws InvalidHeaderValueException {
         mPduHeaders.setOctet(value, PduHeaders.MESSAGE_TYPE);
@@ -83,22 +79,21 @@ public class GenericPdu {
      * Set X-Mms-MMS-Version field value.
      *
      * @param value the value
-     * @throws InvalidHeaderValueException if the value is invalid.
-     *         RuntimeException if field's value is not Octet.
+     * @throws InvalidHeaderValueException if the value is invalid. RuntimeException if field's
+     *     value is not Octet.
      */
     public void setMmsVersion(int value) throws InvalidHeaderValueException {
         mPduHeaders.setOctet(value, PduHeaders.MMS_VERSION);
     }
 
     /**
-     * Get From value.
-     * From-value = Value-length
-     *      (Address-present-token Encoded-string-value | Insert-address-token)
+     * Get From value. From-value = Value-length (Address-present-token Encoded-string-value |
+     * Insert-address-token)
      *
      * @return the value
      */
     public EncodedStringValue getFrom() {
-       return mPduHeaders.getEncodedStringValue(PduHeaders.FROM);
+        return mPduHeaders.getEncodedStringValue(PduHeaders.FROM);
     }
 
     /**

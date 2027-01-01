@@ -4,7 +4,15 @@ import java.io.IOException;
 
 /** One remote-call mute cycle; the backend runs with Shizuku shell/root identity. */
 final class LocalOutputMuteController {
-    enum Strategy { MUTE, MINIMUM_VOLUME, MINIMUM_NONZERO_VOLUME, PRESERVE_VOLUME, ISOLATE_LOCAL, OUTPUT_ONLY }
+    enum Strategy {
+        MUTE,
+        MINIMUM_VOLUME,
+        MINIMUM_NONZERO_VOLUME,
+        PRESERVE_VOLUME,
+        ISOLATE_LOCAL,
+        OUTPUT_ONLY
+    }
+
     static String normalizeSelection(String value) {
         return "preserve".equals(value) || "minimum".equals(value) ? value : "auto";
     }
@@ -30,6 +38,7 @@ final class LocalOutputMuteController {
         if ("minimum_nonzero_volume".equals(policy)) return Strategy.MINIMUM_NONZERO_VOLUME;
         throw new IOException("unsupported audio volume policy");
     }
+
     static Strategy strategyForManufacturer(String manufacturer) {
         // Some vendor HALs expose VOICE_DOWNLINK capture that is coupled to the
         // call stream mute/zero index: setting muted=true or volume=0 produces
@@ -42,12 +51,21 @@ final class LocalOutputMuteController {
 
     interface Backend {
         boolean isMuted() throws Exception;
+
         int volume() throws Exception;
+
         void setMuted(boolean muted) throws Exception;
+
         void setVolume(int volume) throws Exception;
-        default int minimumVolume() throws Exception { throw new IOException("minimum volume unsupported"); }
+
+        default int minimumVolume() throws Exception {
+            throw new IOException("minimum volume unsupported");
+        }
+
         default void prepareOutputMute(boolean originalMuted) throws Exception {}
+
         default void applyOutputMute() throws Exception {}
+
         default void restoreOutputMute() throws Exception {}
     }
 
@@ -60,14 +78,31 @@ final class LocalOutputMuteController {
     private volatile boolean verifiedMinimum;
     private volatile int targetMinimum = -1;
 
-    LocalOutputMuteController(Backend backend) { this(backend, Strategy.MUTE); }
-    LocalOutputMuteController(Backend backend, Strategy strategy) {
-        this.backend = backend; this.strategy = strategy;
+    LocalOutputMuteController(Backend backend) {
+        this(backend, Strategy.MUTE);
     }
-    boolean isVerifiedMuted() { return verifiedMuted; }
-    boolean isVerifiedMinimum() { return verifiedMinimum; }
-    boolean usesMinimumVolume() { return strategy == Strategy.MINIMUM_VOLUME || strategy == Strategy.MINIMUM_NONZERO_VOLUME; }
-    private boolean requiresUnmutedCapture() { return strategy == Strategy.MINIMUM_NONZERO_VOLUME; }
+
+    LocalOutputMuteController(Backend backend, Strategy strategy) {
+        this.backend = backend;
+        this.strategy = strategy;
+    }
+
+    boolean isVerifiedMuted() {
+        return verifiedMuted;
+    }
+
+    boolean isVerifiedMinimum() {
+        return verifiedMinimum;
+    }
+
+    boolean usesMinimumVolume() {
+        return strategy == Strategy.MINIMUM_VOLUME || strategy == Strategy.MINIMUM_NONZERO_VOLUME;
+    }
+
+    private boolean requiresUnmutedCapture() {
+        return strategy == Strategy.MINIMUM_NONZERO_VOLUME;
+    }
+
     static String policyName(Strategy strategy) {
         return switch (strategy) {
             case OUTPUT_ONLY -> "output_only";
@@ -78,8 +113,15 @@ final class LocalOutputMuteController {
             case MINIMUM_NONZERO_VOLUME -> "minimum_nonzero_volume";
         };
     }
-    String policyName() { return policyName(strategy); }
-    int targetMinimumVolume() { return targetMinimum; }
+
+    String policyName() {
+        return policyName(strategy);
+    }
+
+    int targetMinimumVolume() {
+        return targetMinimum;
+    }
+
     String setMuted(boolean muted) throws Exception {
         if (strategy == Strategy.ISOLATE_LOCAL || strategy == Strategy.OUTPUT_ONLY)
             throw new IOException("independent audio isolation requires its dedicated controller");
@@ -87,7 +129,8 @@ final class LocalOutputMuteController {
             started = muted;
             // Neither the initial request, watchdog nor hangup owns the user's
             // volume/mute in this mode. Manual adjustments must survive all three.
-            return "local_output_preserve_volume local_output_suppressed=false independent_output_control=false";
+            return "local_output_preserve_volume local_output_suppressed=false"
+                    + " independent_output_control=false";
         }
         if (!muted) return restore();
         if (!started) {
@@ -96,9 +139,12 @@ final class LocalOutputMuteController {
             int originalVolume = backend.volume();
             if (usesMinimumVolume()) {
                 int minimum = backend.minimumVolume();
-                if (minimum < 0 || minimum > 1000) throw new IOException("invalid call minimum volume");
+                if (minimum < 0 || minimum > 1000)
+                    throw new IOException("invalid call minimum volume");
                 targetMinimum = requiresUnmutedCapture() ? Math.max(1, minimum) : minimum;
-            } else { backend.prepareOutputMute(originalMuted); }
+            } else {
+                backend.prepareOutputMute(originalMuted);
+            }
             previousMuted = originalMuted;
             previousVolume = originalVolume;
             started = true;
@@ -113,25 +159,35 @@ final class LocalOutputMuteController {
                 if (requiresUnmutedCapture()) {
                     if (backend.isMuted()) backend.setMuted(false);
                 } else if (previousMuted && !backend.isMuted()) backend.setMuted(true);
-                if (backend.volume() != targetMinimum || (requiresUnmutedCapture()
-                        ? backend.isMuted() : previousMuted && !backend.isMuted()))
+                if (backend.volume() != targetMinimum
+                        || (requiresUnmutedCapture()
+                                ? backend.isMuted()
+                                : previousMuted && !backend.isMuted()))
                     throw new IOException("系统未接受最低通话音量");
                 verifiedMinimum = true;
-                return "local_output_" + policyName() + " minimum_volume=" + targetMinimum
-                    + (requiresUnmutedCapture() ? " capture_stream_unmuted=true" : "")
-                    + " volume_verified=true acoustic_check=unavailable";
+                return "local_output_"
+                        + policyName()
+                        + " minimum_volume="
+                        + targetMinimum
+                        + (requiresUnmutedCapture() ? " capture_stream_unmuted=true" : "")
+                        + " volume_verified=true acoustic_check=unavailable";
             }
             // A previous call's framework flag is not proof that this call's HAL is muted.
             backend.setMuted(true);
             backend.applyOutputMute();
             verifiedMuted = backend.isMuted();
             if (!verifiedMuted) throw new IOException("系统不支持已验证的本机通话静音");
-            return "local_output_muted previous_muted=" + previousMuted + " framework_verified=true acoustic_check=unavailable";
+            return "local_output_muted previous_muted="
+                    + previousMuted
+                    + " framework_verified=true acoustic_check=unavailable";
         } catch (Exception failure) {
             verifiedMuted = false;
             verifiedMinimum = false;
-            try { restore(); }
-            catch (Exception restoreFailure) { failure.addSuppressed(restoreFailure); }
+            try {
+                restore();
+            } catch (Exception restoreFailure) {
+                failure.addSuppressed(restoreFailure);
+            }
             throw failure;
         }
     }
@@ -141,8 +197,11 @@ final class LocalOutputMuteController {
         verifiedMuted = false;
         verifiedMinimum = false;
         Exception policyFailure = null;
-        try { if (!usesMinimumVolume()) backend.restoreOutputMute(); }
-        catch (Exception error) { policyFailure = error; }
+        try {
+            if (!usesMinimumVolume()) backend.restoreOutputMute();
+        } catch (Exception error) {
+            policyFailure = error;
+        }
         // Keep the snapshot until EVERY restoration check succeeds so disconnect/destroy can retry.
         // A positive volume write may unmute the stream: restore its mute bit LAST.
         try {

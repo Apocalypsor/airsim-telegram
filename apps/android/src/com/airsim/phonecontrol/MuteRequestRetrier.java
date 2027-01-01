@@ -4,6 +4,7 @@ package com.airsim.phonecontrol;
 final class MuteRequestRetrier {
     interface Scheduler {
         void execute(Runnable task);
+
         void schedule(Runnable task, long delayMillis);
     }
 
@@ -39,7 +40,8 @@ final class MuteRequestRetrier {
         } catch (Exception error) {
             if (!isCurrent(requestedGeneration)) return;
             int next = Math.min(number + 1, 4);
-            scheduler.schedule(() -> attempt(requestedGeneration, muted, next),
+            scheduler.schedule(
+                    () -> attempt(requestedGeneration, muted, next),
                     number < 3 ? number * 1_000L : 10_000L);
             if (number == 3) listener.completed(muted, error);
         }

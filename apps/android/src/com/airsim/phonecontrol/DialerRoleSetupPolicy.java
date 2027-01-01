@@ -2,7 +2,12 @@ package com.airsim.phonecontrol;
 
 /** Chooses the next user-visible or privileged step for acquiring the dialer role. */
 final class DialerRoleSetupPolicy {
-    enum Action { COMPLETE, SHIZUKU, SYSTEM_ROLE, SETTINGS }
+    enum Action {
+        COMPLETE,
+        SHIZUKU,
+        SYSTEM_ROLE,
+        SETTINGS
+    }
 
     private DialerRoleSetupPolicy() {}
 

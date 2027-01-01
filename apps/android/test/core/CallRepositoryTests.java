@@ -24,21 +24,32 @@ public final class CallRepositoryTests {
             CallRepository.remove(ringing);
             equal("", CallRepository.idForAction("answer"));
             equal(activeID, CallRepository.idForAction("end"));
-        } finally { CallRepository.remove(ringing); CallRepository.remove(active); }
+        } finally {
+            CallRepository.remove(ringing);
+            CallRepository.remove(active);
+        }
     }
 
     private static void repeatedAnswerPreservesActiveAndHeldCalls() {
-        for (int state : new int[]{Call.STATE_ACTIVE, Call.STATE_HOLDING}) {
-            Call call = new Call(state) {
-                @Override public void answer(int videoState) {
-                    throw new AssertionError("duplicate answer must not invoke Telecom again");
-                }
-            };
+        for (int state : new int[] {Call.STATE_ACTIVE, Call.STATE_HOLDING}) {
+            Call call =
+                    new Call(state) {
+                        @Override
+                        public void answer(int videoState) {
+                            throw new AssertionError(
+                                    "duplicate answer must not invoke Telecom again");
+                        }
+                    };
             String id = CallRepository.add(call);
             try {
-                equal(true, CallRepository.execute(null, new AgentCommand("retry", "answer", id, "")).success);
+                equal(
+                        true,
+                        CallRepository.execute(null, new AgentCommand("retry", "answer", id, ""))
+                                .success);
                 equal(state, call.getState());
-            } finally { CallRepository.remove(call); }
+            } finally {
+                CallRepository.remove(call);
+            }
         }
     }
 
@@ -51,17 +62,24 @@ public final class CallRepositoryTests {
             equal(targetID, identity.resolve("call-7", UUID, 3));
             equal("", identity.resolve("call-6", UUID, 3));
             equal("", identity.resolve("call-7", UUID, 2));
-            equal(true, CallRepository.execute(null, new AgentCommand("7", "reject", targetID, "")).success);
+            equal(
+                    true,
+                    CallRepository.execute(null, new AgentCommand("7", "reject", targetID, ""))
+                            .success);
             equal(Call.STATE_DISCONNECTED, target.getState());
             equal(Call.STATE_RINGING, other.getState());
-        } finally { CallRepository.remove(target); CallRepository.remove(other); }
+        } finally {
+            CallRepository.remove(target);
+            CallRepository.remove(other);
+        }
     }
 
     private static void eventsDriveOnlyTheirOwnCall() {
         equal(true, CloudCallTarget.owns("owned", "owned"));
         // Call waiting: the second call's ringing or ended must not drive or end the cloud call.
         equal(false, CloudCallTarget.owns("owned", "waiting"));
-        // An outgoing call learns its Telecom ID from its first event; until then nothing belongs to it.
+        // An outgoing call learns its Telecom ID from its first event; until then nothing belongs
+        // to it.
         equal(false, CloudCallTarget.owns("", "waiting"));
         equal(false, CloudCallTarget.owns("", ""));
         equal(false, CloudCallTarget.owns("owned", ""));
@@ -80,7 +98,10 @@ public final class CallRepositoryTests {
             CallRepository.remove(second);
             call.setStateForTest(Call.STATE_HOLDING);
             equal(false, CallRepository.permitsPCM(id));
-        } finally { CallRepository.remove(second); CallRepository.remove(call); }
+        } finally {
+            CallRepository.remove(second);
+            CallRepository.remove(call);
+        }
     }
 
     private static void earlyMediaNeedsTheOnlyUnansweredOutgoingCall() {
@@ -88,21 +109,31 @@ public final class CallRepositoryTests {
         Call incoming = new Call(Call.STATE_DIALING, Call.Details.DIRECTION_INCOMING, "2025550100");
         String id = CallRepository.add(call);
         try {
-            for (int state : new int[]{Call.STATE_CONNECTING, Call.STATE_SELECT_PHONE_ACCOUNT, Call.STATE_DIALING}) {
+            for (int state :
+                    new int[] {
+                        Call.STATE_CONNECTING, Call.STATE_SELECT_PHONE_ACCOUNT, Call.STATE_DIALING
+                    }) {
                 call.setStateForTest(state);
                 equal(true, CallRepository.earlyMediaEligible(id));
             }
             CallRepository.add(incoming);
             equal(false, CallRepository.earlyMediaEligible(id));
             CallRepository.remove(incoming);
-            for (int state : new int[]{Call.STATE_ACTIVE, Call.STATE_DISCONNECTING, Call.STATE_DISCONNECTED}) {
+            for (int state :
+                    new int[] {
+                        Call.STATE_ACTIVE, Call.STATE_DISCONNECTING, Call.STATE_DISCONNECTED
+                    }) {
                 call.setStateForTest(state);
                 equal(false, CallRepository.earlyMediaEligible(id));
             }
-        } finally { CallRepository.remove(incoming); CallRepository.remove(call); }
+        } finally {
+            CallRepository.remove(incoming);
+            CallRepository.remove(call);
+        }
     }
 
     private static void equal(Object expected, Object actual) {
-        if (!expected.equals(actual)) throw new AssertionError("expected " + expected + " but was " + actual);
+        if (!expected.equals(actual))
+            throw new AssertionError("expected " + expected + " but was " + actual);
     }
 }

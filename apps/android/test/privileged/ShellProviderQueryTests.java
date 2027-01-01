@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.os.IBinder;
 import android.os.ICancellationSignal;
 import android.os.Process;
+
 import java.lang.reflect.Proxy;
 import java.util.Arrays;
 
@@ -18,17 +19,23 @@ public final class ShellProviderQueryTests {
     private static final String[] PROJECTION = {"_id"};
 
     public static void main(String[] args) throws Exception {
-        for (int api : new int[]{36, 31}) {
+        for (int api : new int[] {36, 31}) {
             ModernProvider provider = new ModernProvider();
             FakeActivityManager manager = install(api, 2000, provider);
-            equal("read", query(cursor -> {
-                same(provider.cursor, cursor, "reader gets the provider cursor");
-                return "read";
-            }), "API " + api + " returns the reader result");
+            equal(
+                    "read",
+                    query(cursor -> {
+                        same(provider.cursor, cursor, "reader gets the provider cursor");
+                        return "read";
+                    }),
+                    "API " + api + " returns the reader result");
             acquired(manager, 0);
             AttributionSource source = (AttributionSource) provider.identity;
             equal(2000, source.getUid(), "API " + api + " attributes the shell uid");
-            equal("com.android.shell", source.getPackageName(), "API " + api + " attributes the shell package");
+            equal(
+                    "com.android.shell",
+                    source.getPackageName(),
+                    "API " + api + " attributes the shell package");
             passedThrough(provider);
             equal(1, provider.closes, "cursor closed once");
             released(manager, 0);
@@ -59,7 +66,10 @@ public final class ShellProviderQueryTests {
         query(cursor -> "read");
         acquired(manager, 0);
         equal(0, ((AttributionSource) root.identity).getUid(), "root uid attributed");
-        equal("root", ((AttributionSource) root.identity).getPackageName(), "root package attributed");
+        equal(
+                "root",
+                ((AttributionSource) root.identity).getPackageName(),
+                "root package attributed");
         released(manager, 0);
         cases++;
 
@@ -67,7 +77,10 @@ public final class ShellProviderQueryTests {
         manager = install(36, 1002000, secondary);
         query(cursor -> "read");
         acquired(manager, 10);
-        equal(1002000, ((AttributionSource) secondary.identity).getUid(), "secondary-user shell uid attributed");
+        equal(
+                1002000,
+                ((AttributionSource) secondary.identity).getUid(),
+                "secondary-user shell uid attributed");
         released(manager, 10);
         cases++;
 
@@ -82,7 +95,10 @@ public final class ShellProviderQueryTests {
 
         ModernProvider rejectedRows = new ModernProvider();
         manager = install(36, 2000, rejectedRows);
-        error = failure(cursor -> { throw new IllegalStateException("reader"); });
+        error =
+                failure(cursor -> {
+                    throw new IllegalStateException("reader");
+                });
         equal(IllegalStateException.class, error.getClass(), "reader exception propagates");
         equal(1, rejectedRows.closes, "cursor closed after a reader failure");
         released(manager, 0);
@@ -91,7 +107,10 @@ public final class ShellProviderQueryTests {
         ModernProvider empty = new ModernProvider();
         empty.nullCursor = true;
         manager = install(36, 2000, empty);
-        equal("no cursor", query(cursor -> cursor == null ? "no cursor" : "cursor"), "null cursor reaches the reader");
+        equal(
+                "no cursor",
+                query(cursor -> cursor == null ? "no cursor" : "cursor"),
+                "null cursor reaches the reader");
         released(manager, 0);
         cases++;
 
@@ -107,10 +126,12 @@ public final class ShellProviderQueryTests {
         equal(NoSuchMethodException.class, error.getClass(), "missing query shape reported");
         released(manager, 0);
         cases++;
-        for (int api : new int[]{29, 30, 31, 36}) {
+        for (int api : new int[] {29, 30, 31, 36}) {
             manager = install(api, 2000, new ModernProvider());
             manager.holder = new FakeHolder(android.content.HiddenProviderFixtures.provider(api));
-            equal("empty", query(cursor -> cursor == null ? "empty" : "rows"),
+            equal(
+                    "empty",
+                    query(cursor -> cursor == null ? "empty" : "rows"),
                     "non-public provider is callable on API " + api);
             released(manager, 0);
             cases++;
@@ -128,7 +149,8 @@ public final class ShellProviderQueryTests {
     }
 
     private static <T> T query(ShellProviderQuery.Reader<T> reader) throws Exception {
-        return ShellProviderQuery.query("sms", URI, PROJECTION, "_id > ?", new String[]{"7386"}, "_id ASC", reader);
+        return ShellProviderQuery.query(
+                "sms", URI, PROJECTION, "_id > ?", new String[] {"7386"}, "_id ASC", reader);
     }
 
     private static Exception failure(ShellProviderQuery.Reader<?> reader) {
@@ -150,10 +172,19 @@ public final class ShellProviderQueryTests {
     private static void passedThrough(FakeProvider provider) {
         same(URI, provider.uri, "uri passed through");
         same(PROJECTION, provider.projection, "projection passed through");
-        equal("_id > ?", provider.queryArgs.getString("android:query-arg-sql-selection"), "selection");
-        equal("[7386]", Arrays.toString(provider.queryArgs.getStringArray("android:query-arg-sql-selection-args")),
+        equal(
+                "_id > ?",
+                provider.queryArgs.getString("android:query-arg-sql-selection"),
+                "selection");
+        equal(
+                "[7386]",
+                Arrays.toString(
+                        provider.queryArgs.getStringArray("android:query-arg-sql-selection-args")),
                 "selection args");
-        equal("_id ASC", provider.queryArgs.getString("android:query-arg-sql-sort-order"), "sort order");
+        equal(
+                "_id ASC",
+                provider.queryArgs.getString("android:query-arg-sql-sort-order"),
+                "sort order");
         same(null, provider.cancellation, "no cancellation signal");
     }
 
@@ -165,11 +196,13 @@ public final class ShellProviderQueryTests {
     }
 
     private static void equal(Object expected, Object actual, String label) {
-        if (!expected.equals(actual)) throw new AssertionError(label + ": expected=" + expected + " actual=" + actual);
+        if (!expected.equals(actual))
+            throw new AssertionError(label + ": expected=" + expected + " actual=" + actual);
     }
 
     private static void same(Object expected, Object actual, String label) {
-        if (expected != actual) throw new AssertionError(label + ": expected=" + expected + " actual=" + actual);
+        if (expected != actual)
+            throw new AssertionError(label + ": expected=" + expected + " actual=" + actual);
     }
 
     public static final class FakeActivityManager {
@@ -178,7 +211,8 @@ public final class ShellProviderQueryTests {
         public int acquiredUser = -1, releasedUser = -1, releases;
         public IBinder acquiredToken, releasedToken;
 
-        public FakeHolder getContentProviderExternal(String name, int userId, IBinder token, String tag) {
+        public FakeHolder getContentProviderExternal(
+                String name, int userId, IBinder token, String tag) {
             acquiredAuthority = name;
             acquiredUser = userId;
             acquiredToken = token;
@@ -196,7 +230,10 @@ public final class ShellProviderQueryTests {
 
     public static final class FakeHolder {
         public Object provider;
-        FakeHolder(Object provider) { this.provider = provider; }
+
+        FakeHolder(Object provider) {
+            this.provider = provider;
+        }
     }
 
     /** Records one query and answers with its cursor, null, or a configured failure. */
@@ -209,16 +246,31 @@ public final class ShellProviderQueryTests {
         String[] projection;
         Bundle queryArgs;
         Object cancellation = "unset";
-        final Cursor cursor = (Cursor) Proxy.newProxyInstance(Cursor.class.getClassLoader(),
-                new Class<?>[]{Cursor.class}, (proxy, method, arguments) -> switch (method.getName()) {
-                    case "close" -> { closes++; yield null; }
-                    case "hashCode" -> System.identityHashCode(proxy);
-                    case "equals" -> proxy == arguments[0];
-                    case "toString" -> "cursor";
-                    default -> throw new UnsupportedOperationException(method.getName());
-                });
+        final Cursor cursor =
+                (Cursor)
+                        Proxy.newProxyInstance(
+                                Cursor.class.getClassLoader(),
+                                new Class<?>[] {Cursor.class},
+                                (proxy, method, arguments) ->
+                                        switch (method.getName()) {
+                                            case "close" -> {
+                                                closes++;
+                                                yield null;
+                                            }
+                                            case "hashCode" -> System.identityHashCode(proxy);
+                                            case "equals" -> proxy == arguments[0];
+                                            case "toString" -> "cursor";
+                                            default ->
+                                                    throw new UnsupportedOperationException(
+                                                            method.getName());
+                                        });
 
-        Cursor answer(Object identity, Uri uri, String[] projection, Bundle queryArgs, ICancellationSignal cancellation) {
+        Cursor answer(
+                Object identity,
+                Uri uri,
+                String[] projection,
+                Bundle queryArgs,
+                ICancellationSignal cancellation) {
             this.identity = identity;
             this.uri = uri;
             this.projection = projection;
@@ -230,7 +282,11 @@ public final class ShellProviderQueryTests {
     }
 
     public static final class ModernProvider extends FakeProvider {
-        public Cursor query(AttributionSource source, Uri uri, String[] projection, Bundle queryArgs,
+        public Cursor query(
+                AttributionSource source,
+                Uri uri,
+                String[] projection,
+                Bundle queryArgs,
                 ICancellationSignal cancellation) {
             return answer(source, uri, projection, queryArgs, cancellation);
         }
@@ -238,15 +294,25 @@ public final class ShellProviderQueryTests {
 
     public static final class RProvider extends FakeProvider {
         String attributionTag = "unset";
-        public Cursor query(String callingPackage, String attributionTag, Uri uri, String[] projection,
-                Bundle queryArgs, ICancellationSignal cancellation) {
+
+        public Cursor query(
+                String callingPackage,
+                String attributionTag,
+                Uri uri,
+                String[] projection,
+                Bundle queryArgs,
+                ICancellationSignal cancellation) {
             this.attributionTag = attributionTag;
             return answer(callingPackage, uri, projection, queryArgs, cancellation);
         }
     }
 
     public static final class QProvider extends FakeProvider {
-        public Cursor query(String callingPackage, Uri uri, String[] projection, Bundle queryArgs,
+        public Cursor query(
+                String callingPackage,
+                Uri uri,
+                String[] projection,
+                Bundle queryArgs,
                 ICancellationSignal cancellation) {
             return answer(callingPackage, uri, projection, queryArgs, cancellation);
         }

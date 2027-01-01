@@ -13,7 +13,8 @@ import java.util.concurrent.Executors;
 public final class IncomingSMSReceiver extends BroadcastReceiver {
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
 
-    @Override public void onReceive(Context context, Intent intent) {
+    @Override
+    public void onReceive(Context context, Intent intent) {
         if (!Telephony.Sms.Intents.SMS_RECEIVED_ACTION.equals(intent.getAction())) return;
         long receivedAt = System.currentTimeMillis();
         PendingResult pending = goAsync();
@@ -33,10 +34,18 @@ public final class IncomingSMSReceiver extends BroadcastReceiver {
                 if (body.isEmpty()) return;
                 long eventTimestamp = timestamp > 0 ? timestamp : System.currentTimeMillis();
                 String id = SMSDeliveryIdentity.id(sender, body, eventTimestamp);
-                StandaloneAgentGateway.get(application).sendSMSEvent(
-                        LocalSubscriptions.incoming(application, intent.getExtras())
-                                .event("native", id, sender, body, eventTimestamp, receivedAt));
-                BridgeLog.info("incoming_sms_queued delivery_id=" + DebugRedactor.safeIdentifier(id));
+                StandaloneAgentGateway.get(application)
+                        .sendSMSEvent(
+                                LocalSubscriptions.incoming(application, intent.getExtras())
+                                        .event(
+                                                "native",
+                                                id,
+                                                sender,
+                                                body,
+                                                eventTimestamp,
+                                                receivedAt));
+                BridgeLog.info(
+                        "incoming_sms_queued delivery_id=" + DebugRedactor.safeIdentifier(id));
             } catch (Exception error) {
                 BridgeLog.error("incoming_sms_queue_failed", error);
             } finally {

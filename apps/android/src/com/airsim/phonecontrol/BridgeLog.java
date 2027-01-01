@@ -44,7 +44,10 @@ public final class BridgeLog {
         }
     }
 
-    /** Bounded local diagnostic evidence; no identifiers, content or PCM are supplied by this caller. */
+    /**
+     * Bounded local diagnostic evidence; no identifiers, content or PCM are supplied by this
+     * caller.
+     */
     public static void watchdog(String message) {
         String safe = DebugRedactor.sanitize(message);
         Log.v(TAG, safe);
@@ -59,7 +62,8 @@ public final class BridgeLog {
 
     public static void error(String message, Throwable error) {
         String detail = message + " error=" + error.getClass().getSimpleName();
-        if (error.getMessage() != null && !error.getMessage().isBlank()) detail += " detail=" + error.getMessage();
+        if (error.getMessage() != null && !error.getMessage().isBlank())
+            detail += " detail=" + error.getMessage();
         String safe = DebugRedactor.sanitize(detail);
         Log.e(TAG, safe);
         if (isDebugEnabled()) append("ERROR", safe);
@@ -97,8 +101,15 @@ public final class BridgeLog {
                     delete(previous);
                     if (!current.renameTo(previous)) delete(current);
                 }
-                String line = Instant.now() + " " + level + " [" + Thread.currentThread().getName() + "] "
-                        + DebugRedactor.sanitize(message).replace('\n', ' ') + "\n";
+                String line =
+                        Instant.now()
+                                + " "
+                                + level
+                                + " ["
+                                + Thread.currentThread().getName()
+                                + "] "
+                                + DebugRedactor.sanitize(message).replace('\n', ' ')
+                                + "\n";
                 try (FileOutputStream output = new FileOutputStream(current, true)) {
                     output.write(line.getBytes(StandardCharsets.UTF_8));
                 }
@@ -111,7 +122,7 @@ public final class BridgeLog {
     private static String readFile(File file) {
         if (!file.isFile()) return "";
         try (FileInputStream input = new FileInputStream(file);
-             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[8192];
             int count;
             while ((count = input.read(buffer)) >= 0) output.write(buffer, 0, count);

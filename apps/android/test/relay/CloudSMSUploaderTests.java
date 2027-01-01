@@ -9,17 +9,33 @@ import java.util.List;
 import java.util.Map;
 
 public final class CloudSMSUploaderTests {
-    private static void check(boolean ok, String detail) { if (!ok) throw new AssertionError(detail); }
-    private static RelayHTTPException http(int status) { return new RelayHTTPException(status, ""); }
-    private static CloudSMSUploader uploader() { return new CloudSMSUploader(() -> 0); }
+    private static void check(boolean ok, String detail) {
+        if (!ok) throw new AssertionError(detail);
+    }
+
+    private static RelayHTTPException http(int status) {
+        return new RelayHTTPException(status, "");
+    }
+
+    private static CloudSMSUploader uploader() {
+        return new CloudSMSUploader(() -> 0);
+    }
+
     private static CloudSMSUploader.Ledger into(List<String> done) {
         return new CloudSMSUploader.Ledger() {
-            public void settled(String id) { done.add(id); }
-            public void rejected(String id) { done.add("refused " + id); }
+            public void settled(String id) {
+                done.add(id);
+            }
+
+            public void rejected(String id) {
+                done.add("refused " + id);
+            }
         };
     }
 
-    /** Replies with a scripted failure per delivery ID and records every send, settle and failure. */
+    /**
+     * Replies with a scripted failure per delivery ID and records every send, settle and failure.
+     */
     private static final class Fake {
         final Map<String, Exception> replies = new HashMap<>();
         final List<String> sent = new ArrayList<>();
@@ -32,15 +48,25 @@ public final class CloudSMSUploaderTests {
 
         void flush(CloudSMSUploader uploader, long now, List<String> pending) throws Exception {
             clear();
-            uploader.flush(pending, id -> {
-                sent.add(id);
-                Exception reply = replies.get(id);
-                if (reply != null) throw reply;
-            }, into(settled), (error, verdict, attempt, pause) -> failures.add(verdict + ":" + attempt + ":" + pause),
-                    () -> now, () -> true);
+            uploader.flush(
+                    pending,
+                    id -> {
+                        sent.add(id);
+                        Exception reply = replies.get(id);
+                        if (reply != null) throw reply;
+                    },
+                    into(settled),
+                    (error, verdict, attempt, pause) ->
+                            failures.add(verdict + ":" + attempt + ":" + pause),
+                    () -> now,
+                    () -> true);
         }
 
-        void clear() { sent.clear(); settled.clear(); failures.clear(); }
+        void clear() {
+            sent.clear();
+            settled.clear();
+            failures.clear();
+        }
     }
 
     public static void main(String[] args) throws Exception {
@@ -48,29 +74,47 @@ public final class CloudSMSUploaderTests {
         var f = new Fake();
         f.replies.put("a", new RelayHTTPException(400, "{\"error\":\"invalid incoming SMS\"}"));
         f.flush(u, 0, "a", "b");
-        check(f.sent.equals(List.of("a", "b")), "an invalid message does not hold the next one: " + f.sent);
-        check(f.settled.equals(List.of("refused a", "b")), "rejected and delivered messages both leave the queue: " + f.settled);
-        check(f.failures.equals(List.of("DROP:1:0")), "the rejection is reported as a drop: " + f.failures);
+        check(
+                f.sent.equals(List.of("a", "b")),
+                "an invalid message does not hold the next one: " + f.sent);
+        check(
+                f.settled.equals(List.of("refused a", "b")),
+                "rejected and delivered messages both leave the queue: " + f.settled);
+        check(
+                f.failures.equals(List.of("DROP:1:0")),
+                "the rejection is reported as a drop: " + f.failures);
 
         u = uploader();
         f = new Fake();
         f.replies.put("a", http(502));
         f.flush(u, 0, "a", "b");
-        check(f.sent.equals(List.of("a")), "a Relay failure ends the flush instead of trying every message: " + f.sent);
-        check(f.failures.equals(List.of("RETRY:1:15000")), "5xx pauses the whole queue for 15 s: " + f.failures);
+        check(
+                f.sent.equals(List.of("a")),
+                "a Relay failure ends the flush instead of trying every message: " + f.sent);
+        check(
+                f.failures.equals(List.of("RETRY:1:15000")),
+                "5xx pauses the whole queue for 15 s: " + f.failures);
         f.flush(u, 14_999, "a", "b");
         check(f.sent.isEmpty(), "nothing is sent while the queue is paused");
         f.flush(u, 15_000, "a", "b");
-        check(f.sent.equals(List.of("b", "a")), "after a pause a message that never failed goes first: " + f.sent);
+        check(
+                f.sent.equals(List.of("b", "a")),
+                "after a pause a message that never failed goes first: " + f.sent);
         check(f.settled.equals(List.of("b")), "the good message is delivered: " + f.settled);
-        check(f.failures.equals(List.of("RETRY:2:15000")), "success resets the pause before the next failure: " + f.failures);
+        check(
+                f.failures.equals(List.of("RETRY:2:15000")),
+                "success resets the pause before the next failure: " + f.failures);
 
         u = uploader();
         f = new Fake();
         f.replies.put("a", new SocketTimeoutException("connect timed out"));
         f.flush(u, 0, "a", "b");
-        check(f.sent.equals(List.of("a")) && f.settled.isEmpty(), "an unreachable Relay is tried once: " + f.sent);
-        check(f.failures.equals(List.of("STOP:1:3000")), "a failure without an answer is a 3 s pause: " + f.failures);
+        check(
+                f.sent.equals(List.of("a")) && f.settled.isEmpty(),
+                "an unreachable Relay is tried once: " + f.sent);
+        check(
+                f.failures.equals(List.of("STOP:1:3000")),
+                "a failure without an answer is a 3 s pause: " + f.failures);
 
         long day = 24L * 60 * 60 * 1000;
         u = uploader();
@@ -78,15 +122,20 @@ public final class CloudSMSUploaderTests {
         f.replies.put("a", new IOException("network unreachable"));
         f.flush(u, 1_000, "a");
         f.flush(u, 1_000 + day + 3_600_000, "a");
-        check(f.sent.equals(List.of("a")) && f.settled.isEmpty(), "a long outage never drops a message: " + f.settled);
+        check(
+                f.sent.equals(List.of("a")) && f.settled.isEmpty(),
+                "a long outage never drops a message: " + f.settled);
         check(f.failures.equals(List.of("STOP:2:6000")), "the pause keeps growing: " + f.failures);
 
-        for (int status : new int[]{400, 401, 403, 404, 408, 409, 413, 429, 500, 502, 503}) {
+        for (int status : new int[] {400, 401, 403, 404, 408, 409, 413, 429, 500, 502, 503}) {
             u = uploader();
             f = new Fake();
             f.replies.put("a", http(status));
             f.flush(u, 0, "a");
-            check(f.failures.size() == 1 && f.failures.get(0).startsWith("RETRY:1:") && f.settled.isEmpty(),
+            check(
+                    f.failures.size() == 1
+                            && f.failures.get(0).startsWith("RETRY:1:")
+                            && f.settled.isEmpty(),
                     status + " without a recognized rejection body is retried: " + f.failures);
         }
 
@@ -94,7 +143,9 @@ public final class CloudSMSUploaderTests {
         f = new Fake();
         f.replies.put("a", new RelayHTTPException(429, "", 60_000));
         f.flush(u, 0, "a");
-        check(f.failures.equals(List.of("RETRY:1:60000")), "Retry-After sets the pause: " + f.failures);
+        check(
+                f.failures.equals(List.of("RETRY:1:60000")),
+                "Retry-After sets the pause: " + f.failures);
         f.flush(u, 59_999, "a");
         check(f.sent.isEmpty(), "Retry-After is honoured");
         f.flush(u, 60_000, "a");
@@ -106,16 +157,22 @@ public final class CloudSMSUploaderTests {
         f.flush(u, 0, "a", "b");
         f.flush(u, 15_000, "a", "b");
         f.flush(u, 30_000, "a", "c");
-        check(f.sent.equals(List.of("c", "a")), "a is due again after 10 s of its own backoff: " + f.sent);
+        check(
+                f.sent.equals(List.of("c", "a")),
+                "a is due again after 10 s of its own backoff: " + f.sent);
         f.flush(u, 45_000, "a", "d");
-        check(f.sent.equals(List.of("d")), "while other messages flow, a waits for its own 20 s backoff: " + f.sent);
+        check(
+                f.sent.equals(List.of("d")),
+                "while other messages flow, a waits for its own 20 s backoff: " + f.sent);
 
         u = uploader();
         f = new Fake();
         List<String> queue = new ArrayList<>();
         for (int i = 0; i < 25; i++) queue.add("m" + i);
         f.flush(u, 0, queue);
-        check(f.sent.size() == 10 && f.settled.size() == 10, "at most 10 sends per flush: " + f.sent.size());
+        check(
+                f.sent.size() == 10 && f.settled.size() == 10,
+                "at most 10 sends per flush: " + f.sent.size());
         queue.removeAll(f.settled);
         f.flush(u, 1, queue);
         queue.removeAll(f.settled);
@@ -128,10 +185,14 @@ public final class CloudSMSUploaderTests {
         f.flush(u, 0, "a");
         f.replies.remove("a");
         f.flush(u, 15_000, "a");
-        check(f.settled.equals(List.of("a")) && f.failures.isEmpty(), "delivered on a later attempt: " + f.settled);
+        check(
+                f.settled.equals(List.of("a")) && f.failures.isEmpty(),
+                "delivered on a later attempt: " + f.settled);
         f.replies.put("a", http(502));
         f.flush(u, 15_001, "a");
-        check(f.failures.equals(List.of("RETRY:1:15000")), "success clears the message state and the pause: " + f.failures);
+        check(
+                f.failures.equals(List.of("RETRY:1:15000")),
+                "success clears the message state and the pause: " + f.failures);
 
         u = uploader();
         f = new Fake();
@@ -139,27 +200,46 @@ public final class CloudSMSUploaderTests {
         f.flush(u, 0, "a");
         f.flush(u, 15_000, "b");
         f.flush(u, 15_001, "a");
-        check(f.sent.equals(List.of("a")) && f.failures.equals(List.of("RETRY:1:15000")),
+        check(
+                f.sent.equals(List.of("a")) && f.failures.equals(List.of("RETRY:1:15000")),
                 "state of a message that left the queue is forgotten: " + f.failures);
 
         boolean threw = false;
         try {
-            uploader().flush(List.of("a"), id -> {}, new CloudSMSUploader.Ledger() {
-                public void settled(String id) { throw new IllegalStateException("disk full"); }
-                public void rejected(String id) {}
-            }, (error, verdict, attempt, pause) -> {}, () -> 0, () -> true);
+            uploader()
+                    .flush(
+                            List.of("a"),
+                            id -> {},
+                            new CloudSMSUploader.Ledger() {
+                                public void settled(String id) {
+                                    throw new IllegalStateException("disk full");
+                                }
+
+                                public void rejected(String id) {}
+                            },
+                            (error, verdict, attempt, pause) -> {},
+                            () -> 0,
+                            () -> true);
         } catch (IllegalStateException expected) {
             threw = true;
         }
         check(threw, "a failing ledger is not mistaken for a Relay failure");
 
         long now = Instant.parse("2026-10-29T10:00:00Z").toEpochMilli();
-        check(CloudSMSUploader.uploadTimestamp("2026-10-29T09:59:00Z", now).equals("2026-10-29T09:59:00Z"),
+        check(
+                CloudSMSUploader.uploadTimestamp("2026-10-29T09:59:00Z", now)
+                        .equals("2026-10-29T09:59:00Z"),
                 "a past carrier time is kept");
-        check(CloudSMSUploader.uploadTimestamp("2026-10-29T10:10:00Z", now).equals("2026-10-29T10:00:00Z"),
+        check(
+                CloudSMSUploader.uploadTimestamp("2026-10-29T10:10:00Z", now)
+                        .equals("2026-10-29T10:00:00Z"),
                 "a carrier clock running fast is clamped to now, so the Relay does not answer 400");
-        check(CloudSMSUploader.uploadTimestamp("", now).equals("2026-10-29T10:00:00Z"), "a missing time becomes now");
-        check(CloudSMSUploader.uploadTimestamp("yesterday", now).equals("2026-10-29T10:00:00Z"), "an unreadable time becomes now");
+        check(
+                CloudSMSUploader.uploadTimestamp("", now).equals("2026-10-29T10:00:00Z"),
+                "a missing time becomes now");
+        check(
+                CloudSMSUploader.uploadTimestamp("yesterday", now).equals("2026-10-29T10:00:00Z"),
+                "an unreadable time becomes now");
         slowRequestsAndCancellation();
         System.out.println("CloudSMSUploaderTests passed");
     }
@@ -170,10 +250,16 @@ public final class CloudSMSUploaderTests {
         List<String> sent = new ArrayList<>();
         List<String> settled = new ArrayList<>();
         CloudSMSUploader.Listener quiet = (error, verdict, attempt, pause) -> {};
-        u.flush(List.of("a"), id -> {
-            clock[0] = 12_000;
-            throw new RelayHTTPException(429, "", 60_000);
-        }, into(settled), quiet, () -> clock[0], () -> true);
+        u.flush(
+                List.of("a"),
+                id -> {
+                    clock[0] = 12_000;
+                    throw new RelayHTTPException(429, "", 60_000);
+                },
+                into(settled),
+                quiet,
+                () -> clock[0],
+                () -> true);
         clock[0] = 60_000;
         u.flush(List.of("a", "b"), sent::add, into(settled), quiet, () -> clock[0], () -> true);
         check(sent.isEmpty(), "slow request must not consume Retry-After");
@@ -187,15 +273,26 @@ public final class CloudSMSUploaderTests {
         lifetime.attach(epoch, () -> cancelled[0] = true);
         settled.clear();
         sent.clear();
-        uploader().flush(List.of("a", "b"), id -> {
-            sent.add(id);
-            lifetime.configure(null); // Unbound.
-            lifetime.configure("first"); // Bound again at once: the old batch stays stale.
-        }, into(settled), quiet, () -> clock[0], () -> lifetime.isCurrent(epoch));
+        uploader()
+                .flush(
+                        List.of("a", "b"),
+                        id -> {
+                            sent.add(id);
+                            lifetime.configure(null); // Unbound.
+                            lifetime.configure(
+                                    "first"); // Bound again at once: the old batch stays stale.
+                        },
+                        into(settled),
+                        quiet,
+                        () -> clock[0],
+                        () -> lifetime.isCurrent(epoch));
         check(cancelled[0], "unbinding cancels the active request");
-        check(settled.isEmpty() && sent.equals(List.of("a")), "stale success neither settles nor sends next SMS");
+        check(
+                settled.isEmpty() && sent.equals(List.of("a")),
+                "stale success neither settles nor sends next SMS");
         check(!lifetime.attach(epoch, () -> {}), "stale epoch cannot attach a new connection");
-        check(!CloudSMSUploader.rejected(new RelayHTTPException(400, "<html>Bad Request</html>")),
+        check(
+                !CloudSMSUploader.rejected(new RelayHTTPException(400, "<html>Bad Request</html>")),
                 "proxy 400 must not discard SMS");
     }
 }

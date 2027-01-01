@@ -18,9 +18,8 @@ final class PrivilegedBridgeProtocol {
     static final int TRANSACTION_SET_LOCAL_OUTPUT_MUTED = 15;
     static final int STREAM_VOICE_CALL = 0;
     private static final String DIALER_ROLE = "android.app.role.DIALER";
-    private static final Pattern PACKAGE_NAME = Pattern.compile(
-            "[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+");
-
+    private static final Pattern PACKAGE_NAME =
+            Pattern.compile("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+");
 
     private PrivilegedBridgeProtocol() {}
 
@@ -30,11 +29,11 @@ final class PrivilegedBridgeProtocol {
 
     static String[] dialerRoleGrantCommand(String packageName) {
         requirePackageName(packageName);
-        return new String[]{"cmd", "role", "add-role-holder", DIALER_ROLE, packageName};
+        return new String[] {"cmd", "role", "add-role-holder", DIALER_ROLE, packageName};
     }
 
     static String[] dialerRoleQueryCommand() {
-        return new String[]{"cmd", "role", "get-role-holders", DIALER_ROLE};
+        return new String[] {"cmd", "role", "get-role-holders", DIALER_ROLE};
     }
 
     static boolean isDialerRoleHolder(String output, String packageName) {

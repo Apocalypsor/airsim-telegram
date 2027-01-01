@@ -29,14 +29,12 @@ public class PduBody {
     private Map<String, PduPart> mPartMapByName = null;
     private Map<String, PduPart> mPartMapByFileName = null;
 
-    /**
-     * Constructor.
-     */
+    /** Constructor. */
     public PduBody() {
         mParts = new Vector<PduPart>();
 
         mPartMapByContentId = new HashMap<String, PduPart>();
-        mPartMapByContentLocation  = new HashMap<String, PduPart>();
+        mPartMapByContentLocation = new HashMap<String, PduPart>();
         mPartMapByName = new HashMap<String, PduPart>();
         mPartMapByFileName = new HashMap<String, PduPart>();
     }
@@ -44,27 +42,27 @@ public class PduBody {
     private void putPartToMaps(PduPart part) {
         // Put part to mPartMapByContentId.
         byte[] contentId = part.getContentId();
-        if(null != contentId) {
+        if (null != contentId) {
             mPartMapByContentId.put(new String(contentId), part);
         }
 
         // Put part to mPartMapByContentLocation.
         byte[] contentLocation = part.getContentLocation();
-        if(null != contentLocation) {
+        if (null != contentLocation) {
             String clc = new String(contentLocation);
             mPartMapByContentLocation.put(clc, part);
         }
 
         // Put part to mPartMapByName.
         byte[] name = part.getName();
-        if(null != name) {
+        if (null != name) {
             String clc = new String(name);
             mPartMapByName.put(clc, part);
         }
 
         // Put part to mPartMapByFileName.
         byte[] fileName = part.getFilename();
-        if(null != fileName) {
+        if (null != fileName) {
             String clc = new String(fileName);
             mPartMapByFileName.put(clc, part);
         }
@@ -78,7 +76,7 @@ public class PduBody {
      * @throws NullPointerException when part is null
      */
     public boolean addPart(PduPart part) {
-        if(null == part) {
+        if (null == part) {
             throw new NullPointerException();
         }
 
@@ -94,7 +92,7 @@ public class PduBody {
      * @throws NullPointerException when part is null
      */
     public void addPart(int index, PduPart part) {
-        if(null == part) {
+        if (null == part) {
             throw new NullPointerException();
         }
 
@@ -112,9 +110,7 @@ public class PduBody {
         return mParts.remove(index);
     }
 
-    /**
-     * Remove all of the parts.
-     */
+    /** Remove all of the parts. */
     public void removeAll() {
         mParts.clear();
     }
@@ -159,8 +155,8 @@ public class PduBody {
     }
 
     /**
-     * Get pdu part by Content-Location. Content-Location of part is
-     * the same as filename and name(param of content-type).
+     * Get pdu part by Content-Location. Content-Location of part is the same as filename and
+     * name(param of content-type).
      *
      * @param fileName the value of filename.
      * @return the pdu part.

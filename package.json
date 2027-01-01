@@ -24,7 +24,8 @@
   "lint-staged": {
     "*": [
       "biome check --no-errors-on-unmatched --files-ignore-unknown=true"
-    ]
+    ],
+    "apps/android/**/*.java": "./apps/android/format.sh --check"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",

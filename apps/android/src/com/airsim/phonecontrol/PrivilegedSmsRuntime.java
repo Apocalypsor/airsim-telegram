@@ -17,7 +17,8 @@ final class PrivilegedSmsRuntime {
             synchronized (initializer) {
                 if (initializer.getMethod("getTelephonyServiceManager").invoke(null) == null) {
                     Class<?> manager = Class.forName("android.os.TelephonyServiceManager");
-                    initializer.getMethod("setTelephonyServiceManager", manager)
+                    initializer
+                            .getMethod("setTelephonyServiceManager", manager)
                             .invoke(null, manager.getConstructor().newInstance());
                 }
             }
@@ -55,9 +56,12 @@ final class PrivilegedSmsRuntime {
         Context context = prepare(supplied);
         if (Build.VERSION.SDK_INT >= 31) {
             SmsManager base = context.getSystemService(SmsManager.class);
-            return base == null || subscriptionId < 0 ? base : base.createForSubscriptionId(subscriptionId);
+            return base == null || subscriptionId < 0
+                    ? base
+                    : base.createForSubscriptionId(subscriptionId);
         }
-        return subscriptionId < 0 ? SmsManager.getDefault()
+        return subscriptionId < 0
+                ? SmsManager.getDefault()
                 : SmsManager.getSmsManagerForSubscriptionId(subscriptionId);
     }
 }

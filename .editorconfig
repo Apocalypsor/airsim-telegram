@@ -8,7 +8,5 @@ charset = utf-8
 trim_trailing_whitespace = true
 insert_final_newline = true
 
-# 来自 AirSIM 的源码保持原有格式
-[apps/android/**]
-indent_size = unset
-trim_trailing_whitespace = unset
+[*.{java,py}]
+indent_size = 4

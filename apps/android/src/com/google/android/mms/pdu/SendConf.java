@@ -21,10 +21,8 @@ import com.google.android.mms.InvalidHeaderValueException;
 
 public class SendConf extends GenericPdu {
     /**
-     * Empty constructor.
-     * Since the Pdu corresponding to this class is constructed
-     * by the Proxy-Relay server, this class is only instantiated
-     * by the Pdu Parser.
+     * Empty constructor. Since the Pdu corresponding to this class is constructed by the
+     * Proxy-Relay server, this class is only instantiated by the Pdu Parser.
      *
      * @throws InvalidHeaderValueException if error occurs.
      */
@@ -96,7 +94,7 @@ public class SendConf extends GenericPdu {
      * @throws NullPointerException if the value is null.
      */
     public void setTransactionId(byte[] value) {
-            mPduHeaders.setTextString(value, PduHeaders.TRANSACTION_ID);
+        mPduHeaders.setTextString(value, PduHeaders.TRANSACTION_ID);
     }
 
     /*

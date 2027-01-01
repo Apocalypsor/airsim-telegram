@@ -12,8 +12,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 
 /**
- * Root-only helper launched as app_process by KernelSU. It never receives shell
- * metacharacters on its command line: the JSON payload is read from an app-private file.
+ * Root-only helper launched as app_process by KernelSU. It never receives shell metacharacters on
+ * its command line: the JSON payload is read from an app-private file.
  */
 public final class RootSmsMain {
     private RootSmsMain() {}
@@ -29,30 +29,58 @@ public final class RootSmsMain {
         String stage = "prepare";
         try {
             if (android.os.Looper.myLooper() == null) android.os.Looper.prepareMainLooper();
-            String input = args.length > 0 && !args[0].isEmpty()
-                    ? readAll(new java.io.FileInputStream(args[0])) : readAll(System.in);
+            String input =
+                    args.length > 0 && !args[0].isEmpty()
+                            ? readAll(new java.io.FileInputStream(args[0]))
+                            : readAll(System.in);
             JSONObject payload = new JSONObject(input);
             String destination = payload.optString("destination", "").trim();
             String body = payload.optString("body", "");
             int subscriptionId = payload.optInt("subscription_id", -1);
-            if (destination.isEmpty() || body.trim().isEmpty()) { result("error:invalid"); return; }
+            if (destination.isEmpty() || body.trim().isEmpty()) {
+                result("error:invalid");
+                return;
+            }
             String packageName = payload.optString("package_name", "");
-            if (!packageName.matches("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+")) { result("error:invalid"); return; }
-            SmsManager manager = PrivilegedSmsRuntime.manager(RootBridgeMain.appContext(packageName), subscriptionId);
-            if (manager == null) { result("error:no_service"); return; }
+            if (!packageName.matches("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+")) {
+                result("error:invalid");
+                return;
+            }
+            SmsManager manager =
+                    PrivilegedSmsRuntime.manager(
+                            RootBridgeMain.appContext(packageName), subscriptionId);
+            if (manager == null) {
+                result("error:no_service");
+                return;
+            }
             ArrayList<String> parts = manager.divideMessage(body);
-            if (parts == null || parts.isEmpty()) { result("error:divide"); return; }
+            if (parts == null || parts.isEmpty()) {
+                result("error:divide");
+                return;
+            }
             int userId = payload.optInt("user_id", -1);
-            if (userId < 0) { result("error:prepare:missing_user"); return; }
+            if (userId < 0) {
+                result("error:prepare:missing_user");
+                return;
+            }
             // A bare app_process cannot register ordinary App receivers reliably.
             // Claim the real App's PendingIntents via Binder before dispatching anything.
-            Bundle bundle = ShellProviderQuery.call(packageName + RootSMSCallbackProvider.SUFFIX,
-                    userId, RootSMSCallbackProvider.CLAIM, payload.optString("callback_token", ""));
-            if (bundle == null) { result("error:prepare:missing_callbacks"); return; }
+            Bundle bundle =
+                    ShellProviderQuery.call(
+                            packageName + RootSMSCallbackProvider.SUFFIX,
+                            userId,
+                            RootSMSCallbackProvider.CLAIM,
+                            payload.optString("callback_token", ""));
+            if (bundle == null) {
+                result("error:prepare:missing_callbacks");
+                return;
+            }
             bundle.setClassLoader(PendingIntent.class.getClassLoader());
-            ArrayList<PendingIntent> callbacks = bundle.getParcelableArrayList(RootSMSCallbackProvider.CALLBACKS);
+            ArrayList<PendingIntent> callbacks =
+                    bundle.getParcelableArrayList(RootSMSCallbackProvider.CALLBACKS);
             if (callbacks == null || callbacks.size() != parts.size() || callbacks.contains(null)) {
-                result("error:prepare:callback_count"); return;
+                result("error:prepare:callback_count");
+                return;
             }
             stage = "send_unknown";
             if (parts.size() == 1) {

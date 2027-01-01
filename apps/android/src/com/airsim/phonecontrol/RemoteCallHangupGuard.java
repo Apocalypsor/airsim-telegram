@@ -11,9 +11,9 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 /**
- * If the server that owns an answered call loses its media or control socket,
- * Android must still be able to end the carrier call. A short grace period
- * allows a normal reconnect; after it expires, disconnect only that exact call.
+ * If the server that owns an answered call loses its media or control socket, Android must still be
+ * able to end the carrier call. A short grace period allows a normal reconnect; after it expires,
+ * disconnect only that exact call.
  */
 final class RemoteCallHangupGuard {
     private static final long GRACE_SECONDS = 12;
@@ -29,7 +29,10 @@ final class RemoteCallHangupGuard {
 
     private static final class Pending {
         ScheduledFuture<?> future;
-        void cancel() { if (future != null) future.cancel(false); }
+
+        void cancel() {
+            if (future != null) future.cancel(false);
+        }
     }
 
     static synchronized void ownerBound(String callID) {
@@ -44,29 +47,31 @@ final class RemoteCallHangupGuard {
         if (previous != null) previous.cancel();
         Pending ticket = new Pending();
         pending.put(callID, ticket);
-        ticket.future = scheduler.schedule(() -> expire(callID, ticket), GRACE_SECONDS, TimeUnit.SECONDS);
+        ticket.future =
+                scheduler.schedule(() -> expire(callID, ticket), GRACE_SECONDS, TimeUnit.SECONDS);
     }
 
     private static void expire(String callID, Pending ticket) {
         // Cancellation must invalidate work already queued on the main thread, too.
-        new Handler(Looper.getMainLooper()).post(() -> {
-            synchronized (RemoteCallHangupGuard.class) {
-                if (pending.get(callID) != ticket) return;
-                pending.remove(callID);
-                // Use the scope directly: the registry calls us while holding its own lock.
-                synchronized (RemoteCallAudioScope.SHARED) {
-                    if (RemoteCallAudioScope.SHARED.ownsCall(callID)) return;
-                    int state = CallRepository.state(callID);
-                    if (state == android.telecom.Call.STATE_ACTIVE
-                            || state == android.telecom.Call.STATE_RINGING
-                            || state == android.telecom.Call.STATE_DIALING
-                            || state == android.telecom.Call.STATE_HOLDING) {
-                        BridgeLog.info("remote_owner_lost_hangup");
-                        // Do not enqueue again after the final generation/ownership check.
-                        CallRepository.disconnectOnMainThread(callID);
+        new Handler(Looper.getMainLooper())
+                .post(() -> {
+                    synchronized (RemoteCallHangupGuard.class) {
+                        if (pending.get(callID) != ticket) return;
+                        pending.remove(callID);
+                        // Use the scope directly: the registry calls us while holding its own lock.
+                        synchronized (RemoteCallAudioScope.SHARED) {
+                            if (RemoteCallAudioScope.SHARED.ownsCall(callID)) return;
+                            int state = CallRepository.state(callID);
+                            if (state == android.telecom.Call.STATE_ACTIVE
+                                    || state == android.telecom.Call.STATE_RINGING
+                                    || state == android.telecom.Call.STATE_DIALING
+                                    || state == android.telecom.Call.STATE_HOLDING) {
+                                BridgeLog.info("remote_owner_lost_hangup");
+                                // Do not enqueue again after the final generation/ownership check.
+                                CallRepository.disconnectOnMainThread(callID);
+                            }
+                        }
                     }
-                }
-            }
-        });
+                });
     }
 }

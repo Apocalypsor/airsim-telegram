@@ -18,7 +18,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
 
-/** Owns the single cloud call and bridges the server's WebSocket media to the loopback PCM bridge. */
+/**
+ * Owns the single cloud call and bridges the server's WebSocket media to the loopback PCM bridge.
+ */
 final class StandaloneCloudMediaManager implements Closeable {
     private static volatile StandaloneCloudMediaManager instance;
 
@@ -39,15 +41,26 @@ final class StandaloneCloudMediaManager implements Closeable {
     private CloudSession active;
     private final CloudCallRetryPolicy.IncomingIdentities<Descriptor> incomingIdentities =
             new CloudCallRetryPolicy.IncomingIdentities<>();
-    /** Dialled calls outlive their media session, so a later hang-up still finds them. Guarded by lock. */
-    private final java.util.ArrayDeque<Descriptor> outgoingIdentities = new java.util.ArrayDeque<>();
+
+    /**
+     * Dialled calls outlive their media session, so a later hang-up still finds them. Guarded by
+     * lock.
+     */
+    private final java.util.ArrayDeque<Descriptor> outgoingIdentities =
+            new java.util.ArrayDeque<>();
+
     /** How long a hang-up waits for Telecom to report the call that was just dialled. */
     private long linkWaitMillis = 5_000;
+
     /** Runs control frames, so that the socket's reader keeps answering pings meanwhile. */
     private final java.util.concurrent.Executor controls = Executors.newSingleThreadExecutor();
 
     private static String incomingKey(JSONObject registration, String androidID) {
-        return registration.optString("relay_url") + "\n" + registration.optString("device_id") + "\n" + androidID;
+        return registration.optString("relay_url")
+                + "\n"
+                + registration.optString("device_id")
+                + "\n"
+                + androidID;
     }
 
     private StandaloneCloudMediaManager(android.content.Context context) {
@@ -55,7 +68,8 @@ final class StandaloneCloudMediaManager implements Closeable {
     }
 
     /** Call before dialling. Throws when the call could never be identified again. */
-    Descriptor registerOutgoing(JSONObject call, CallRepository.OutgoingCallObservation observation) {
+    Descriptor registerOutgoing(
+            JSONObject call, CallRepository.OutgoingCallObservation observation) {
         if (call == null) throw new IllegalArgumentException("云端通话描述缺失");
         Descriptor descriptor = Descriptor.from(call);
         descriptor.outgoingObservation = observation;
@@ -68,7 +82,9 @@ final class StandaloneCloudMediaManager implements Closeable {
 
     /** No call was placed for this identity. */
     void forgetOutgoing(Descriptor descriptor) {
-        synchronized (lock) { outgoingIdentities.remove(descriptor); }
+        synchronized (lock) {
+            outgoingIdentities.remove(descriptor);
+        }
         descriptor.stopObserving();
     }
 
@@ -79,7 +95,8 @@ final class StandaloneCloudMediaManager implements Closeable {
 
     private void bindOutgoing(Descriptor descriptor) {
         synchronized (descriptor) {
-            if (!descriptor.androidID.isEmpty() || !"outgoing".equals(descriptor.direction)
+            if (!descriptor.androidID.isEmpty()
+                    || !"outgoing".equals(descriptor.direction)
                     || descriptor.outgoingObservation == null) return;
             // Creation is observed before dialing and survives Telecom removal. A delayed
             // terminal event can still clean up its own call, never an arbitrary old event.
@@ -92,11 +109,15 @@ final class StandaloneCloudMediaManager implements Closeable {
         }
     }
 
-    /** A live call has an android ID; {@code ended} is proof that the call is over; neither means unknown. */
+    /**
+     * A live call has an android ID; {@code ended} is proof that the call is over; neither means
+     * unknown.
+     */
     record CallLocation(String androidID, boolean incoming, boolean ended, boolean linking) {
         boolean connected() {
             int state = CallRepository.state(androidID);
-            return state == android.telecom.Call.STATE_ACTIVE || state == android.telecom.Call.STATE_HOLDING;
+            return state == android.telecom.Call.STATE_ACTIVE
+                    || state == android.telecom.Call.STATE_HOLDING;
         }
     }
 
@@ -105,35 +126,52 @@ final class StandaloneCloudMediaManager implements Closeable {
         long started = System.nanoTime();
         while (true) {
             CallLocation location = locate(call);
-            if (!location.linking() || System.nanoTime() - started >= linkWaitMillis * 1_000_000L) return location;
+            if (!location.linking() || System.nanoTime() - started >= linkWaitMillis * 1_000_000L)
+                return location;
             Thread.sleep(50);
         }
     }
 
     CallLocation locate(JSONObject call) {
         boolean linking = false;
-        if (call != null) synchronized (lock) {
-            // Publish identity before waiting for HTTP: the server can have the call, and
-            // send commands for it, even if its HTTP acknowledgement is lost.
-            java.util.List<Descriptor> candidates = incomingIdentities.values();
-            candidates.addAll(outgoingIdentities);
-            if (active != null) candidates.add(active.descriptor);
-            for (Descriptor descriptor : candidates) {
-                bindOutgoing(descriptor);
-                String androidID = descriptor.androidID;
-                boolean linked = !androidID.isEmpty();
-                if (new CloudCallTarget(descriptor.callID, descriptor.callUUID,
-                        descriptor.generation, linked ? androidID : "unlinked").resolve(
-                        call.optString("call_id"), call.optString("call_uuid"),
-                        call.optLong("generation", 1)).isEmpty()) continue;
-                if (!linked) { linking |= descriptor.linking(); continue; }
-                boolean incoming = "incoming".equals(descriptor.direction);
-                if (CallRepository.ended(androidID)) return new CallLocation("", incoming, true, false);
-                int state = CallRepository.state(androidID);
-                return new CallLocation(state < 0 || state == android.telecom.Call.STATE_DISCONNECTED
-                        ? "" : androidID, incoming, false, false);
+        if (call != null)
+            synchronized (lock) {
+                // Publish identity before waiting for HTTP: the server can have the call, and
+                // send commands for it, even if its HTTP acknowledgement is lost.
+                java.util.List<Descriptor> candidates = incomingIdentities.values();
+                candidates.addAll(outgoingIdentities);
+                if (active != null) candidates.add(active.descriptor);
+                for (Descriptor descriptor : candidates) {
+                    bindOutgoing(descriptor);
+                    String androidID = descriptor.androidID;
+                    boolean linked = !androidID.isEmpty();
+                    if (new CloudCallTarget(
+                                    descriptor.callID,
+                                    descriptor.callUUID,
+                                    descriptor.generation,
+                                    linked ? androidID : "unlinked")
+                            .resolve(
+                                    call.optString("call_id"),
+                                    call.optString("call_uuid"),
+                                    call.optLong("generation", 1))
+                            .isEmpty()) continue;
+                    if (!linked) {
+                        linking |= descriptor.linking();
+                        continue;
+                    }
+                    boolean incoming = "incoming".equals(descriptor.direction);
+                    if (CallRepository.ended(androidID))
+                        return new CallLocation("", incoming, true, false);
+                    int state = CallRepository.state(androidID);
+                    return new CallLocation(
+                            state < 0 || state == android.telecom.Call.STATE_DISCONNECTED
+                                    ? ""
+                                    : androidID,
+                            incoming,
+                            false,
+                            false);
+                }
             }
-        }
         return new CallLocation("", false, false, linking);
     }
 
@@ -151,14 +189,20 @@ final class StandaloneCloudMediaManager implements Closeable {
                         || descriptor.generation != call.optLong("generation", -1)) continue;
                 bindOutgoing(descriptor);
                 boolean outgoing = "outgoing".equals(descriptor.direction);
-                return new AnswerTarget(descriptor.androidID, outgoing, CallRepository.state(descriptor.androidID),
-                        outgoing && descriptor.androidID.isEmpty() && descriptor.outgoingObservation != null);
+                return new AnswerTarget(
+                        descriptor.androidID,
+                        outgoing,
+                        CallRepository.state(descriptor.androidID),
+                        outgoing
+                                && descriptor.androidID.isEmpty()
+                                && descriptor.outgoingObservation != null);
             }
             return null;
         }
     }
 
-    void handleCallEvent(JSONObject registration, JSONObject event, StandaloneRelayClient relay) throws Exception {
+    void handleCallEvent(JSONObject registration, JSONObject event, StandaloneRelayClient relay)
+            throws Exception {
         String state = event.optString("state", "");
         String direction = event.optString("direction", "");
         String androidID = event.optString("call_id", "");
@@ -175,35 +219,53 @@ final class StandaloneCloudMediaManager implements Closeable {
             }
             String identityKey = incomingKey(registration, androidID);
             boolean retry = incomingIdentities.get(identityKey) != null;
-            descriptor = incomingIdentities.getOrCreate(identityKey, () -> Descriptor.incoming(registration, androidID));
-            BridgeLog.info("standalone_incoming_identity call_id=" + DebugRedactor.safeIdentifier(androidID)
-                    + " call_uuid=" + DebugRedactor.safeIdentifier(descriptor.callUUID) + " retry=" + retry);
-            JSONObject payload = RelayRegistrationPayload.forRelay(registration)
-                    .put("call_id", descriptor.callID).put("call_uuid", descriptor.callUUID)
-                    .put("generation", descriptor.generation).put("call_secret", descriptor.secret)
-                    .put("number", event.optString("number", ""))
-                    .put("caller_name", ContactNames.find(context, event.optString("number", "")))
-                    .put("slot_index", event.optInt("slot_index", -1));
+            descriptor =
+                    incomingIdentities.getOrCreate(
+                            identityKey, () -> Descriptor.incoming(registration, androidID));
+            BridgeLog.info(
+                    "standalone_incoming_identity call_id="
+                            + DebugRedactor.safeIdentifier(androidID)
+                            + " call_uuid="
+                            + DebugRedactor.safeIdentifier(descriptor.callUUID)
+                            + " retry="
+                            + retry);
+            JSONObject payload =
+                    RelayRegistrationPayload.forRelay(registration)
+                            .put("call_id", descriptor.callID)
+                            .put("call_uuid", descriptor.callUUID)
+                            .put("generation", descriptor.generation)
+                            .put("call_secret", descriptor.secret)
+                            .put("number", event.optString("number", ""))
+                            .put(
+                                    "caller_name",
+                                    ContactNames.find(context, event.optString("number", "")))
+                            .put("slot_index", event.optInt("slot_index", -1));
             // Keep ringing latency bounded; a failed call event stays queued for
             // the priority retry path instead of blocking the agent loop for 15s.
             relay.postJSON(registration, "/v2/events/call", payload, 5_000);
             // A call can end while HTTP is outstanding; never start its media afterward.
-            if (CallRepository.state(androidID) == android.telecom.Call.STATE_RINGING) start(descriptor);
+            if (CallRepository.state(androidID) == android.telecom.Call.STATE_RINGING)
+                start(descriptor);
         } else if (descriptor != null && descriptor.androidID.isEmpty()) {
             bindOutgoing(descriptor);
             synchronized (lock) {
                 if (active != null && active.descriptor == descriptor) {
                     synchronized (active) {
-                        if (active.running && active.mediaStarted && active.pcm != null && !active.pcm.isClosed()) {
+                        if (active.running
+                                && active.mediaStarted
+                                && active.pcm != null
+                                && !active.pcm.isClosed()) {
                             if (!descriptor.androidID.isBlank()) {
-                                RemoteAudioSessionRegistry.setCloud(active.pcm, true, descriptor.androidID);
+                                RemoteAudioSessionRegistry.setCloud(
+                                        active.pcm, true, descriptor.androidID);
                             }
                         }
                     }
                 }
             }
         }
-        if (descriptor == null) descriptor = incomingIdentities.get(incomingKey(registration, androidID));
+        if (descriptor == null)
+            descriptor = incomingIdentities.get(incomingKey(registration, androidID));
         if (descriptor != null && !CloudCallTarget.owns(descriptor.androidID, androidID)) {
             // Call waiting, or a late event of an earlier call: it must not rewrite or end
             // the lifecycle of the call this session owns.
@@ -217,12 +279,19 @@ final class StandaloneCloudMediaManager implements Closeable {
                 // Recheck the live owned Telecom call; a queued event alone is not proof.
                 if ("active".equals(phase)) {
                     CloudSession session;
-                    synchronized (lock) { session = active; }
+                    synchronized (lock) {
+                        session = active;
+                    }
                     if (session != null && session.descriptor == descriptor)
                         session.publishCarrierActive(session.webSocket, false);
                 }
-                relay.postJSON(registration, "/v2/events/call-state", RelayRegistrationPayload.forRelay(registration)
-                        .put("call_uuid", descriptor.callUUID).put("phase", phase), 12_000);
+                relay.postJSON(
+                        registration,
+                        "/v2/events/call-state",
+                        RelayRegistrationPayload.forRelay(registration)
+                                .put("call_uuid", descriptor.callUUID)
+                                .put("phase", phase),
+                        12_000);
             }
             if ("ended".equals(state)) closeActive(descriptor);
         }
@@ -243,7 +312,11 @@ final class StandaloneCloudMediaManager implements Closeable {
      */
     void abandonCallEvent(String encoded) {
         JSONObject event;
-        try { event = new JSONObject(encoded); } catch (Exception ignored) { return; }
+        try {
+            event = new JSONObject(encoded);
+        } catch (Exception ignored) {
+            return;
+        }
         if (!"ended".equals(event.optString("state", ""))) return;
         String androidID = event.optString("call_id", "");
         synchronized (lock) {
@@ -251,8 +324,9 @@ final class StandaloneCloudMediaManager implements Closeable {
                 String callUUID = active.descriptor.callUUID;
                 active.close();
                 active = null;
-                BridgeLog.info("standalone_cloud_call_closed_unconfirmed call_uuid="
-                        + DebugRedactor.safeIdentifier(callUUID));
+                BridgeLog.info(
+                        "standalone_cloud_call_closed_unconfirmed call_uuid="
+                                + DebugRedactor.safeIdentifier(callUUID));
             }
         }
     }
@@ -277,8 +351,14 @@ final class StandaloneCloudMediaManager implements Closeable {
         final AtomicLong accepted = new AtomicLong();
 
         String summary() {
-            return " ws_rx_packets=" + received.get() + " ws_invalid_packets=" + invalid.get()
-                    + " ws_transition_drop=" + transitionDrop.get() + " ws_accepted_packets=" + accepted.get();
+            return " ws_rx_packets="
+                    + received.get()
+                    + " ws_invalid_packets="
+                    + invalid.get()
+                    + " ws_transition_drop="
+                    + transitionDrop.get()
+                    + " ws_accepted_packets="
+                    + accepted.get();
         }
     }
 
@@ -298,50 +378,72 @@ final class StandaloneCloudMediaManager implements Closeable {
         volatile boolean mediaStarted;
         volatile boolean earlyMediaAccepted;
         private StandaloneWebSocket carrierActiveOwner;
-        private volatile CloudPCMAudioQueue.Policy audioBufferPolicy = CloudPCMAudioQueue.Policy.automatic();
+        private volatile CloudPCMAudioQueue.Policy audioBufferPolicy =
+                CloudPCMAudioQueue.Policy.automatic();
         private boolean audioBufferPolicyReceived;
         final long earlyMediaDeadline = System.nanoTime() + 120_000_000_000L;
         int sequence;
 
-        CloudSession(Descriptor descriptor) { this.descriptor = descriptor; }
+        CloudSession(Descriptor descriptor) {
+            this.descriptor = descriptor;
+        }
 
-        @Override public void run() {
+        @Override
+        public void run() {
             int reconnectFailures = 0;
             while (running) {
                 StandaloneWebSocket owner = null;
                 boolean connected = false;
                 try {
-                    URI endpoint = URI.create(descriptor.relayURL.replaceFirst("^https", "wss")
-                            + "/v1/calls/" + descriptor.callUUID + "/connect?role=agent&token="
-                            + URLEncoder.encode(descriptor.secret, "UTF-8"));
+                    URI endpoint =
+                            URI.create(
+                                    descriptor.relayURL.replaceFirst("^https", "wss")
+                                            + "/v1/calls/"
+                                            + descriptor.callUUID
+                                            + "/connect?role=agent&token="
+                                            + URLEncoder.encode(descriptor.secret, "UTF-8"));
                     owner = StandaloneWebSocket.connect(endpoint, "");
                     synchronized (this) {
-                        if (!running) { closeSocket(owner); return; }
+                        if (!running) {
+                            closeSocket(owner);
+                            return;
+                        }
                         ingress = new UplinkCounters();
                         webSocket = owner;
                     }
                     mediaRetry.authenticated();
                     owner.writeText(status("agent_ready", ""));
-                    BridgeLog.info("standalone_cloud_media_connected call_uuid="
-                            + DebugRedactor.safeIdentifier(descriptor.callUUID));
+                    BridgeLog.info(
+                            "standalone_cloud_media_connected call_uuid="
+                                    + DebugRedactor.safeIdentifier(descriptor.callUUID));
                     connected = true;
                     reconnectFailures = 0;
-                    try { readLoop(owner); }
-                    finally { BridgeLog.info("standalone_cloud_uplink_end" + ingress.summary()); }
+                    try {
+                        readLoop(owner);
+                    } finally {
+                        BridgeLog.info("standalone_cloud_uplink_end" + ingress.summary());
+                    }
                 } catch (Exception error) {
                     if (running) {
                         connected = false;
                         reconnectFailures = Math.min(4, reconnectFailures + 1);
                         BridgeLog.error("standalone_cloud_media_disconnected", error);
-                        var outcome = mediaRetry.outcome(error, CallRepository.state(descriptor.androidID),
-                                android.os.SystemClock.elapsedRealtime());
+                        var outcome =
+                                mediaRetry.outcome(
+                                        error,
+                                        CallRepository.state(descriptor.androidID),
+                                        android.os.SystemClock.elapsedRealtime());
                         if (outcome != CloudCallRetryPolicy.MediaOutcome.RECONNECT) {
                             // Relay no longer has this call (ended, expired or never stored),
                             // so every reconnect with this secret would be refused again.
-                            BridgeLog.info("standalone_cloud_media_abandoned call_uuid="
-                                    + DebugRedactor.safeIdentifier(descriptor.callUUID) + " " + CloudCallRetryPolicy.describe(error));
+                            BridgeLog.info(
+                                    "standalone_cloud_media_abandoned call_uuid="
+                                            + DebugRedactor.safeIdentifier(descriptor.callUUID)
+                                            + " "
+                                            + CloudCallRetryPolicy.describe(error));
                             synchronized (lock) {
-                                if (outcome == CloudCallRetryPolicy.MediaOutcome.STOP_AND_RELEASE && active == this) active = null;
+                                if (outcome == CloudCallRetryPolicy.MediaOutcome.STOP_AND_RELEASE
+                                        && active == this) active = null;
                             }
                             close();
                         }
@@ -365,13 +467,21 @@ final class StandaloneCloudMediaManager implements Closeable {
                 if (running) {
                     // A Relay/DO failure or quota exhaustion must not turn into a
                     // 1 Hz request loop. Back off to at most one attempt per 15 s.
-                    long delay = connected ? 1_000L : Math.min(15_000L, 1_000L << reconnectFailures);
+                    long delay =
+                            connected ? 1_000L : Math.min(15_000L, 1_000L << reconnectFailures);
                     if (!connected) {
-                        BridgeLog.info("standalone_cloud_media_retry delay_ms=" + delay
-                                + " failures=" + reconnectFailures);
+                        BridgeLog.info(
+                                "standalone_cloud_media_retry delay_ms="
+                                        + delay
+                                        + " failures="
+                                        + reconnectFailures);
                     }
-                    try { Thread.sleep(delay); }
-                    catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); return; }
+                    try {
+                        Thread.sleep(delay);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
                 }
             }
         }
@@ -394,9 +504,11 @@ final class StandaloneCloudMediaManager implements Closeable {
                     }
                     continue;
                 }
-                JSONObject control = new JSONObject(new String(message.payload(), StandardCharsets.UTF_8));
+                JSONObject control =
+                        new JSONObject(new String(message.payload(), StandardCharsets.UTF_8));
                 String action = control.optString("action", "");
-                if (!"answer".equals(action) && !"reject".equals(action) && !"end".equals(action)) continue;
+                if (!"answer".equals(action) && !"reject".equals(action) && !"end".equals(action))
+                    continue;
                 // The socket token scopes a session; the frame must also name that
                 // exact call. Never let a delayed control operate the replacement.
                 if (!descriptor.callID.equals(control.optString("call_id"))
@@ -407,20 +519,32 @@ final class StandaloneCloudMediaManager implements Closeable {
                 // Only accept preferences after the authenticated socket + exact
                 // call identity checks above. Replays cannot retune a live call.
                 if ("answer".equals(action) && !audioBufferPolicyReceived) {
-                    audioBufferPolicy = CloudPCMAudioQueue.Policy.fromWire(
-                            control.optInt("audio_buffer_version", 0),
-                            control.optString("audio_buffer_mode", "automatic"),
-                            control.optInt("audio_buffer_ms", 0));
+                    audioBufferPolicy =
+                            CloudPCMAudioQueue.Policy.fromWire(
+                                    control.optInt("audio_buffer_version", 0),
+                                    control.optString("audio_buffer_mode", "automatic"),
+                                    control.optInt("audio_buffer_ms", 0));
                     audioBufferPolicyReceived = true;
-                    BridgeLog.info("cloud_audio_buffer target_ms=" + audioBufferPolicy.minimum * 20
-                            + " max_ms=" + audioBufferPolicy.maximum * 20);
+                    BridgeLog.info(
+                            "cloud_audio_buffer target_ms="
+                                    + audioBufferPolicy.minimum * 20
+                                    + " max_ms="
+                                    + audioBufferPolicy.maximum * 20);
                 }
-                JSONObject command = new JSONObject().put("command_id",
-                                control.optString("command_id", UUID.randomUUID().toString()))
-                        .put("type", "call_control").put("action", action)
-                        .put("call", new JSONObject().put("call_id", descriptor.callID)
-                                .put("call_uuid", descriptor.callUUID)
-                                .put("generation", descriptor.generation));
+                JSONObject command =
+                        new JSONObject()
+                                .put(
+                                        "command_id",
+                                        control.optString(
+                                                "command_id", UUID.randomUUID().toString()))
+                                .put("type", "call_control")
+                                .put("action", action)
+                                .put(
+                                        "call",
+                                        new JSONObject()
+                                                .put("call_id", descriptor.callID)
+                                                .put("call_uuid", descriptor.callUUID)
+                                                .put("generation", descriptor.generation));
                 controls.execute(() -> {
                     try {
                         runControl(owner, action, command);
@@ -432,7 +556,8 @@ final class StandaloneCloudMediaManager implements Closeable {
             }
         }
 
-        private void runControl(StandaloneWebSocket owner, String action, JSONObject command) throws Exception {
+        private void runControl(StandaloneWebSocket owner, String action, JSONObject command)
+                throws Exception {
             JSONObject result = StandaloneAgentGateway.get(context).executeCloudCommand(command);
             if (!"completed".equals(result.optString("status"))) {
                 // A specific refusal tells the server why; the call keeps ringing here.
@@ -440,15 +565,20 @@ final class StandaloneCloudMediaManager implements Closeable {
                     owner.writeText(status("answer_unavailable", "audio_bridge_unavailable"));
                     return;
                 }
-                owner.writeText(status("action_error", result.optString("error", "Telecom command failed")));
+                owner.writeText(
+                        status(
+                                "action_error",
+                                result.optString("error", "Telecom command failed")));
                 return;
             }
             if ("answer".equals(action)) {
                 // An end/configuration/socket replacement may race the gateway ACK.
                 // A historical success must never resurrect the old media session.
                 int state = CallRepository.state(descriptor.androidID);
-                if (!running || webSocket != owner
-                        || state < 0 || state == android.telecom.Call.STATE_DISCONNECTING
+                if (!running
+                        || webSocket != owner
+                        || state < 0
+                        || state == android.telecom.Call.STATE_DISCONNECTING
                         || state == android.telecom.Call.STATE_DISCONNECTED) return;
                 owner.writeText(status("answer_ok", ""));
                 boolean startMedia;
@@ -469,24 +599,35 @@ final class StandaloneCloudMediaManager implements Closeable {
         }
 
         private boolean earlyEligible() {
-            return earlyMediaAccepted && System.nanoTime() < earlyMediaDeadline && "outgoing".equals(descriptor.direction)
+            return earlyMediaAccepted
+                    && System.nanoTime() < earlyMediaDeadline
+                    && "outgoing".equals(descriptor.direction)
                     && CallRepository.earlyMediaEligible(descriptor.androidID)
-                    && CallRepository.state(descriptor.androidID) == android.telecom.Call.STATE_DIALING;
+                    && CallRepository.state(descriptor.androidID)
+                            == android.telecom.Call.STATE_DIALING;
         }
 
         private boolean duplexEligible() {
             int state = CallRepository.state(descriptor.androidID);
-            return state == android.telecom.Call.STATE_ACTIVE || state == android.telecom.Call.STATE_HOLDING;
+            return state == android.telecom.Call.STATE_ACTIVE
+                    || state == android.telecom.Call.STATE_HOLDING;
         }
 
         private synchronized void publishCarrierActive(StandaloneWebSocket owner, boolean replay) {
-            if (owner == null || !running || webSocket != owner || !mediaStarted || !duplexEligible()
+            if (owner == null
+                    || !running
+                    || webSocket != owner
+                    || !mediaStarted
+                    || !duplexEligible()
                     || (!replay && carrierActiveOwner == owner)) return;
             try {
                 owner.writeText(status("active", ""));
                 carrierActiveOwner = owner;
-                BridgeLog.info("standalone_cloud_carrier_active call_uuid="
-                        + DebugRedactor.safeIdentifier(descriptor.callUUID) + " replay=" + replay);
+                BridgeLog.info(
+                        "standalone_cloud_carrier_active call_uuid="
+                                + DebugRedactor.safeIdentifier(descriptor.callUUID)
+                                + " replay="
+                                + replay);
             } catch (Exception error) {
                 // The HTTP lifecycle path still runs. A new socket/answer retries the fact.
                 BridgeLog.error("standalone_cloud_carrier_state_failed", error);
@@ -494,10 +635,15 @@ final class StandaloneCloudMediaManager implements Closeable {
         }
 
         private boolean ownsDuplex(StandaloneWebSocket owner, Socket connection) {
-            return running && webSocket == owner && mediaStarted && pcm == connection && !connection.isClosed();
+            return running
+                    && webSocket == owner
+                    && mediaStarted
+                    && pcm == connection
+                    && !connection.isClosed();
         }
 
-        private synchronized boolean recoveryDue(StandaloneWebSocket owner, Socket connection, AtomicLong up, long bytes) {
+        private synchronized boolean recoveryDue(
+                StandaloneWebSocket owner, Socket connection, AtomicLong up, long bytes) {
             if (!ownsDuplex(owner, connection) || uplinkRecoveryRequests >= 3) return false;
             if (CallRepository.state(descriptor.androidID) != android.telecom.Call.STATE_ACTIVE) {
                 observedUplink = null; // Held time cannot count against a newly resumed call.
@@ -513,20 +659,29 @@ final class StandaloneCloudMediaManager implements Closeable {
             if (now - lastUplinkProgress < 5_000_000_000L) return false;
             lastUplinkProgress = now;
             uplinkRecoveryRequests++; // Per-call budget survives socket and bridge replacement.
-            BridgeLog.info("standalone_cloud_uplink_stalled attempt=" + uplinkRecoveryRequests + ingress.summary());
+            BridgeLog.info(
+                    "standalone_cloud_uplink_stalled attempt="
+                            + uplinkRecoveryRequests
+                            + ingress.summary());
             return true;
         }
 
-        /** Ask the peer to recover its sender. Never re-answer, hang up, or replace working downlink. */
+        /**
+         * Ask the peer to recover its sender. Never re-answer, hang up, or replace working
+         * downlink.
+         */
         private void checkUplink(StandaloneWebSocket owner, Socket connection, AtomicLong up) {
-            long bytes = up.get(); // Valid network bytes only. Silence counts; concealment does not.
+            long bytes =
+                    up.get(); // Valid network bytes only. Silence counts; concealment does not.
             if (!recoveryDue(owner, connection, up, bytes)) return;
             // Do not hold the session lock during network writes. close() must be
             // able to interrupt a blocked write even when the Relay is unreachable.
             try {
-                for (String value : new String[]{"active", "uplink_stalled"}) {
-                    if (!ownsDuplex(owner, connection) || up.get() != bytes
-                            || CallRepository.state(descriptor.androidID) != android.telecom.Call.STATE_ACTIVE) return;
+                for (String value : new String[] {"active", "uplink_stalled"}) {
+                    if (!ownsDuplex(owner, connection)
+                            || up.get() != bytes
+                            || CallRepository.state(descriptor.androidID)
+                                    != android.telecom.Call.STATE_ACTIVE) return;
                     owner.writeText(status(value, ""));
                 }
             } catch (Exception error) {
@@ -534,11 +689,16 @@ final class StandaloneCloudMediaManager implements Closeable {
             }
         }
 
-        /** Preserve this call's ownership while live signaling replaces established audio.
-         * This does not mark PCM active and is bounded by runPCM's startup deadline. */
+        /**
+         * Preserve this call's ownership while live signaling replaces established audio. This does
+         * not mark PCM active and is bounded by runPCM's startup deadline.
+         */
         private void beginPCMRecovery(StandaloneWebSocket owner) {
-            if (pcmRecoveryOwner == null && running && webSocket == owner
-                    && duplexEligible() && !descriptor.androidID.isEmpty()) {
+            if (pcmRecoveryOwner == null
+                    && running
+                    && webSocket == owner
+                    && duplexEligible()
+                    && !descriptor.androidID.isEmpty()) {
                 pcmRecoveryOwner = new Object();
                 RemoteAudioSessionRegistry.ownCall(pcmRecoveryOwner, descriptor.androidID);
             }
@@ -574,13 +734,18 @@ final class StandaloneCloudMediaManager implements Closeable {
                     if (connection != null && (receiveOnly ? !early : !duplex)) {
                         synchronized (this) {
                             if (pcm == connection) {
-                                if (duplex) { beginPCMRecovery(owner); startupDeadline = 0; }
+                                if (duplex) {
+                                    beginPCMRecovery(owner);
+                                    startupDeadline = 0;
+                                }
                                 pcm = null;
                                 RemoteAudioSessionRegistry.setCloud(connection, false, "");
-                                closeSocket(mediaPump); mediaPump = null;
+                                closeSocket(mediaPump);
+                                mediaPump = null;
                             }
                         }
-                        closeSocket(connection); connection = null;
+                        closeSocket(connection);
+                        connection = null;
                         if (Boolean.TRUE.equals(receiveOnly) && duplex) {
                             // The loopback bridge releases its exclusive client only after
                             // recorder teardown. Yield once before requesting duplex.
@@ -594,20 +759,31 @@ final class StandaloneCloudMediaManager implements Closeable {
                     }
                     if (connection == null && (duplex || early)) {
                         final boolean rxOnly = early;
-                        if (!rxOnly && startupDeadline == 0) startupDeadline = pcmClock.getAsLong() + 45_000_000_000L;
+                        if (!rxOnly && startupDeadline == 0)
+                            startupDeadline = pcmClock.getAsLong() + 45_000_000_000L;
                         final Socket next = new Socket();
                         var diagnosticUp = new AtomicLong();
                         var diagnosticDown = new AtomicLong();
-                        var telemetry = PCMRelayTelemetry.begin(descriptor.androidID, diagnosticUp, diagnosticDown, "云端");
-                        PCMRelayTelemetry.observeCloud(telemetry, counters.received, counters.invalid, counters.transitionDrop, rxOnly);
+                        var telemetry =
+                                PCMRelayTelemetry.begin(
+                                        descriptor.androidID, diagnosticUp, diagnosticDown, "云端");
+                        PCMRelayTelemetry.observeCloud(
+                                telemetry,
+                                counters.received,
+                                counters.invalid,
+                                counters.transitionDrop,
+                                rxOnly);
                         String pcmPhase = "connect";
                         pcmAttempt++;
                         try {
                             next.connect(pcmEndpoint, 2_000);
-                            next.setTcpNoDelay(true); next.setSoTimeout(5_000);
+                            next.setTcpNoDelay(true);
+                            next.setSoTimeout(5_000);
                             OutputStream output = next.getOutputStream();
-                            output.write(rxOnly ? "AIRSIMRX01\n".getBytes(StandardCharsets.US_ASCII)
-                                    : HandsfreeHello.duplex(next, descriptor.androidID));
+                            output.write(
+                                    rxOnly
+                                            ? "AIRSIMRX01\n".getBytes(StandardCharsets.US_ASCII)
+                                            : HandsfreeHello.duplex(next, descriptor.androidID));
                             output.flush();
                             pcmPhase = "handshake";
                             byte[] ready = new byte[11];
@@ -616,14 +792,21 @@ final class StandaloneCloudMediaManager implements Closeable {
                                 throw new java.io.IOException("PCM handshake failed");
                             next.setSoTimeout(0);
                             pcmPhase = "stream_setup";
-                            BridgeLog.info("standalone_pcm_ready attempt=" + pcmAttempt + " receive_only=" + rxOnly);
+                            BridgeLog.info(
+                                    "standalone_pcm_ready attempt="
+                                            + pcmAttempt
+                                            + " receive_only="
+                                            + rxOnly);
                             synchronized (this) {
-                                if (!running || webSocket != owner || !mediaStarted
+                                if (!running
+                                        || webSocket != owner
+                                        || !mediaStarted
                                         || (rxOnly ? !earlyEligible() : !duplexEligible())) {
                                     PCMRelayTelemetry.end(telemetry);
                                     closeSocket(next);
                                     if (rxOnly && duplexEligible()) {
-                                        // Telecom reached ACTIVE while the RX-only READY was in flight.
+                                        // Telecom reached ACTIVE while the RX-only READY was in
+                                        // flight.
                                         beginPCMRecovery(owner);
                                         handoffDeadline = pcmClock.getAsLong() + 1_000_000_000L;
                                         handoffRetries = 0;
@@ -636,32 +819,56 @@ final class StandaloneCloudMediaManager implements Closeable {
                                 if (rxOnly) owner.writeText(status("early_media_ready_v1", ""));
                                 else publishCarrierActive(owner, false);
                                 boolean[] first = {true};
-                                mediaPump = new CloudPCMMediaPump(next.getInputStream(), output, frame -> {
-                                    if (!running || pcm != next || webSocket != owner
-                                            || (rxOnly ? !earlyEligible() : !duplexEligible())) return;
-                                    owner.writeBinary(encodePCM(frame));
-                                    diagnosticDown.addAndGet(frame.length);
-                                    if (first[0]) {
-                                        first[0] = false;
-                                        BridgeLog.info("standalone_pcm_first_frame receive_only=" + rxOnly);
-                                        owner.writeText(status("pcm_first_frame", ""));
-                                    }
-                                }, error -> {
-                                    if (running && pcm == next && webSocket == owner) {
-                                        BridgeLog.error("standalone_pcm_bridge_failed phase=stream", error);
-                                        // Keep signaling alive even when optional early media fails.
-                                        closeSocket(next);
-                                    }
-                                }, sessions, rxOnly, audioBufferPolicy);
+                                mediaPump =
+                                        new CloudPCMMediaPump(
+                                                next.getInputStream(),
+                                                output,
+                                                frame -> {
+                                                    if (!running
+                                                            || pcm != next
+                                                            || webSocket != owner
+                                                            || (rxOnly
+                                                                    ? !earlyEligible()
+                                                                    : !duplexEligible())) return;
+                                                    owner.writeBinary(encodePCM(frame));
+                                                    diagnosticDown.addAndGet(frame.length);
+                                                    if (first[0]) {
+                                                        first[0] = false;
+                                                        BridgeLog.info(
+                                                                "standalone_pcm_first_frame"
+                                                                        + " receive_only="
+                                                                        + rxOnly);
+                                                        owner.writeText(
+                                                                status("pcm_first_frame", ""));
+                                                    }
+                                                },
+                                                error -> {
+                                                    if (running
+                                                            && pcm == next
+                                                            && webSocket == owner) {
+                                                        BridgeLog.error(
+                                                                "standalone_pcm_bridge_failed"
+                                                                        + " phase=stream",
+                                                                error);
+                                                        // Keep signaling alive even when optional
+                                                        // early media fails.
+                                                        closeSocket(next);
+                                                    }
+                                                },
+                                                sessions,
+                                                rxOnly,
+                                                audioBufferPolicy);
                                 mediaPump.observe(telemetry, null, diagnosticUp);
                                 PCMRelayTelemetry.ready(telemetry);
                                 mediaPump.start();
                                 // Bind the replacement first: no moment without an owner,
                                 // even if an older timeout is already queued on the main thread.
-                                RemoteAudioSessionRegistry.setCloud(next, true, descriptor.androidID);
+                                RemoteAudioSessionRegistry.setCloud(
+                                        next, true, descriptor.androidID);
                                 releasePCMRecovery();
                             }
-                            connection = next; receiveOnly = rxOnly;
+                            connection = next;
+                            receiveOnly = rxOnly;
                             if (!rxOnly) {
                                 duplexUp = diagnosticUp;
                                 handoffDeadline = 0;
@@ -669,26 +876,44 @@ final class StandaloneCloudMediaManager implements Closeable {
                         } catch (Exception error) {
                             closeSocket(next);
                             long now = pcmClock.getAsLong();
-                            if (!rxOnly && handoffDeadline != 0 && now < handoffDeadline && now < startupDeadline
-                                    && handoffRetries < 2 && "handshake".equals(pcmPhase)
-                                    && (error instanceof java.io.EOFException || error instanceof java.net.SocketException)
-                                    && running && webSocket == owner && duplexEligible()) {
+                            if (!rxOnly
+                                    && handoffDeadline != 0
+                                    && now < handoffDeadline
+                                    && now < startupDeadline
+                                    && handoffRetries < 2
+                                    && "handshake".equals(pcmPhase)
+                                    && (error instanceof java.io.EOFException
+                                            || error instanceof java.net.SocketException)
+                                    && running
+                                    && webSocket == owner
+                                    && duplexEligible()) {
                                 PCMRelayTelemetry.end(telemetry);
                                 handoffRetries++;
-                                BridgeLog.info("standalone_pcm_handoff_retry attempt=" + handoffRetries);
+                                BridgeLog.info(
+                                        "standalone_pcm_handoff_retry attempt=" + handoffRetries);
                                 Thread.sleep(100L * handoffRetries);
                                 continue;
                             }
-                            PCMRelayTelemetry.failed(telemetry); PCMRelayTelemetry.end(telemetry);
-                            if (pcmAttempt == 1 || now - lastDiagnostic >= 5_000_000_000L || rxOnly
+                            PCMRelayTelemetry.failed(telemetry);
+                            PCMRelayTelemetry.end(telemetry);
+                            if (pcmAttempt == 1
+                                    || now - lastDiagnostic >= 5_000_000_000L
+                                    || rxOnly
                                     || now > startupDeadline) {
                                 lastDiagnostic = now;
-                                BridgeLog.error("standalone_pcm_start_failed phase=" + pcmPhase
-                                        + " attempt=" + pcmAttempt + " receive_only=" + rxOnly, error);
+                                BridgeLog.error(
+                                        "standalone_pcm_start_failed phase="
+                                                + pcmPhase
+                                                + " attempt="
+                                                + pcmAttempt
+                                                + " receive_only="
+                                                + rxOnly,
+                                        error);
                             }
                             if (rxOnly) {
                                 earlyFailed = true;
-                                owner.writeText(status("early_media_unavailable", "此设备未提供可用的运营商下行音频"));
+                                owner.writeText(
+                                        status("early_media_unavailable", "此设备未提供可用的运营商下行音频"));
                             } else if (pcmClock.getAsLong() > startupDeadline) throw error;
                         }
                     }
@@ -699,25 +924,34 @@ final class StandaloneCloudMediaManager implements Closeable {
                         }
                         synchronized (this) {
                             if (pcm == connection) {
-                                if (duplex) { beginPCMRecovery(owner); startupDeadline = 0; }
+                                if (duplex) {
+                                    beginPCMRecovery(owner);
+                                    startupDeadline = 0;
+                                }
                                 pcm = null;
                                 RemoteAudioSessionRegistry.setCloud(connection, false, "");
-                                closeSocket(mediaPump); mediaPump = null;
+                                closeSocket(mediaPump);
+                                mediaPump = null;
                             }
                         }
                         connection = null;
                     }
-                    if (connection != null && !receiveOnly) checkUplink(owner, connection, duplexUp);
+                    if (connection != null && !receiveOnly)
+                        checkUplink(owner, connection, duplexUp);
                     Thread.sleep(connection == null && duplex ? 750 : 50);
                 }
             } catch (Exception error) {
-                if (running && webSocket == owner) BridgeLog.error("standalone_pcm_bridge_failed", error);
+                if (running && webSocket == owner)
+                    BridgeLog.error("standalone_pcm_bridge_failed", error);
             } finally {
                 synchronized (this) {
                     if (webSocket == owner) {
                         releasePCMRecovery();
                         RemoteAudioSessionRegistry.setCloud(pcm, false, "");
-                        closeSocket(mediaPump); mediaPump = null; closeSocket(pcm); pcm = null;
+                        closeSocket(mediaPump);
+                        mediaPump = null;
+                        closeSocket(pcm);
+                        pcm = null;
                         mediaStarted = false;
                     }
                 }
@@ -727,27 +961,43 @@ final class StandaloneCloudMediaManager implements Closeable {
         private byte[] encodePCM(byte[] payload) {
             if (!"airsim-pcm-v1".equalsIgnoreCase(mediaProtocol)) return payload;
             ByteBuffer wire = ByteBuffer.allocate(20 + payload.length).order(ByteOrder.BIG_ENDIAN);
-            wire.put(new byte[]{'A', 'S', 'P', 'M'}).put((byte) 1).put((byte) 0).putShort((short) 20)
-                    .putInt(sequence++).putLong(System.currentTimeMillis()).put(payload);
+            wire.put(new byte[] {'A', 'S', 'P', 'M'})
+                    .put((byte) 1)
+                    .put((byte) 0)
+                    .putShort((short) 20)
+                    .putInt(sequence++)
+                    .putLong(System.currentTimeMillis())
+                    .put(payload);
             return wire.array();
         }
 
         private byte[] decodePCM(byte[] wire) {
-            if (wire.length < 4 || wire[0] != 'A' || wire[1] != 'S' || wire[2] != 'P' || wire[3] != 'M') return wire;
-            if (wire.length != 340 || wire[4] != 1 || ByteBuffer.wrap(wire, 6, 2).order(ByteOrder.BIG_ENDIAN).getShort() != 20) {
+            if (wire.length < 4
+                    || wire[0] != 'A'
+                    || wire[1] != 'S'
+                    || wire[2] != 'P'
+                    || wire[3] != 'M') return wire;
+            if (wire.length != 340
+                    || wire[4] != 1
+                    || ByteBuffer.wrap(wire, 6, 2).order(ByteOrder.BIG_ENDIAN).getShort() != 20) {
                 return null; // A malformed media packet must not tear down call signaling.
             }
             return java.util.Arrays.copyOfRange(wire, 20, wire.length);
         }
 
         private String status(String value, String message) throws Exception {
-            JSONObject result = new JSONObject().put("status", value).put("call_id", descriptor.callID)
-                    .put("call_uuid", descriptor.callUUID).put("generation", descriptor.generation);
+            JSONObject result =
+                    new JSONObject()
+                            .put("status", value)
+                            .put("call_id", descriptor.callID)
+                            .put("call_uuid", descriptor.callUUID)
+                            .put("generation", descriptor.generation);
             if (!message.isEmpty()) result.put("message", message);
             return result.toString();
         }
 
-        @Override public synchronized void close() {
+        @Override
+        public synchronized void close() {
             running = false;
             mediaStarted = false;
             releasePCMRecovery();
@@ -768,8 +1018,14 @@ final class StandaloneCloudMediaManager implements Closeable {
         CallRepository.OutgoingCallObservation outgoingObservation;
         volatile String androidID;
 
-        Descriptor(String callID, String callUUID, long generation, String secret,
-                   String relayURL, String direction, String androidID) {
+        Descriptor(
+                String callID,
+                String callUUID,
+                long generation,
+                String secret,
+                String relayURL,
+                String direction,
+                String androidID) {
             this.callID = callID;
             this.callUUID = callUUID;
             this.generation = generation <= 0 ? 1 : generation;
@@ -780,9 +1036,15 @@ final class StandaloneCloudMediaManager implements Closeable {
         }
 
         static Descriptor from(JSONObject call) {
-            Descriptor result = new Descriptor(call.optString("call_id"), call.optString("call_uuid"),
-                    call.optLong("generation", 1), call.optString("call_secret"),
-                    call.optString("relay_url"), call.optString("direction", "outgoing"), "");
+            Descriptor result =
+                    new Descriptor(
+                            call.optString("call_id"),
+                            call.optString("call_uuid"),
+                            call.optLong("generation", 1),
+                            call.optString("call_secret"),
+                            call.optString("relay_url"),
+                            call.optString("direction", "outgoing"),
+                            "");
             result.validate();
             return result;
         }
@@ -794,15 +1056,27 @@ final class StandaloneCloudMediaManager implements Closeable {
             for (byte value : secret) encoded.append(String.format("%02x", value & 0xff));
             // Telecom normally assigns a UUID. The server accepts nothing else.
             String incomingUUID;
-            try { incomingUUID = UUID.fromString(androidID).toString(); }
-            catch (IllegalArgumentException invalid) { incomingUUID = UUID.randomUUID().toString(); }
-            Descriptor result = new Descriptor(androidID, incomingUUID, 1,
-                    encoded.toString(), registration.optString("relay_url"), "incoming", androidID);
+            try {
+                incomingUUID = UUID.fromString(androidID).toString();
+            } catch (IllegalArgumentException invalid) {
+                incomingUUID = UUID.randomUUID().toString();
+            }
+            Descriptor result =
+                    new Descriptor(
+                            androidID,
+                            incomingUUID,
+                            1,
+                            encoded.toString(),
+                            registration.optString("relay_url"),
+                            "incoming",
+                            androidID);
             result.validate();
             return result;
         }
 
-        synchronized boolean linking() { return outgoingObservation != null && outgoingObservation.pending(); }
+        synchronized boolean linking() {
+            return outgoingObservation != null && outgoingObservation.pending();
+        }
 
         synchronized void stopObserving() {
             if (outgoingObservation != null) outgoingObservation.close();
@@ -814,13 +1088,16 @@ final class StandaloneCloudMediaManager implements Closeable {
                 throw new IllegalArgumentException("云端通话描述缺少身份或密钥");
             }
             URI relay = URI.create(relayURL);
-            if (!"https".equalsIgnoreCase(relay.getScheme()) || relay.getHost() == null
+            if (!"https".equalsIgnoreCase(relay.getScheme())
+                    || relay.getHost() == null
                     || relay.getRawUserInfo() != null) {
                 throw new IllegalArgumentException("云端通话 Relay 必须是无凭据的 HTTPS 地址");
             }
         }
 
-        boolean same(Descriptor other) { return other != null && callUUID.equalsIgnoreCase(other.callUUID); }
+        boolean same(Descriptor other) {
+            return other != null && callUUID.equalsIgnoreCase(other.callUUID);
+        }
     }
 
     private static String phase(String state) {
@@ -835,11 +1112,15 @@ final class StandaloneCloudMediaManager implements Closeable {
 
     private static void closeSocket(Object value) {
         if (value instanceof Closeable closeable) {
-            try { closeable.close(); } catch (Exception ignored) {}
+            try {
+                closeable.close();
+            } catch (Exception ignored) {
+            }
         }
     }
 
-    @Override public void close() {
+    @Override
+    public void close() {
         synchronized (lock) {
             if (active != null) active.close();
             active = null;

@@ -6,37 +6,70 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
-import android.telecom.PhoneAccountHandle;
 import android.telecom.PhoneAccount;
+import android.telecom.PhoneAccountHandle;
 import android.telecom.TelecomManager;
 import android.telephony.SubscriptionInfo;
 import android.telephony.SubscriptionManager;
 import android.telephony.TelephonyManager;
+
 import java.util.ArrayList;
 import java.util.List;
 
 /** App-local outgoing account preference; never changes the system default. */
 public final class DefaultCallAccount {
-    public record Account(String key, String label, String number, PhoneAccountHandle handle,
-                          int slotIndex, int subscriptionId, String carrierName,
-                          boolean embedded, boolean defaultVoice, boolean defaultSms) {
+    public record Account(
+            String key,
+            String label,
+            String number,
+            PhoneAccountHandle handle,
+            int slotIndex,
+            int subscriptionId,
+            String carrierName,
+            boolean embedded,
+            boolean defaultVoice,
+            boolean defaultSms) {
         public Account(String key, String label, String number, PhoneAccountHandle handle) {
             this(key, label, number, handle, -1, -1, "", false, false, false);
         }
     }
+
     public record Snapshot(List<Account> accounts, String error) {}
-    interface SubscriptionResolver { int resolve(String accountKey); }
-    /** Metadata for the exact enabled account, read by the already-authorized service. */
-    record SIMMetadata(int subscriptionId, int slotIndex, String carrierName,
-                       boolean embedded, boolean defaultVoice) {
-        boolean valid() { return validSubscription(subscriptionId) && slotIndex >= 0 && slotIndex < 8; }
+
+    interface SubscriptionResolver {
+        int resolve(String accountKey);
     }
-    interface MetadataResolver { SIMMetadata resolve(String accountKey); }
+
+    /** Metadata for the exact enabled account, read by the already-authorized service. */
+    record SIMMetadata(
+            int subscriptionId,
+            int slotIndex,
+            String carrierName,
+            boolean embedded,
+            boolean defaultVoice) {
+        boolean valid() {
+            return validSubscription(subscriptionId) && slotIndex >= 0 && slotIndex < 8;
+        }
+    }
+
+    interface MetadataResolver {
+        SIMMetadata resolve(String accountKey);
+    }
+
     private static volatile MetadataResolver metadataResolver;
-    static void setMetadataResolver(MetadataResolver resolver) { metadataResolver = resolver; }
+
+    static void setMetadataResolver(MetadataResolver resolver) {
+        metadataResolver = resolver;
+    }
+
     private static volatile SubscriptionResolver subscriptionResolver;
-    static void setSubscriptionResolver(SubscriptionResolver resolver) { subscriptionResolver = resolver; }
+
+    static void setSubscriptionResolver(SubscriptionResolver resolver) {
+        subscriptionResolver = resolver;
+    }
+
     private static final String SYSTEM = "跟随系统默认";
+
     private DefaultCallAccount() {}
 
     private static SharedPreferences preferences(Context context) {
@@ -54,7 +87,9 @@ public final class DefaultCallAccount {
             List<Account> accounts = new ArrayList<>();
             for (PhoneAccountHandle handle : telecom.getCallCapablePhoneAccounts()) {
                 PhoneAccount account = telecom.getPhoneAccount(handle);
-                if (account == null || !account.hasCapabilities(PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION)) continue;
+                if (account == null
+                        || !account.hasCapabilities(PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION))
+                    continue;
                 String label = account.getLabel() == null ? "蜂窝通话卡" : account.getLabel().toString();
                 String number = "";
                 int slotIndex = -1;
@@ -63,18 +98,25 @@ public final class DefaultCallAccount {
                 boolean embedded = false;
                 boolean defaultVoice = false;
                 boolean defaultSms = false;
-                String key = handle.getComponentName().flattenToString() + "\n"
-                        + handle.getId() + "\n" + handle.getUserHandle();
+                String key =
+                        handle.getComponentName().flattenToString()
+                                + "\n"
+                                + handle.getId()
+                                + "\n"
+                                + handle.getUserHandle();
                 // Metadata is optional. Never infer subscription IDs from opaque Telecom IDs.
                 try {
                     TelephonyManager telephony = context.getSystemService(TelephonyManager.class);
-                    SubscriptionManager subscriptions = context.getSystemService(SubscriptionManager.class);
+                    SubscriptionManager subscriptions =
+                            context.getSystemService(SubscriptionManager.class);
                     subscriptionId = subscriptionForAccount(telephony, handle);
                     SubscriptionResolver resolver = subscriptionResolver;
-                    if (subscriptionId < 0 && resolver != null) subscriptionId = resolver.resolve(key);
+                    if (subscriptionId < 0 && resolver != null)
+                        subscriptionId = resolver.resolve(key);
                     if (!validSubscription(subscriptionId)) subscriptionId = -1;
                     if (subscriptions != null && subscriptionId >= 0) {
-                        SubscriptionInfo info = subscriptions.getActiveSubscriptionInfo(subscriptionId);
+                        SubscriptionInfo info =
+                                subscriptions.getActiveSubscriptionInfo(subscriptionId);
                         if (info != null && info.getSubscriptionId() != subscriptionId) {
                             // A vendor returning the default line for a scoped lookup
                             // must not turn that line into this account's SMS route.
@@ -88,21 +130,29 @@ public final class DefaultCallAccount {
                             CharSequence carrier = info.getCarrierName();
                             carrierName = carrier == null ? "" : carrier.toString();
                             String slot = slotIndex >= 0 ? " " + (slotIndex + 1) : "";
-                            label = (embedded ? "eSIM" : "SIM") + slot + " · "
-                                    + (carrierName.isEmpty() ? label : carrierName);
-                            defaultVoice = subscriptionId == SubscriptionManager.getDefaultVoiceSubscriptionId();
+                            label =
+                                    (embedded ? "eSIM" : "SIM")
+                                            + slot
+                                            + " · "
+                                            + (carrierName.isEmpty() ? label : carrierName);
+                            defaultVoice =
+                                    subscriptionId
+                                            == SubscriptionManager.getDefaultVoiceSubscriptionId();
                             // Resolved by SimSlotJson (Android-only) without
                             // pulling SmsManager into the JVM core test classpath.
                             defaultSms = false;
                             if (context.checkSelfPermission(Manifest.permission.READ_PHONE_NUMBERS)
                                     == PackageManager.PERMISSION_GRANTED) {
-                                number = Build.VERSION.SDK_INT >= 33
-                                        ? subscriptions.getPhoneNumber(subscriptionId) : info.getNumber();
+                                number =
+                                        Build.VERSION.SDK_INT >= 33
+                                                ? subscriptions.getPhoneNumber(subscriptionId)
+                                                : info.getNumber();
                             }
                         }
                     }
                 } catch (RuntimeException ignored) {
-                    // A missing number or OEM metadata restriction must not block an enabled account.
+                    // A missing number or OEM metadata restriction must not block an enabled
+                    // account.
                 }
                 // On some MIUI builds the app can resolve subId but cannot read its
                 // SubscriptionInfo. The privileged service must return the slot too,
@@ -111,30 +161,47 @@ public final class DefaultCallAccount {
                     MetadataResolver resolver = metadataResolver;
                     try {
                         SIMMetadata metadata = resolver == null ? null : resolver.resolve(key);
-                        if (metadata != null && metadata.valid()
-                                && (subscriptionId < 0 || subscriptionId == metadata.subscriptionId())) {
+                        if (metadata != null
+                                && metadata.valid()
+                                && (subscriptionId < 0
+                                        || subscriptionId == metadata.subscriptionId())) {
                             subscriptionId = metadata.subscriptionId();
                             slotIndex = metadata.slotIndex();
-                            carrierName = metadata.carrierName() == null ? "" : metadata.carrierName();
+                            carrierName =
+                                    metadata.carrierName() == null ? "" : metadata.carrierName();
                             embedded = metadata.embedded();
                             defaultVoice = metadata.defaultVoice();
-                            label = (embedded ? "eSIM " : "SIM ") + (slotIndex + 1) + " · "
-                                    + (carrierName.isEmpty() ? label : carrierName);
+                            label =
+                                    (embedded ? "eSIM " : "SIM ")
+                                            + (slotIndex + 1)
+                                            + " · "
+                                            + (carrierName.isEmpty() ? label : carrierName);
                         }
                     } catch (RuntimeException ignored) {
                         // Keep the exact Telecom account usable without inventing a slot.
                     }
                 }
                 if (context.checkSelfPermission(Manifest.permission.READ_PHONE_NUMBERS)
-                        == PackageManager.PERMISSION_GRANTED && (number == null || number.trim().isEmpty())) {
+                                == PackageManager.PERMISSION_GRANTED
+                        && (number == null || number.trim().isEmpty())) {
                     // Telecom can expose this exact SIM's number even when the OEM
                     // subscription service is unavailable. Never infer a subscription
                     // from the opaque handle, slot order or another card's number.
                     number = accountNumber(account);
                     if (number.isEmpty()) number = scopedNumber(context, subscriptionId);
                 }
-                accounts.add(new Account(key, label, number == null ? "" : number, handle,
-                        slotIndex, subscriptionId, carrierName, embedded, defaultVoice, defaultSms));
+                accounts.add(
+                        new Account(
+                                key,
+                                label,
+                                number == null ? "" : number,
+                                handle,
+                                slotIndex,
+                                subscriptionId,
+                                carrierName,
+                                embedded,
+                                defaultVoice,
+                                defaultSms));
             }
             return new Snapshot(List.copyOf(accounts), "");
         } catch (RuntimeException error) {
@@ -147,7 +214,8 @@ public final class DefaultCallAccount {
         return id >= 0 && id < Integer.MAX_VALUE;
     }
 
-    private static int subscriptionForAccount(TelephonyManager telephony, PhoneAccountHandle handle) {
+    private static int subscriptionForAccount(
+            TelephonyManager telephony, PhoneAccountHandle handle) {
         if (telephony == null) return -1;
         if (Build.VERSION.SDK_INT >= 30) {
             try {
@@ -162,7 +230,9 @@ public final class DefaultCallAccount {
             if (scoped == null) return -1;
             int id = Integer.parseInt(scoped.getNetworkSpecifier());
             return validSubscription(id) ? id : -1;
-        } catch (RuntimeException ignored) { return -1; }
+        } catch (RuntimeException ignored) {
+            return -1;
+        }
     }
 
     /** Never replace an explicit SMS SIM with a default or another enabled card. */
@@ -190,7 +260,9 @@ public final class DefaultCallAccount {
         try {
             String number = telephoneAddress(account.getSubscriptionAddress());
             return number.isEmpty() ? telephoneAddress(account.getAddress()) : number;
-        } catch (RuntimeException ignored) { return ""; }
+        } catch (RuntimeException ignored) {
+            return "";
+        }
     }
 
     private static String telephoneAddress(android.net.Uri address) {
@@ -200,15 +272,18 @@ public final class DefaultCallAccount {
     }
 
     static String scopedNumber(Context context, int subscriptionId) {
-        if (subscriptionId < 0 || context.checkSelfPermission(Manifest.permission.READ_PHONE_NUMBERS)
-                != PackageManager.PERMISSION_GRANTED) return "";
+        if (subscriptionId < 0
+                || context.checkSelfPermission(Manifest.permission.READ_PHONE_NUMBERS)
+                        != PackageManager.PERMISSION_GRANTED) return "";
         try {
             TelephonyManager manager = context.getSystemService(TelephonyManager.class);
             if (manager == null) return "";
             TelephonyManager scoped = manager.createForSubscriptionId(subscriptionId);
             String value = scoped == null ? null : scoped.getLine1Number();
             return value == null ? "" : value.trim();
-        } catch (RuntimeException ignored) { return ""; }
+        } catch (RuntimeException ignored) {
+            return "";
+        }
     }
 
     public static int slotIndex(Context context, PhoneAccountHandle handle) {
@@ -224,15 +299,25 @@ public final class DefaultCallAccount {
     public static String selectedKey(Context context) {
         return preferences(context).getString("key", "");
     }
+
     public static String selectedLabel(Context context) {
-        return selectedKey(context).isEmpty() ? SYSTEM : preferences(context).getString("label", "蜂窝通话卡");
+        return selectedKey(context).isEmpty()
+                ? SYSTEM
+                : preferences(context).getString("label", "蜂窝通话卡");
     }
+
     public static void select(Context context, Account account) {
-        preferences(context).edit().putString("key", account.key()).putString("label", account.label()).apply();
+        preferences(context)
+                .edit()
+                .putString("key", account.key())
+                .putString("label", account.label())
+                .apply();
     }
+
     public static void followSystem(Context context) {
         preferences(context).edit().putString("key", "").putString("label", SYSTEM).apply();
     }
+
     public static Bundle dialExtras(Context context) {
         return dialExtras(context, "");
     }
@@ -253,6 +338,4 @@ public final class DefaultCallAccount {
         }
         throw new IllegalStateException("所选通话卡已关闭或移除，请重新选择");
     }
-
-
 }

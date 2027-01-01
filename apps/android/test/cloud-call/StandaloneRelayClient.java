@@ -1,6 +1,7 @@
 package com.airsim.phonecontrol;
 
 import org.json.JSONObject;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -8,8 +9,11 @@ import java.util.List;
 final class StandaloneRelayClient {
     boolean failCallState;
     final List<JSONObject> states = new ArrayList<>();
-    JSONObject postJSON(JSONObject registration, String path, JSONObject payload, int timeout) throws Exception {
-        if (failCallState && path.endsWith("/events/call-state")) throw new java.io.IOException("synthetic relay failure");
+
+    JSONObject postJSON(JSONObject registration, String path, JSONObject payload, int timeout)
+            throws Exception {
+        if (failCallState && path.endsWith("/events/call-state"))
+            throw new java.io.IOException("synthetic relay failure");
         if (path.equals("/v2/events/call-state")) states.add(new JSONObject(payload.toString()));
         return new JSONObject();
     }

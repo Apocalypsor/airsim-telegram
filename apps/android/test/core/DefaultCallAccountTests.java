@@ -1,15 +1,16 @@
 package com.airsim.phonecontrol;
 
 import android.Manifest;
-import android.content.Context;
 import android.content.ComponentName;
+import android.content.Context;
 import android.os.Build;
 import android.telecom.PhoneAccount;
 import android.telecom.PhoneAccountHandle;
 import android.telecom.TelecomManager;
-import android.telephony.TelephonyManager;
-import android.telephony.SubscriptionManager;
 import android.telephony.SubscriptionInfo;
+import android.telephony.SubscriptionManager;
+import android.telephony.TelephonyManager;
+
 import java.util.List;
 
 public final class DefaultCallAccountTests {
@@ -35,9 +36,14 @@ public final class DefaultCallAccountTests {
         PhoneAccountHandle one = handle("opaque-one"), two = handle("opaque-two");
         TelecomManager telecom = telecom(one, two);
         Context context = context(telecom);
-        context.setSystemService(TelephonyManager.class, new TelephonyManager() {
-            @Override public int getSubscriptionId(PhoneAccountHandle h) { return h.equals(two) ? 9 : 42; }
-        });
+        context.setSystemService(
+                TelephonyManager.class,
+                new TelephonyManager() {
+                    @Override
+                    public int getSubscriptionId(PhoneAccountHandle h) {
+                        return h.equals(two) ? 9 : 42;
+                    }
+                });
         // Models Redmi: exact subscription is readable, SubscriptionInfo is absent.
         context.setSystemService(SubscriptionManager.class, new SubscriptionManager());
         var original = DefaultCallAccount.snapshot(context).accounts();
@@ -46,7 +52,9 @@ public final class DefaultCallAccountTests {
         try {
             DefaultCallAccount.setMetadataResolver(k -> {
                 requests.add(k);
-                return k.equals(key) ? new DefaultCallAccount.SIMMetadata(9, 1, "Carrier", false, true) : null;
+                return k.equals(key)
+                        ? new DefaultCallAccount.SIMMetadata(9, 1, "Carrier", false, true)
+                        : null;
             });
             var result = DefaultCallAccount.snapshot(context).accounts();
             assertEquals(-1, result.get(0).slotIndex());
@@ -57,21 +65,34 @@ public final class DefaultCallAccountTests {
             assertEquals("", result.get(1).number()); // no number permission bypass
             telecom.enabled = List.of(two, one);
             assertEquals(1, DefaultCallAccount.snapshot(context).accounts().get(0).slotIndex());
-            assertEquals(two, DefaultCallAccount.dialExtras(context, key).getParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE));
-            for (var invalid : List.of(new DefaultCallAccount.SIMMetadata(73, 1, "", false, false),
-                    new DefaultCallAccount.SIMMetadata(9, -1, "", false, false),
-                    new DefaultCallAccount.SIMMetadata(9, 8, "", false, false))) {
+            assertEquals(
+                    two,
+                    DefaultCallAccount.dialExtras(context, key)
+                            .getParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE));
+            for (var invalid :
+                    List.of(
+                            new DefaultCallAccount.SIMMetadata(73, 1, "", false, false),
+                            new DefaultCallAccount.SIMMetadata(9, -1, "", false, false),
+                            new DefaultCallAccount.SIMMetadata(9, 8, "", false, false))) {
                 DefaultCallAccount.setMetadataResolver(k -> invalid);
-                assertEquals(-1, DefaultCallAccount.snapshot(context).accounts().get(0).slotIndex());
+                assertEquals(
+                        -1, DefaultCallAccount.snapshot(context).accounts().get(0).slotIndex());
             }
-            DefaultCallAccount.setMetadataResolver(k -> { throw new IllegalStateException("service unavailable"); });
+            DefaultCallAccount.setMetadataResolver(k -> {
+                throw new IllegalStateException("service unavailable");
+            });
             assertEquals(-1, DefaultCallAccount.snapshot(context).accounts().get(0).slotIndex());
             context.revoke(Manifest.permission.READ_PHONE_STATE);
             requests.clear();
-            DefaultCallAccount.setMetadataResolver(k -> { requests.add(k); return null; });
+            DefaultCallAccount.setMetadataResolver(k -> {
+                requests.add(k);
+                return null;
+            });
             assertTrue(DefaultCallAccount.snapshot(context).accounts().isEmpty());
             assertTrue(requests.isEmpty());
-        } finally { DefaultCallAccount.setMetadataResolver(null); }
+        } finally {
+            DefaultCallAccount.setMetadataResolver(null);
+        }
     }
 
     private static Context context(TelecomManager telecom) {
@@ -88,8 +109,12 @@ public final class DefaultCallAccountTests {
     private static TelecomManager telecom(PhoneAccountHandle... handles) {
         TelecomManager telecom = new TelecomManager();
         for (PhoneAccountHandle handle : handles) {
-            telecom.accounts.put(handle, new PhoneAccount(handle, "Carrier " + handle.getId(),
-                    PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION));
+            telecom.accounts.put(
+                    handle,
+                    new PhoneAccount(
+                            handle,
+                            "Carrier " + handle.getId(),
+                            PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION));
         }
         telecom.enabled = List.of(handles);
         return telecom;
@@ -97,8 +122,9 @@ public final class DefaultCallAccountTests {
 
     private static void followsSystemWithoutPhoneStatePermission() {
         Context context = new Context();
-        assertTrue(!DefaultCallAccount.dialExtras(context).containsKey(
-                TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE));
+        assertTrue(
+                !DefaultCallAccount.dialExtras(context)
+                        .containsKey(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE));
     }
 
     private static void choosesExactAccountAndPersistsAcrossReload() {
@@ -107,17 +133,22 @@ public final class DefaultCallAccountTests {
         assertEquals(2, DefaultCallAccount.snapshot(context).accounts().size());
         var selected = DefaultCallAccount.snapshot(context).accounts().get(1);
         DefaultCallAccount.select(context, selected);
-        assertEquals(sim2, DefaultCallAccount.dialExtras(context).getParcelable(
-                TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE));
+        assertEquals(
+                sim2,
+                DefaultCallAccount.dialExtras(context)
+                        .getParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE));
         // A new Context representing a restarted process reads the same storage.
         Context reopened = context.reopen();
         assertEquals(selected.key(), DefaultCallAccount.selectedKey(reopened));
-        assertEquals(sim2, DefaultCallAccount.dialExtras(reopened).getParcelable(
-                TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE));
+        assertEquals(
+                sim2,
+                DefaultCallAccount.dialExtras(reopened)
+                        .getParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE));
         DefaultCallAccount.followSystem(reopened);
         assertEquals("", DefaultCallAccount.selectedKey(context));
-        assertTrue(!DefaultCallAccount.dialExtras(context).containsKey(
-                TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE));
+        assertTrue(
+                !DefaultCallAccount.dialExtras(context)
+                        .containsKey(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE));
     }
 
     private static void missingAccountAndRevokedPermissionNeverFallBack() {
@@ -132,12 +163,15 @@ public final class DefaultCallAccountTests {
         assertFails(() -> DefaultCallAccount.dialExtras(context));
         assertTrue(!DefaultCallAccount.snapshot(context).error().isEmpty());
         DefaultCallAccount.followSystem(context);
-        assertTrue(!DefaultCallAccount.dialExtras(context).containsKey(
-                TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE));
+        assertTrue(
+                !DefaultCallAccount.dialExtras(context)
+                        .containsKey(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE));
     }
 
     private static void onlyEnabledSimCallingAccountsAreOffered() {
-        PhoneAccountHandle sim = handle("sim"), voip = handle("voip"), disabled = handle("disabled");
+        PhoneAccountHandle sim = handle("sim"),
+                voip = handle("voip"),
+                disabled = handle("disabled");
         TelecomManager telecom = telecom(sim, voip, disabled);
         telecom.accounts.put(voip, new PhoneAccount(voip, "VoIP", 0));
         telecom.enabled = List.of(sim, voip);
@@ -151,19 +185,27 @@ public final class DefaultCallAccountTests {
         TelecomManager telecom = telecom(sim1, sim2);
         Context context = context(telecom);
         DefaultCallAccount.select(context, DefaultCallAccount.snapshot(context).accounts().get(1));
-        assertTrue(CallRepository.execute(context,
-                new AgentCommand("local-or-cloud", "dial", "", "10010")).success);
-        assertEquals(sim2, telecom.lastExtras.getParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE));
+        assertTrue(
+                CallRepository.execute(
+                                context, new AgentCommand("local-or-cloud", "dial", "", "10010"))
+                        .success);
+        assertEquals(
+                sim2, telecom.lastExtras.getParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE));
         int invoked = telecom.dialCount;
         telecom.enabled = List.of(sim1);
-        assertTrue(!CallRepository.execute(context,
-                new AgentCommand("missing-sim", "dial", "", "10010")).success);
+        assertTrue(
+                !CallRepository.execute(
+                                context, new AgentCommand("missing-sim", "dial", "", "10010"))
+                        .success);
         assertEquals(invoked, telecom.dialCount);
     }
 
     private static void assertFails(Runnable operation) {
-        try { operation.run(); }
-        catch (IllegalStateException expected) { return; }
+        try {
+            operation.run();
+        } catch (IllegalStateException expected) {
+            return;
+        }
         throw new AssertionError("A selected unavailable SIM must not fall back");
     }
 
@@ -184,17 +226,23 @@ public final class DefaultCallAccountTests {
         assertEquals("", withoutNumber.number());
         assertEquals(0, subscriptions.numberReadCount);
         context.grant(Manifest.permission.READ_PHONE_NUMBERS);
-        assertEquals("+10000000000", DefaultCallAccount.snapshot(context).accounts().get(0).number());
-        context.setSystemService(SubscriptionManager.class, new SubscriptionManager() {
-            @Override public SubscriptionInfo getActiveSubscriptionInfo(int id) {
-                throw new SecurityException("metadata denied");
-            }
-        });
+        assertEquals(
+                "+10000000000", DefaultCallAccount.snapshot(context).accounts().get(0).number());
+        context.setSystemService(
+                SubscriptionManager.class,
+                new SubscriptionManager() {
+                    @Override
+                    public SubscriptionInfo getActiveSubscriptionInfo(int id) {
+                        throw new SecurityException("metadata denied");
+                    }
+                });
         var fallback = DefaultCallAccount.snapshot(context);
         assertEquals(1, fallback.accounts().size());
         assertEquals("", fallback.error());
         DefaultCallAccount.select(context, fallback.accounts().get(0));
-        assertTrue(DefaultCallAccount.dialExtras(context).containsKey(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE));
+        assertTrue(
+                DefaultCallAccount.dialExtras(context)
+                        .containsKey(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE));
     }
 
     private static void android29UsesSupportedSubscriptionLookup() {
@@ -216,66 +264,131 @@ public final class DefaultCallAccountTests {
             assertEquals("+10000000001", account.number());
             assertEquals(0, telephony.modernLookupCount);
             assertEquals(0, subscriptions.numberReadCount);
-        } finally { Build.VERSION.SDK_INT = version; }
+        } finally {
+            Build.VERSION.SDK_INT = version;
+        }
     }
 
     private static void modernLookupFallsBackOnlyToExactAccount() {
         int version = Build.VERSION.SDK_INT;
         try {
             Build.VERSION.SDK_INT = 31;
-            PhoneAccountHandle one = handle("opaque-one"), two = handle("opaque-two"), missing = handle("7");
+            PhoneAccountHandle one = handle("opaque-one"),
+                    two = handle("opaque-two"),
+                    missing = handle("7");
             Context context = context(telecom(one, two, missing));
-            context.setSystemService(TelephonyManager.class, new TelephonyManager() {
-                @Override public int getSubscriptionId(PhoneAccountHandle handle) {
-                    if (handle.equals(one)) throw new IllegalStateException("OEM lookup unavailable");
-                    return -1;
-                }
-                @Override public TelephonyManager createForPhoneAccountHandle(PhoneAccountHandle handle) {
-                    if (handle.equals(missing)) return null;
-                    TelephonyManager scoped = new TelephonyManager();
-                    scoped.subscriptionId = handle.equals(one) ? 42 : 73;
-                    return scoped;
-                }
-            });
+            context.setSystemService(
+                    TelephonyManager.class,
+                    new TelephonyManager() {
+                        @Override
+                        public int getSubscriptionId(PhoneAccountHandle handle) {
+                            if (handle.equals(one))
+                                throw new IllegalStateException("OEM lookup unavailable");
+                            return -1;
+                        }
+
+                        @Override
+                        public TelephonyManager createForPhoneAccountHandle(
+                                PhoneAccountHandle handle) {
+                            if (handle.equals(missing)) return null;
+                            TelephonyManager scoped = new TelephonyManager();
+                            scoped.subscriptionId = handle.equals(one) ? 42 : 73;
+                            return scoped;
+                        }
+                    });
             var accounts = DefaultCallAccount.snapshot(context).accounts();
             assertEquals(42, accounts.get(0).subscriptionId());
             assertEquals(73, accounts.get(1).subscriptionId());
             assertEquals(-1, accounts.get(2).subscriptionId());
-            context.setSystemService(TelephonyManager.class, new TelephonyManager() {
-                @Override public int getSubscriptionId(PhoneAccountHandle handle) { throw new SecurityException("denied"); }
-                @Override public TelephonyManager createForPhoneAccountHandle(PhoneAccountHandle handle) { throw new SecurityException("denied"); }
-            });
-            assertEquals(-1, DefaultCallAccount.snapshot(context).accounts().get(0).subscriptionId());
-        } finally { Build.VERSION.SDK_INT = version; }
+            context.setSystemService(
+                    TelephonyManager.class,
+                    new TelephonyManager() {
+                        @Override
+                        public int getSubscriptionId(PhoneAccountHandle handle) {
+                            throw new SecurityException("denied");
+                        }
+
+                        @Override
+                        public TelephonyManager createForPhoneAccountHandle(
+                                PhoneAccountHandle handle) {
+                            throw new SecurityException("denied");
+                        }
+                    });
+            assertEquals(
+                    -1, DefaultCallAccount.snapshot(context).accounts().get(0).subscriptionId());
+        } finally {
+            Build.VERSION.SDK_INT = version;
+        }
     }
 
     private static void smsSelectionDistinguishesMissingAndUnmapped() {
         PhoneAccountHandle one = handle("one"), two = handle("two");
-        var snapshot = new DefaultCallAccount.Snapshot(List.of(
-                new DefaultCallAccount.Account("one", "SIM 1", "", one, 0, 42, "", false, false, false),
-                new DefaultCallAccount.Account("two", "SIM 2", "", two, 1, 73, "", false, false, false)), "");
+        var snapshot =
+                new DefaultCallAccount.Snapshot(
+                        List.of(
+                                new DefaultCallAccount.Account(
+                                        "one", "SIM 1", "", one, 0, 42, "", false, false, false),
+                                new DefaultCallAccount.Account(
+                                        "two", "SIM 2", "", two, 1, 73, "", false, false, false)),
+                        "");
         assertEquals(73, DefaultCallAccount.smsSubscription(snapshot, "two"));
         assertEquals(42, DefaultCallAccount.smsSubscription(snapshot, "one"));
-        try { DefaultCallAccount.smsSubscription(snapshot, "removed"); throw new AssertionError("missing accepted"); }
-        catch (IllegalStateException e) { assertTrue(e.getMessage().contains("移除")); }
-        var unmapped = new DefaultCallAccount.Snapshot(List.of(
-                new DefaultCallAccount.Account("two", "SIM 2", "", two)), "");
-        try { DefaultCallAccount.smsSubscription(unmapped, "two"); throw new AssertionError("unmapped accepted"); }
-        catch (IllegalStateException e) { assertTrue(e.getMessage().contains("仍存在")); }
-        try { DefaultCallAccount.smsSubscription(new DefaultCallAccount.Snapshot(List.of(), "权限不可用"), "two");
-            throw new AssertionError("permission denied accepted"); }
-        catch (IllegalStateException e) { assertEquals("权限不可用", e.getMessage()); }
+        try {
+            DefaultCallAccount.smsSubscription(snapshot, "removed");
+            throw new AssertionError("missing accepted");
+        } catch (IllegalStateException e) {
+            assertTrue(e.getMessage().contains("移除"));
+        }
+        var unmapped =
+                new DefaultCallAccount.Snapshot(
+                        List.of(new DefaultCallAccount.Account("two", "SIM 2", "", two)), "");
+        try {
+            DefaultCallAccount.smsSubscription(unmapped, "two");
+            throw new AssertionError("unmapped accepted");
+        } catch (IllegalStateException e) {
+            assertTrue(e.getMessage().contains("仍存在"));
+        }
+        try {
+            DefaultCallAccount.smsSubscription(
+                    new DefaultCallAccount.Snapshot(List.of(), "权限不可用"), "two");
+            throw new AssertionError("permission denied accepted");
+        } catch (IllegalStateException e) {
+            assertEquals("权限不可用", e.getMessage());
+        }
     }
 
     private static void smsRejectsAmbiguousOrDefaultRoutes() {
-        var a = new DefaultCallAccount.Account("a", "SIM 1", "", handle("a"), 0, 0, "", false, false, false);
-        var b = new DefaultCallAccount.Account("b", "SIM 2", "", handle("b"), 1, 0, "", false, false, false);
-        var marker = new DefaultCallAccount.Account("default", "SIM", "", handle("default"), 0,
-                Integer.MAX_VALUE, "", false, false, false);
-        assertEquals(0, DefaultCallAccount.smsSubscription(new DefaultCallAccount.Snapshot(List.of(a), ""), "a"));
-        assertFails(() -> DefaultCallAccount.smsSubscription(new DefaultCallAccount.Snapshot(List.of(a, b), ""), "b"));
-        assertFails(() -> DefaultCallAccount.smsSubscription(new DefaultCallAccount.Snapshot(List.of(a, a), ""), "a"));
-        assertFails(() -> DefaultCallAccount.smsSubscription(new DefaultCallAccount.Snapshot(List.of(marker), ""), "default"));
+        var a =
+                new DefaultCallAccount.Account(
+                        "a", "SIM 1", "", handle("a"), 0, 0, "", false, false, false);
+        var b =
+                new DefaultCallAccount.Account(
+                        "b", "SIM 2", "", handle("b"), 1, 0, "", false, false, false);
+        var marker =
+                new DefaultCallAccount.Account(
+                        "default",
+                        "SIM",
+                        "",
+                        handle("default"),
+                        0,
+                        Integer.MAX_VALUE,
+                        "",
+                        false,
+                        false,
+                        false);
+        assertEquals(
+                0,
+                DefaultCallAccount.smsSubscription(
+                        new DefaultCallAccount.Snapshot(List.of(a), ""), "a"));
+        assertFails(() ->
+                DefaultCallAccount.smsSubscription(
+                        new DefaultCallAccount.Snapshot(List.of(a, b), ""), "b"));
+        assertFails(() ->
+                DefaultCallAccount.smsSubscription(
+                        new DefaultCallAccount.Snapshot(List.of(a, a), ""), "a"));
+        assertFails(() ->
+                DefaultCallAccount.smsSubscription(
+                        new DefaultCallAccount.Snapshot(List.of(marker), ""), "default"));
         var context = context(telecom(handle("opaque")));
         var telephony = new TelephonyManager();
         context.setSystemService(TelephonyManager.class, telephony);
@@ -311,7 +424,9 @@ public final class DefaultCallAccountTests {
             requested.clear();
             assertTrue(!DefaultCallAccount.snapshot(context).error().isEmpty());
             assertTrue(requested.isEmpty());
-        } finally { DefaultCallAccount.setSubscriptionResolver(null); }
+        } finally {
+            DefaultCallAccount.setSubscriptionResolver(null);
+        }
     }
 
     private static void supportsMoreThanTwoAccountsAndKeepsIdentityAcrossReordering() {
@@ -321,20 +436,40 @@ public final class DefaultCallAccountTests {
         assertEquals(3, DefaultCallAccount.snapshot(context).accounts().size());
         DefaultCallAccount.select(context, DefaultCallAccount.snapshot(context).accounts().get(2));
         telecom.enabled = List.of(three, one, two);
-        assertEquals(three, DefaultCallAccount.dialExtras(context).getParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE));
+        assertEquals(
+                three,
+                DefaultCallAccount.dialExtras(context)
+                        .getParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE));
     }
 
     private static void telecomNumbersSurviveSubscriptionFailureWithoutCrossingAccounts() {
         PhoneAccountHandle one = handle("opaque-one"), two = handle("opaque-two");
         TelecomManager telecom = telecom(one, two);
-        telecom.accounts.put(one, new PhoneAccount(one, "SIM 1", PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION,
-                android.net.Uri.parse("tel:+10000000001"), null));
-        telecom.accounts.put(two, new PhoneAccount(two, "SIM 2", PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION,
-                android.net.Uri.parse("tel:+10000000002"), android.net.Uri.parse("tel:+10000000003")));
+        telecom.accounts.put(
+                one,
+                new PhoneAccount(
+                        one,
+                        "SIM 1",
+                        PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION,
+                        android.net.Uri.parse("tel:+10000000001"),
+                        null));
+        telecom.accounts.put(
+                two,
+                new PhoneAccount(
+                        two,
+                        "SIM 2",
+                        PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION,
+                        android.net.Uri.parse("tel:+10000000002"),
+                        android.net.Uri.parse("tel:+10000000003")));
         Context context = context(telecom);
-        context.setSystemService(TelephonyManager.class, new TelephonyManager() {
-            @Override public int getSubscriptionId(PhoneAccountHandle handle) { throw new IllegalStateException("OEM service unavailable"); }
-        });
+        context.setSystemService(
+                TelephonyManager.class,
+                new TelephonyManager() {
+                    @Override
+                    public int getSubscriptionId(PhoneAccountHandle handle) {
+                        throw new IllegalStateException("OEM service unavailable");
+                    }
+                });
         var denied = DefaultCallAccount.snapshot(context);
         assertEquals("", denied.accounts().get(0).number());
         assertEquals("", denied.accounts().get(1).number());
@@ -345,17 +480,27 @@ public final class DefaultCallAccountTests {
         assertEquals(-1, snapshot.accounts().get(0).subscriptionId());
         assertEquals(-1, snapshot.accounts().get(1).slotIndex());
         telecom.enabled = List.of(two, one);
-        assertEquals("+10000000003", DefaultCallAccount.snapshot(context).accounts().get(0).number());
-        telecom.accounts.put(two, new PhoneAccount(two, "SIM 2", PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION,
-                android.net.Uri.parse("sip:someone@example.invalid"), android.net.Uri.parse("tel:")));
+        assertEquals(
+                "+10000000003", DefaultCallAccount.snapshot(context).accounts().get(0).number());
+        telecom.accounts.put(
+                two,
+                new PhoneAccount(
+                        two,
+                        "SIM 2",
+                        PhoneAccount.CAPABILITY_SIM_SUBSCRIPTION,
+                        android.net.Uri.parse("sip:someone@example.invalid"),
+                        android.net.Uri.parse("tel:")));
         assertEquals("", DefaultCallAccount.snapshot(context).accounts().get(0).number());
         context.revoke(Manifest.permission.READ_PHONE_NUMBERS);
         assertEquals("", DefaultCallAccount.snapshot(context).accounts().get(1).number());
     }
+
     private static void assertTrue(boolean value) {
         if (!value) throw new AssertionError("expected true");
     }
+
     private static void assertEquals(Object expected, Object actual) {
-        if (!java.util.Objects.equals(expected, actual)) throw new AssertionError("account selection mismatch");
+        if (!java.util.Objects.equals(expected, actual))
+            throw new AssertionError("account selection mismatch");
     }
 }

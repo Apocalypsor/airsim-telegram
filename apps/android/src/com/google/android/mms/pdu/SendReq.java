@@ -54,13 +54,12 @@ public class SendReq extends MultimediaMessagePdu {
      * @param from the from value
      * @param mmsVersion current viersion of mms
      * @param transactionId the transaction-id value
-     * @throws InvalidHeaderValueException if parameters are invalid.
-     *         NullPointerException if contentType, form or transactionId is null.
+     * @throws InvalidHeaderValueException if parameters are invalid. NullPointerException if
+     *     contentType, form or transactionId is null.
      */
-    public SendReq(byte[] contentType,
-                   EncodedStringValue from,
-                   int mmsVersion,
-                   byte[] transactionId) throws InvalidHeaderValueException {
+    public SendReq(
+            byte[] contentType, EncodedStringValue from, int mmsVersion, byte[] transactionId)
+            throws InvalidHeaderValueException {
         super();
         setMessageType(PduHeaders.MESSAGE_TYPE_SEND_REQ);
         setContentType(contentType);
@@ -187,8 +186,8 @@ public class SendReq extends MultimediaMessagePdu {
     /**
      * Get X-Mms-Expiry value.
      *
-     * Expiry-value = Value-length
-     *      (Absolute-token Date-value | Relative-token Delta-seconds-value)
+     * <p>Expiry-value = Value-length (Absolute-token Date-value | Relative-token
+     * Delta-seconds-value)
      *
      * @return the value
      */
@@ -208,7 +207,7 @@ public class SendReq extends MultimediaMessagePdu {
     /**
      * Get X-Mms-MessageSize value.
      *
-     * Expiry-value = size of message
+     * <p>Expiry-value = size of message
      *
      * @return the value
      */
@@ -226,8 +225,7 @@ public class SendReq extends MultimediaMessagePdu {
     }
 
     /**
-     * Get X-Mms-Message-Class value.
-     * Message-class-value = Class-identifier | Token-text
+     * Get X-Mms-Message-Class value. Message-class-value = Class-identifier | Token-text
      * Class-identifier = Personal | Advertisement | Informational | Auto
      *
      * @return the value

@@ -14,26 +14,42 @@ public final class CallNotificationActionReceiver extends BroadcastReceiver {
     private static final String ACTION_PREFIX = "com.airsim.phonecontrol.call.";
 
     static PendingIntent pendingIntent(Context context, String callId, String action) {
-        Intent intent = new Intent(context, CallNotificationActionReceiver.class)
-                .setAction(ACTION_PREFIX + action)
-                .setData(Uri.parse("airsim-call://action/" + Uri.encode(callId) + "/" + action))
-                .putExtra(EXTRA_CALL_ID, callId);
-        return PendingIntent.getBroadcast(context, 0, intent,
+        Intent intent =
+                new Intent(context, CallNotificationActionReceiver.class)
+                        .setAction(ACTION_PREFIX + action)
+                        .setData(
+                                Uri.parse(
+                                        "airsim-call://action/"
+                                                + Uri.encode(callId)
+                                                + "/"
+                                                + action))
+                        .putExtra(EXTRA_CALL_ID, callId);
+        return PendingIntent.getBroadcast(
+                context,
+                0,
+                intent,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     static PendingIntent switchSimIntent(Context context) {
-        Intent intent = new Intent(context, CallNotificationActionReceiver.class)
-                .setAction(ACTION_PREFIX + "switch_sim")
-                .setData(Uri.parse("airsim-call://action/switch_sim"));
-        return PendingIntent.getBroadcast(context, 2, intent,
+        Intent intent =
+                new Intent(context, CallNotificationActionReceiver.class)
+                        .setAction(ACTION_PREFIX + "switch_sim")
+                        .setData(Uri.parse("airsim-call://action/switch_sim"));
+        return PendingIntent.getBroadcast(
+                context,
+                2,
+                intent,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    @Override public void onReceive(Context context, Intent intent) {
+    @Override
+    public void onReceive(Context context, Intent intent) {
         String rawAction = intent == null ? "" : intent.getAction();
-        String action = rawAction != null && rawAction.startsWith(ACTION_PREFIX)
-                ? rawAction.substring(ACTION_PREFIX.length()) : "";
+        String action =
+                rawAction != null && rawAction.startsWith(ACTION_PREFIX)
+                        ? rawAction.substring(ACTION_PREFIX.length())
+                        : "";
         if ("switch_sim".equals(action)) {
             switchDefaultAccount(context);
             return;
@@ -43,23 +59,36 @@ public final class CallNotificationActionReceiver extends BroadcastReceiver {
         if (callId == null || callId.isEmpty() || CallRepository.state(callId) == -1) return;
         PendingResult pending = goAsync();
         Context application = context.getApplicationContext();
-        new Thread(() -> {
-            try {
-                CallRepository.ActionResult result = CallRepository.execute(
-                        application, new AgentCommand(UUID.randomUUID().toString(), action, callId, ""));
-                if (!result.success) BridgeLog.info("call_notification_action_failed action=" + action
-                        + " reason=" + DebugRedactor.sanitize(result.error));
-            } finally {
-                pending.finish();
-            }
-        }, "airsim-call-action").start();
+        new Thread(
+                        () -> {
+                            try {
+                                CallRepository.ActionResult result =
+                                        CallRepository.execute(
+                                                application,
+                                                new AgentCommand(
+                                                        UUID.randomUUID().toString(),
+                                                        action,
+                                                        callId,
+                                                        ""));
+                                if (!result.success)
+                                    BridgeLog.info(
+                                            "call_notification_action_failed action="
+                                                    + action
+                                                    + " reason="
+                                                    + DebugRedactor.sanitize(result.error));
+                            } finally {
+                                pending.finish();
+                            }
+                        },
+                        "airsim-call-action")
+                .start();
     }
 
     private static void switchDefaultAccount(Context context) {
         DefaultCallAccount.Snapshot snapshot = DefaultCallAccount.snapshot(context);
         if (!snapshot.error().isEmpty() || snapshot.accounts().size() < 2) {
-            BridgeNotification.notifyStatus(context, snapshot.error().isEmpty()
-                    ? "只有一张可通话 SIM" : snapshot.error());
+            BridgeNotification.notifyStatus(
+                    context, snapshot.error().isEmpty() ? "只有一张可通话 SIM" : snapshot.error());
             return;
         }
         String selected = DefaultCallAccount.selectedKey(context);
@@ -70,7 +99,8 @@ public final class CallNotificationActionReceiver extends BroadcastReceiver {
                 break;
             }
         }
-        DefaultCallAccount.Account next = snapshot.accounts().get((current + 1) % snapshot.accounts().size());
+        DefaultCallAccount.Account next =
+                snapshot.accounts().get((current + 1) % snapshot.accounts().size());
         DefaultCallAccount.select(context, next);
         BridgeNotification.notifyStatus(context, "默认通话卡：" + next.label());
         BridgeLog.info("default_call_account_switched label=" + next.label());

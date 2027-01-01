@@ -1,25 +1,22 @@
 package com.airsim.phonecontrol;
 
 /**
- * Decides when the embedded Agent must re-post its registration because the Relay
- * no longer knows this device (HTTP 401). The Agent only re-registers when its
- * registration content changes, so a device record deleted on the Relay would
- * otherwise stay unauthorized until the process restarts.
+ * Decides when the embedded Agent must re-post its registration because the Relay no longer knows
+ * this device (HTTP 401). The Agent only re-registers when its registration content changes, so a
+ * device record deleted on the Relay would otherwise stay unauthorized until the process restarts.
  *
- * Only 401 counts; 429, 5xx and network errors keep their existing retry paths.
- * Re-registration backs off (1, 2, 4 … minutes, capped at one hour) so a Relay
- * that deliberately rejects this device is not hammered. A 401 inside the
- * back-off window is dropped, not queued: unauthorized calls keep recurring
- * while the device is unknown.
+ * <p>Only 401 counts; 429, 5xx and network errors keep their existing retry paths. Re-registration
+ * backs off (1, 2, 4 … minutes, capped at one hour) so a Relay that deliberately rejects this
+ * device is not hammered. A 401 inside the back-off window is dropped, not queued: unauthorized
+ * calls keep recurring while the device is unknown.
  *
- * The back-off resets when a heartbeat authenticates and no channel has reported
- * 401 since the last re-registration. The Relay authenticates heartbeats and the
- * other endpoints (command polls and completions, SMS posts, the command socket)
- * along different paths, so a heartbeat success alone does not prove the device
- * is fully known again.
+ * <p>The back-off resets when a heartbeat authenticates and no channel has reported 401 since the
+ * last re-registration. The Relay authenticates heartbeats and the other endpoints (command polls
+ * and completions, SMS posts, the command socket) along different paths, so a heartbeat success
+ * alone does not prove the device is fully known again.
  *
- * A 401 on the registration itself means the phone was unbound on the server. The
- * Agent then stays quiet and only asks again at the back-off windows.
+ * <p>A 401 on the registration itself means the phone was unbound on the server. The Agent then
+ * stays quiet and only asks again at the back-off windows.
  */
 final class RelayRegistrationRecovery {
     static final long INITIAL_DELAY_MILLIS = 60_000L;
@@ -32,8 +29,13 @@ final class RelayRegistrationRecovery {
     private long lastResyncAt = Long.MIN_VALUE;
     private String revokedKey;
 
-    /** The server refused these credentials ({@link RelayRegistrationPayload#syncKey}) at registration. */
-    synchronized void onRegistrationRefused(String key) { revokedKey = key; }
+    /**
+     * The server refused these credentials ({@link RelayRegistrationPayload#syncKey}) at
+     * registration.
+     */
+    synchronized void onRegistrationRefused(String key) {
+        revokedKey = key;
+    }
 
     /** Accepted credentials start over: an old 401 must not slow down a new binding. */
     synchronized void onRegistered() {
@@ -46,7 +48,9 @@ final class RelayRegistrationRecovery {
     }
 
     /** False again as soon as the phone is bound with other credentials. */
-    synchronized boolean revoked(String key) { return key.equals(revokedKey); }
+    synchronized boolean revoked(String key) {
+        return key.equals(revokedKey);
+    }
 
     synchronized void onFailure(Throwable error, long nowMillis) {
         if (!(error instanceof RelayHTTPException http) || http.statusCode() != 401) return;

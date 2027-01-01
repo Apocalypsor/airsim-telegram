@@ -10,8 +10,10 @@ final class NotificationUpdateGate {
     private long lastPublishedAt;
 
     boolean shouldPublish(String detail, long now) {
-        return !hasPublished || !Objects.equals(lastDetail, detail)
-                || now < lastPublishedAt || now - lastPublishedAt >= REFRESH_MILLIS;
+        return !hasPublished
+                || !Objects.equals(lastDetail, detail)
+                || now < lastPublishedAt
+                || now - lastPublishedAt >= REFRESH_MILLIS;
     }
 
     void published(String detail, long now) {

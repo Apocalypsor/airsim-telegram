@@ -2,7 +2,8 @@ package com.airsim.phonecontrol;
 
 /** Tracks whether a remote PCM owner has actually completed its handshake. */
 public final class RemoteAudioSessionRegistry {
-    private static final java.util.Set<Object> cloud = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    private static final java.util.Set<Object> cloud =
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
     private RemoteAudioSessionRegistry() {}
 
@@ -24,7 +25,9 @@ public final class RemoteAudioSessionRegistry {
         return "cloud_sessions=" + cloud.size();
     }
 
-    public static synchronized boolean active() { return !cloud.isEmpty(); }
+    public static synchronized boolean active() {
+        return !cloud.isEmpty();
+    }
 
     public static void ownCall(Object owner, String confirmedCall) {
         RemoteCallAudioScope.SHARED.bind(owner, confirmedCall);
@@ -42,7 +45,11 @@ public final class RemoteAudioSessionRegistry {
         return RemoteCallAudioScope.SHARED.ownsCall(callID);
     }
 
-    static synchronized boolean ownsCall(java.util.List<String> calls) { return active() && RemoteCallAudioScope.SHARED.owns(calls); }
+    static synchronized boolean ownsCall(java.util.List<String> calls) {
+        return active() && RemoteCallAudioScope.SHARED.owns(calls);
+    }
 
-    static synchronized void resetForTests() { cloud.clear(); }
+    static synchronized void resetForTests() {
+        cloud.clear();
+    }
 }

@@ -33,7 +33,10 @@ final class SMSConfirmation {
     Outcome await(long timeoutMillis) throws InterruptedException {
         boolean complete = resolved.await(timeoutMillis, TimeUnit.MILLISECONDS);
         synchronized (this) {
-            return new Outcome(complete, complete && !failed, firstErrorCode,
+            return new Outcome(
+                    complete,
+                    complete && !failed,
+                    firstErrorCode,
                     received.length - (int) pending.getCount());
         }
     }

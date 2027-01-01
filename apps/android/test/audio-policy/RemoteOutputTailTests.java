@@ -21,5 +21,8 @@ public final class RemoteOutputTailTests {
         check(!tail.update("a", true, false, 2), "service destruction ends it");
         System.out.println("RemoteOutputTailTests passed");
     }
-    private static void check(boolean ok, String label) { if (!ok) throw new AssertionError(label); }
+
+    private static void check(boolean ok, String label) {
+        if (!ok) throw new AssertionError(label);
+    }
 }

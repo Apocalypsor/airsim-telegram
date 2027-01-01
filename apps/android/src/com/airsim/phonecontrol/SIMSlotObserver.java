@@ -19,9 +19,13 @@ final class SIMSlotObserver {
         SubscriptionManager subscriptions = context.getSystemService(SubscriptionManager.class);
         if (subscriptions == null) return;
         manager = subscriptions;
-        listener = new SubscriptionManager.OnSubscriptionsChangedListener() {
-            @Override public void onSubscriptionsChanged() { onChange.run(); }
-        };
+        listener =
+                new SubscriptionManager.OnSubscriptionsChangedListener() {
+                    @Override
+                    public void onSubscriptionsChanged() {
+                        onChange.run();
+                    }
+                };
         if (Build.VERSION.SDK_INT >= 30) {
             subscriptions.addOnSubscriptionsChangedListener(context.getMainExecutor(), listener);
         } else {

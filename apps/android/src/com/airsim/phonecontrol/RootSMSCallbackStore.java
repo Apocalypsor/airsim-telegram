@@ -6,6 +6,7 @@ import java.util.UUID;
 /** In-memory, single-use capabilities. Never stores a phone number or SMS body. */
 final class RootSMSCallbackStore<T> {
     private record Entry<T>(T value, long expiresAt) {}
+
     private final HashMap<String, Entry<T>> entries = new HashMap<>();
 
     synchronized String register(T value, long now) {
@@ -19,9 +20,12 @@ final class RootSMSCallbackStore<T> {
     synchronized T claim(int callerUid, String token, long now) {
         if (callerUid != 0) throw new SecurityException("root required");
         Entry<T> entry = entries.remove(token);
-        if (entry == null || entry.expiresAt <= now) throw new IllegalStateException("sms_attempt_unavailable");
+        if (entry == null || entry.expiresAt <= now)
+            throw new IllegalStateException("sms_attempt_unavailable");
         return entry.value;
     }
 
-    synchronized void revoke(String token) { entries.remove(token); }
+    synchronized void revoke(String token) {
+        entries.remove(token);
+    }
 }

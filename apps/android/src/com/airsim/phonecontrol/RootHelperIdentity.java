@@ -12,14 +12,21 @@ final class RootHelperIdentity {
     }
 
     static boolean isLegacyHelper(String commandLine, String packageName, String cachePath) {
-        if (commandLine == null || packageName == null || packageName.isEmpty() || cachePath == null) return false;
+        if (commandLine == null
+                || packageName == null
+                || packageName.isEmpty()
+                || cachePath == null) return false;
         String[] args = commandLine.split("\0");
         // app_process /system/bin RootBridgeMain package port token-file, no owner fields.
-        if (args.length != 6 || !(args[0].equals("app_process") || args[0].endsWith("/app_process"))
+        if (args.length != 6
+                || !(args[0].equals("app_process") || args[0].endsWith("/app_process"))
                 || !args[1].equals("/system/bin")
-                || !args[2].equals("com.airsim.phonecontrol.RootBridgeMain") || !args[3].equals(packageName)
+                || !args[2].equals("com.airsim.phonecontrol.RootBridgeMain")
+                || !args[3].equals(packageName)
                 || !args[4].matches("[0-9]{1,5}")) return false;
-        return args[5].startsWith(cachePath + "/root-bridge-") && args[5].endsWith(".token")
-                && args[5].substring((cachePath + "/root-bridge-").length()).matches("[a-fA-F0-9-]+\\.token");
+        return args[5].startsWith(cachePath + "/root-bridge-")
+                && args[5].endsWith(".token")
+                && args[5].substring((cachePath + "/root-bridge-").length())
+                        .matches("[a-fA-F0-9-]+\\.token");
     }
 }

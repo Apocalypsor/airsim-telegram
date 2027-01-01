@@ -9,12 +9,30 @@ public class Intent {
     public static final int FLAG_ACTIVITY_SINGLE_TOP = 0x20000000;
 
     public Intent(Context context, Class<?> type) {}
-    public Intent(String action) { this.action = action; }
-    public String getAction() { return action; }
-    public Intent putExtra(String name, int value) { extras.put(name, value); return this; }
-    public int getIntExtra(String name, int fallback) {
-        Object value = extras.get(name); return value instanceof Integer ? (Integer)value : fallback;
+
+    public Intent(String action) {
+        this.action = action;
     }
-    public Intent addFlags(int flags) { return this; }
-    public Intent putExtra(String name, String value) { return this; }
+
+    public String getAction() {
+        return action;
+    }
+
+    public Intent putExtra(String name, int value) {
+        extras.put(name, value);
+        return this;
+    }
+
+    public int getIntExtra(String name, int fallback) {
+        Object value = extras.get(name);
+        return value instanceof Integer ? (Integer) value : fallback;
+    }
+
+    public Intent addFlags(int flags) {
+        return this;
+    }
+
+    public Intent putExtra(String name, String value) {
+        return this;
+    }
 }

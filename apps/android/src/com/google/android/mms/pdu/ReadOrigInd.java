@@ -21,10 +21,8 @@ import com.google.android.mms.InvalidHeaderValueException;
 
 public class ReadOrigInd extends GenericPdu {
     /**
-     * Empty constructor.
-     * Since the Pdu corresponding to this class is constructed
-     * by the Proxy-Relay server, this class is only instantiated
-     * by the Pdu Parser.
+     * Empty constructor. Since the Pdu corresponding to this class is constructed by the
+     * Proxy-Relay server, this class is only instantiated by the Pdu Parser.
      *
      * @throws InvalidHeaderValueException if error occurs.
      */
@@ -61,14 +59,13 @@ public class ReadOrigInd extends GenericPdu {
     }
 
     /**
-     * Get From value.
-     * From-value = Value-length
-     *      (Address-present-token Encoded-string-value | Insert-address-token)
+     * Get From value. From-value = Value-length (Address-present-token Encoded-string-value |
+     * Insert-address-token)
      *
      * @return the value
      */
     public EncodedStringValue getFrom() {
-       return mPduHeaders.getEncodedStringValue(PduHeaders.FROM);
+        return mPduHeaders.getEncodedStringValue(PduHeaders.FROM);
     }
 
     /**

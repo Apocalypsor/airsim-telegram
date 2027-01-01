@@ -18,19 +18,13 @@
 package com.google.android.mms.pdu;
 
 public class Base64 {
-    /**
-     * Used to get the number of Quadruples.
-     */
+    /** Used to get the number of Quadruples. */
     static final int FOURBYTE = 4;
 
-    /**
-     * Byte used to pad output.
-     */
+    /** Byte used to pad output. */
     static final byte PAD = (byte) '=';
 
-    /**
-     * The base length.
-     */
+    /** The base length. */
     static final int BASELENGTH = 255;
 
     // Create arrays to hold the base64 characters
@@ -99,24 +93,22 @@ public class Base64 {
             b2 = base64Alphabet[base64Data[dataIndex + 1]];
 
             if (marker0 != PAD && marker1 != PAD) {
-                //No PAD e.g 3cQl
+                // No PAD e.g 3cQl
                 b3 = base64Alphabet[marker0];
                 b4 = base64Alphabet[marker1];
 
                 decodedData[encodedIndex] = (byte) (b1 << 2 | b2 >> 4);
-                decodedData[encodedIndex + 1] =
-                    (byte) (((b2 & 0xf) << 4) | ((b3 >> 2) & 0xf));
+                decodedData[encodedIndex + 1] = (byte) (((b2 & 0xf) << 4) | ((b3 >> 2) & 0xf));
                 decodedData[encodedIndex + 2] = (byte) (b3 << 6 | b4);
             } else if (marker0 == PAD) {
-                //Two PAD e.g. 3c[Pad][Pad]
+                // Two PAD e.g. 3c[Pad][Pad]
                 decodedData[encodedIndex] = (byte) (b1 << 2 | b2 >> 4);
             } else if (marker1 == PAD) {
-                //One PAD e.g. 3cQ[Pad]
+                // One PAD e.g. 3cQ[Pad]
                 b3 = base64Alphabet[marker0];
 
                 decodedData[encodedIndex] = (byte) (b1 << 2 | b2 >> 4);
-                decodedData[encodedIndex + 1] =
-                    (byte) (((b2 & 0xf) << 4) | ((b3 >> 2) & 0xf));
+                decodedData[encodedIndex + 1] = (byte) (((b2 & 0xf) << 4) | ((b3 >> 2) & 0xf));
             }
             encodedIndex += 3;
         }
@@ -140,10 +132,9 @@ public class Base64 {
     }
 
     /**
-     * Discards any characters outside of the base64 alphabet, per
-     * the requirements on page 25 of RFC 2045 - "Any characters
-     * outside of the base64 alphabet are to be ignored in base64
-     * encoded data."
+     * Discards any characters outside of the base64 alphabet, per the requirements on page 25 of
+     * RFC 2045 - "Any characters outside of the base64 alphabet are to be ignored in base64 encoded
+     * data."
      *
      * @param data The base-64 encoded data to groom
      * @return The data, less non-base64 characters (see RFC 2045).

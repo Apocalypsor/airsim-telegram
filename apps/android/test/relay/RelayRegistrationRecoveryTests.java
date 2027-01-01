@@ -1,7 +1,9 @@
 package com.airsim.phonecontrol;
 
 public final class RelayRegistrationRecoveryTests {
-    private static void check(boolean ok, String detail) { if (!ok) throw new AssertionError(detail); }
+    private static void check(boolean ok, String detail) {
+        if (!ok) throw new AssertionError(detail);
+    }
 
     public static void main(String[] args) {
         var r = new RelayRegistrationRecovery();
@@ -17,7 +19,10 @@ public final class RelayRegistrationRecoveryTests {
         check(r.takeResync(0), "first 401 resyncs immediately");
         check(!r.takeResync(0), "resync is one-shot");
         long t = 0;
-        for (long w : new long[]{60_000, 120_000, 240_000, 480_000, 960_000, 1_920_000, 3_600_000, 3_600_000}) {
+        for (long w :
+                new long[] {
+                    60_000, 120_000, 240_000, 480_000, 960_000, 1_920_000, 3_600_000, 3_600_000
+                }) {
             r.onFailure(new RelayHTTPException(401, ""), t + w - 1);
             check(!r.takeResync(t + w - 1), "401 inside window is dropped: " + w);
             check(!r.takeResync(t + w), "401 inside window is not queued: " + w);
@@ -29,7 +34,9 @@ public final class RelayRegistrationRecoveryTests {
         r.onFailure(new RelayHTTPException(401, ""), t + 1);
         check(r.takeResync(t + 1), "authentication resets backoff");
         r.onFailure(new RelayHTTPException(401, ""), t + 1 + 59_999);
-        check(!r.takeResync(t + 1 + 59_999), "reset restores the 60 s first window, not the capped one");
+        check(
+                !r.takeResync(t + 1 + 59_999),
+                "reset restores the 60 s first window, not the capped one");
         r.onFailure(new RelayHTTPException(401, ""), t + 1 + 60_000);
         check(r.takeResync(t + 1 + 60_000), "first window after reset opens at 60 s");
 
@@ -41,7 +48,9 @@ public final class RelayRegistrationRecoveryTests {
         d.onFailure(new RelayHTTPException(401, ""), 1_000);
         d.onAuthenticated();
         d.onFailure(new RelayHTTPException(401, ""), 2_000);
-        check(!d.takeResync(2_000), "heartbeat success does not reset back-off while other channels stay 401");
+        check(
+                !d.takeResync(2_000),
+                "heartbeat success does not reset back-off while other channels stay 401");
         d.onFailure(new RelayHTTPException(401, ""), 60_000);
         check(d.takeResync(60_000), "back-off window still opens on schedule");
         d.onFailure(new RelayHTTPException(401, ""), 61_000);
@@ -51,7 +60,8 @@ public final class RelayRegistrationRecoveryTests {
         d.onFailure(new RelayHTTPException(401, ""), 180_000);
         check(d.takeResync(180_000), "second window opens after 120 s");
 
-        // Unbound on the server: registration itself gets 401. Ask again only at the back-off windows.
+        // Unbound on the server: registration itself gets 401. Ask again only at the back-off
+        // windows.
         var u = new RelayRegistrationRecovery();
         u.onFailure(new RelayHTTPException(401, ""), 0);
         check(u.takeResync(0), "first 401 registers again");

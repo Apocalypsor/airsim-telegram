@@ -20,17 +20,25 @@ public final class ContactNamesTests {
         equal("", ContactNames.find(context, null));
         LocalContacts.provider = () -> NUMBER;
         equal("", ContactNames.find(context, NUMBER));
-        LocalContacts.provider = () -> { throw new SecurityException("revoked"); };
+        LocalContacts.provider =
+                () -> {
+                    throw new SecurityException("revoked");
+                };
         equal("", ContactNames.find(context, NUMBER));
 
         var release = new CountDownLatch(1);
-        LocalContacts.provider = () -> { release.await(); return "Late"; };
+        LocalContacts.provider =
+                () -> {
+                    release.await();
+                    return "Late";
+                };
         long started = System.nanoTime();
         equal("", ContactNames.find(context, NUMBER));
         int queries = LocalContacts.queries.get();
         equal("", ContactNames.find(context, NUMBER));
         equal("", ContactNames.find(context, NUMBER));
-        if (System.nanoTime() - started > 2_000_000_000L) throw new AssertionError("a stuck provider held the event");
+        if (System.nanoTime() - started > 2_000_000_000L)
+            throw new AssertionError("a stuck provider held the event");
         equal(queries, LocalContacts.queries.get());
 
         release.countDown();
@@ -45,6 +53,7 @@ public final class ContactNamesTests {
     }
 
     private static void equal(Object expected, Object actual) {
-        if (!expected.equals(actual)) throw new AssertionError("expected=" + expected + " actual=" + actual);
+        if (!expected.equals(actual))
+            throw new AssertionError("expected=" + expected + " actual=" + actual);
     }
 }

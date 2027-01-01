@@ -4,9 +4,15 @@ package com.airsim.phonecontrol;
 final class SMSInboxCursor {
     private long lastID;
 
-    SMSInboxCursor(long lastID) { this.lastID = lastID; }
+    SMSInboxCursor(long lastID) {
+        this.lastID = lastID;
+    }
 
-    void processed(long rowID) { lastID = Math.max(lastID, rowID); }
+    void processed(long rowID) {
+        lastID = Math.max(lastID, rowID);
+    }
 
-    long value() { return lastID; }
+    long value() {
+        return lastID;
+    }
 }

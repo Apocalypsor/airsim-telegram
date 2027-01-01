@@ -24,19 +24,28 @@ final class SMSInboxCatchUp {
         source = privileged ? SHELL : LOCAL;
         // v3 shared one ID between both readers. Its shizuku_catch_up_cutoff_v1
         // described the *first* scan only, never the most recent complete view.
-        cursor = new SMSInboxCursor(preferences.getLong(source + ID, preferences.getLong("last_inbox_id", -1)));
+        cursor =
+                new SMSInboxCursor(
+                        preferences.getLong(source + ID, preferences.getLong("last_inbox_id", -1)));
         long previous = preferences.getLong(source + COMPLETED, 0);
         long pending = preferences.getLong(source + STARTED, 0);
         inProgress = pending > 0 && pending <= now;
         started = inProgress ? pending : now;
         // Allow one poll of overlap for rows inserted just after a query. Real
         // messages received while the app was stopped remain eligible indefinitely.
-        cutoff = previous > 0 && previous <= started
-                ? previous - OVERLAP_MS : started - INITIAL_WINDOW_MS;
+        cutoff =
+                previous > 0 && previous <= started
+                        ? previous - OVERLAP_MS
+                        : started - INITIAL_WINDOW_MS;
     }
 
-    long afterID() { return cursor.value(); }
-    long cutoff() { return cutoff; }
+    long afterID() {
+        return cursor.value();
+    }
+
+    long cutoff() {
+        return cutoff;
+    }
 
     interface Delivery {
         boolean enqueue(long receivedAt) throws Exception;
@@ -61,7 +70,8 @@ final class SMSInboxCatchUp {
             edit.putLong(source + COMPLETED, started).remove(source + STARTED);
             // The shell sees the full provider. The app's filtered view on MIUI
             // must never move the shell's cursor or close its pending window.
-            if (source.equals(SHELL) && preferences.getLong(LOCAL + STARTED, 0) == 0
+            if (source.equals(SHELL)
+                    && preferences.getLong(LOCAL + STARTED, 0) == 0
                     && preferences.getLong(LOCAL + COMPLETED, 0) <= started) {
                 SMSInboxCatchUp local = new SMSInboxCatchUp(preferences, false, started);
                 if (local.afterID() <= afterID() && local.cutoff() >= cutoff) {
@@ -73,6 +83,7 @@ final class SMSInboxCatchUp {
     }
 
     private static void save(SharedPreferences.Editor edit) {
-        if (!edit.commit()) throw new IllegalStateException("SMS inbox progress could not be saved");
+        if (!edit.commit())
+            throw new IllegalStateException("SMS inbox progress could not be saved");
     }
 }

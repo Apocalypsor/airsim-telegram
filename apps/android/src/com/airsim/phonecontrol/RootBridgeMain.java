@@ -8,6 +8,7 @@ import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
+import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
@@ -16,12 +17,11 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.io.File;
 
 /**
- * KernelSU root process. It hosts the same ShizukuBridgeUserService protocol
- * over a token-authenticated loopback socket so the app can run PCM, audio
- * mute/snapshot and dialer-role operations without Shizuku.
+ * KernelSU root process. It hosts the same ShizukuBridgeUserService protocol over a
+ * token-authenticated loopback socket so the app can run PCM, audio mute/snapshot and dialer-role
+ * operations without Shizuku.
  */
 public final class RootBridgeMain {
     private RootBridgeMain() {}
@@ -32,24 +32,38 @@ public final class RootBridgeMain {
             // constructs a Handler and otherwise throws
             // "Can't create handler inside thread ... that has not called Looper.prepare()".
             if (Looper.myLooper() == null) Looper.prepareMainLooper();
-            if (args.length != 5) throw new IllegalArgumentException("usage: package port token-file owner-pid owner-start");
+            if (args.length != 5)
+                throw new IllegalArgumentException(
+                        "usage: package port token-file owner-pid owner-start");
             String packageName = args[0];
             int port = Integer.parseInt(args[1]);
             String token = readToken(args[2]);
             Context app = appContext(packageName);
             int ownerPid = Integer.parseInt(args[3]);
             String ownerStart = args[4];
-            if (!ownerAlive(ownerPid, ownerStart, args[2])) throw new IllegalStateException("app owner unavailable");
+            if (!ownerAlive(ownerPid, ownerStart, args[2]))
+                throw new IllegalStateException("app owner unavailable");
             retireLegacyHelpers(packageName, app.getCacheDir().getAbsolutePath());
             ShizukuBridgeUserService service = new ShizukuBridgeUserService(app);
-            try (ServerSocket server = new ServerSocket(port, 4, InetAddress.getLoopbackAddress())) {
-                Thread ownerMonitor = new Thread(() -> {
-                    try {
-                        while (!server.isClosed() && ownerAlive(ownerPid, ownerStart, args[2])) Thread.sleep(500);
-                    } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
-                    try { server.close(); } catch (Exception ignored) {}
-                    service.shutdown();
-                }, "airsim-root-owner");
+            try (ServerSocket server =
+                    new ServerSocket(port, 4, InetAddress.getLoopbackAddress())) {
+                Thread ownerMonitor =
+                        new Thread(
+                                () -> {
+                                    try {
+                                        while (!server.isClosed()
+                                                && ownerAlive(ownerPid, ownerStart, args[2]))
+                                            Thread.sleep(500);
+                                    } catch (InterruptedException ignored) {
+                                        Thread.currentThread().interrupt();
+                                    }
+                                    try {
+                                        server.close();
+                                    } catch (Exception ignored) {
+                                    }
+                                    service.shutdown();
+                                },
+                                "airsim-root-owner");
                 ownerMonitor.setDaemon(true);
                 ownerMonitor.start();
                 while (!server.isClosed()) {
@@ -74,10 +88,12 @@ public final class RootBridgeMain {
 
     private static boolean handle(Socket client, ShizukuBridgeUserService service, String token)
             throws Exception {
-        BufferedReader reader = new BufferedReader(new InputStreamReader(
-                client.getInputStream(), StandardCharsets.UTF_8));
-        BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(
-                client.getOutputStream(), StandardCharsets.UTF_8));
+        BufferedReader reader =
+                new BufferedReader(
+                        new InputStreamReader(client.getInputStream(), StandardCharsets.UTF_8));
+        BufferedWriter writer =
+                new BufferedWriter(
+                        new OutputStreamWriter(client.getOutputStream(), StandardCharsets.UTF_8));
         String line = reader.readLine();
         if (line == null) return true;
         JSONObject request = new JSONObject(line);
@@ -106,9 +122,14 @@ public final class RootBridgeMain {
     private static boolean ownerAlive(int pid, String start, String leasePath) {
         if (pid <= 0 || start.isEmpty() || !new File(leasePath).isFile()) return false;
         try {
-            String stat = new String(Files.readAllBytes(new File("/proc/" + pid + "/stat").toPath()), StandardCharsets.UTF_8);
+            String stat =
+                    new String(
+                            Files.readAllBytes(new File("/proc/" + pid + "/stat").toPath()),
+                            StandardCharsets.UTF_8);
             return start.equals(RootHelperIdentity.startTime(stat));
-        } catch (Exception ignored) { return false; }
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private static void retireLegacyHelpers(String packageName, String cachePath) throws Exception {
@@ -120,20 +141,38 @@ public final class RootBridgeMain {
             String identity;
             try {
                 pid = Integer.parseInt(entry.getName());
-                command = new String(Files.readAllBytes(new File(entry, "cmdline").toPath()), StandardCharsets.UTF_8);
-                identity = RootHelperIdentity.startTime(new String(Files.readAllBytes(new File(entry, "stat").toPath()), StandardCharsets.UTF_8));
-            } catch (NumberFormatException | java.io.IOException | SecurityException ignored) { continue; }
-            if (!RootHelperIdentity.isLegacyHelper(command, packageName, cachePath) || identity.isEmpty()) continue;
+                command =
+                        new String(
+                                Files.readAllBytes(new File(entry, "cmdline").toPath()),
+                                StandardCharsets.UTF_8);
+                identity =
+                        RootHelperIdentity.startTime(
+                                new String(
+                                        Files.readAllBytes(new File(entry, "stat").toPath()),
+                                        StandardCharsets.UTF_8));
+            } catch (NumberFormatException | java.io.IOException | SecurityException ignored) {
+                continue;
+            }
+            if (!RootHelperIdentity.isLegacyHelper(command, packageName, cachePath)
+                    || identity.isEmpty()) continue;
             try {
-                String current = RootHelperIdentity.startTime(new String(Files.readAllBytes(new File(entry, "stat").toPath()), StandardCharsets.UTF_8));
+                String current =
+                        RootHelperIdentity.startTime(
+                                new String(
+                                        Files.readAllBytes(new File(entry, "stat").toPath()),
+                                        StandardCharsets.UTF_8));
                 if (!identity.equals(current)) continue;
-            } catch (java.io.IOException ignored) { continue; }
+            } catch (java.io.IOException ignored) {
+                continue;
+            }
             // Retire only this package/user's legacy supervisor, before PCM orphan
             // cleanup. Current owner-aware helpers and Shizuku are never selected.
             android.os.Process.killProcess(pid);
             long deadline = android.os.SystemClock.elapsedRealtime() + 2000;
-            while (entry.exists() && android.os.SystemClock.elapsedRealtime() < deadline) Thread.sleep(25);
-            if (entry.exists()) throw new java.io.IOException("legacy Root supervisor did not stop");
+            while (entry.exists() && android.os.SystemClock.elapsedRealtime() < deadline)
+                Thread.sleep(25);
+            if (entry.exists())
+                throw new java.io.IOException("legacy Root supervisor did not stop");
         }
     }
 
@@ -158,8 +197,10 @@ public final class RootBridgeMain {
                     data.writeInt(request.getInt("port"));
                 }
                 case "audio_snapshot" -> code = PrivilegedBridgeProtocol.TRANSACTION_AUDIO_SNAPSHOT;
-                case "renew_isolation" -> code = PrivilegedBridgeProtocol.TRANSACTION_RENEW_ISOLATION_LEASE;
-                case "ensure_dialer_role" -> code = PrivilegedBridgeProtocol.TRANSACTION_ENSURE_DIALER_ROLE;
+                case "renew_isolation" ->
+                        code = PrivilegedBridgeProtocol.TRANSACTION_RENEW_ISOLATION_LEASE;
+                case "ensure_dialer_role" ->
+                        code = PrivilegedBridgeProtocol.TRANSACTION_ENSURE_DIALER_ROLE;
                 case "send_sms" -> {
                     // Retired: SMS now uses a separate helper with App-owned sent
                     // callbacks. Do not block this PCM supervisor waiting for SMS.
@@ -167,7 +208,8 @@ public final class RootBridgeMain {
                 }
                 default -> throw new IllegalArgumentException("unknown operation");
             }
-            if (!service.transact(code, data, reply, 0)) throw new IllegalStateException("transaction rejected");
+            if (!service.transact(code, data, reply, 0))
+                throw new IllegalStateException("transaction rejected");
             reply.readException();
             String result = reply.readString();
             return result == null ? "" : result;

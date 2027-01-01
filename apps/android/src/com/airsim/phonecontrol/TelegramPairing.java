@@ -9,7 +9,10 @@ import java.net.URISyntaxException;
 import java.net.URLDecoder;
 import java.util.Locale;
 
-/** Bind-form rules that need no Android: address and code clean-up, pairing links, and POST /v1/pair answers. */
+/**
+ * Bind-form rules that need no Android: address and code clean-up, pairing links, and POST /v1/pair
+ * answers.
+ */
 final class TelegramPairing {
     static final int CODE_LENGTH = 8;
     static final String LINK_SCHEME = "airsim-telegram";
@@ -21,14 +24,16 @@ final class TelegramPairing {
 
     /** {@code registration} is null unless the server accepted the code. */
     record Outcome(JSONObject registration, String message) {
-        boolean bound() { return registration != null; }
+        boolean bound() {
+            return registration != null;
+        }
     }
 
     private TelegramPairing() {}
 
     /**
-     * The https origin of what the user typed; a bare host becomes https. Paths are dropped because the
-     * agent only talks to the root of a server. The exception message is shown to the user.
+     * The https origin of what the user typed; a bare host becomes https. Paths are dropped because
+     * the agent only talks to the root of a server. The exception message is shown to the user.
      */
     static String server(String input) {
         String value = input == null ? "" : input.trim();
@@ -48,8 +53,13 @@ final class TelegramPairing {
             int port = hasPort ? Integer.parseInt(authority.substring(colon + 1)) : 443;
             if (!host.startsWith("[")) host = IDN.toASCII(host);
             if (port < 1 || port > 65_535) throw new IllegalArgumentException("port");
-            URI origin = new URI("https://" + host.toLowerCase(Locale.ROOT) + (port == 443 ? "" : ":" + port));
-            if (origin.getHost() == null || origin.getRawUserInfo() != null) throw new IllegalArgumentException("host");
+            URI origin =
+                    new URI(
+                            "https://"
+                                    + host.toLowerCase(Locale.ROOT)
+                                    + (port == 443 ? "" : ":" + port));
+            if (origin.getHost() == null || origin.getRawUserInfo() != null)
+                throw new IllegalArgumentException("host");
             return origin.toString();
         } catch (URISyntaxException | IllegalArgumentException invalid) {
             throw new IllegalArgumentException("服务器地址不对，例如 sim.example.com");
@@ -62,7 +72,8 @@ final class TelegramPairing {
         StringBuilder digits = new StringBuilder(CODE_LENGTH);
         for (int index = 0; index < input.length(); index++) {
             char value = input.charAt(index);
-            if (Character.isWhitespace(value) || Character.isSpaceChar(value) || value == '-') continue;
+            if (Character.isWhitespace(value) || Character.isSpaceChar(value) || value == '-')
+                continue;
             int digit = Character.digit(value, 10);
             if (digit < 0) return "";
             digits.append(digit);
@@ -84,11 +95,15 @@ final class TelegramPairing {
         return shown.toString();
     }
 
-    /** {@code airsim-telegram://pair?server=https://…&code=…}, or null when any part is missing or not https. */
+    /**
+     * {@code airsim-telegram://pair?server=https://…&code=…}, or null when any part is missing or
+     * not https.
+     */
     static Link link(String uri) {
         try {
             URI parsed = new URI(uri);
-            if (!LINK_SCHEME.equals(parsed.getScheme()) || !LINK_HOST.equals(parsed.getHost())
+            if (!LINK_SCHEME.equals(parsed.getScheme())
+                    || !LINK_HOST.equals(parsed.getHost())
                     || parsed.getRawQuery() == null) return null;
             String server = "";
             String code = "";
@@ -100,12 +115,15 @@ final class TelegramPairing {
                 switch (pair.substring(0, equals)) {
                     case "server" -> server = value;
                     case "code" -> code = code(value);
-                    default -> { }
+                    default -> {}
                 }
             }
-            if (code.isEmpty() || !server.toLowerCase(Locale.ROOT).startsWith("https://")) return null;
+            if (code.isEmpty() || !server.toLowerCase(Locale.ROOT).startsWith("https://"))
+                return null;
             return new Link(server(server), code);
-        } catch (URISyntaxException | java.io.UnsupportedEncodingException | IllegalArgumentException invalid) {
+        } catch (URISyntaxException
+                | java.io.UnsupportedEncodingException
+                | IllegalArgumentException invalid) {
             return null;
         }
     }
@@ -113,15 +131,23 @@ final class TelegramPairing {
     /** Maps the HTTP answer of POST /v1/pair to a stored registration or a message for the user. */
     static Outcome answer(String server, int status, String body) throws JSONException {
         JSONObject reply;
-        try { reply = new JSONObject(body); }
-        catch (JSONException notJSON) { reply = new JSONObject(); }
+        try {
+            reply = new JSONObject(body);
+        } catch (JSONException notJSON) {
+            reply = new JSONObject();
+        }
         if (status == 200) {
             String device = reply.optString("device_id").trim();
             String secret = reply.optString("device_secret");
             String bot = botName(reply.optString("bot_username"));
             if (device.isEmpty() || secret.isEmpty()) return new Outcome(null, NOT_OUR_SERVER);
-            return new Outcome(new JSONObject().put("device_id", device).put("device_secret", secret)
-                    .put("relay_url", server).put("bot_username", bot), boundMessage(bot));
+            return new Outcome(
+                    new JSONObject()
+                            .put("device_id", device)
+                            .put("device_secret", secret)
+                            .put("relay_url", server)
+                            .put("bot_username", bot),
+                    boundMessage(bot));
         }
         if (status == 404 && "invalid_code".equals(reply.optString("error"))) {
             return new Outcome(null, "配对码不对或已过期，请在 Telegram 重新获取");
@@ -131,9 +157,13 @@ final class TelegramPairing {
         return new Outcome(null, NOT_OUR_SERVER);
     }
 
-    static String boundMessage(String bot) { return bot.isEmpty() ? "已绑定" : "已绑定 @" + bot; }
+    static String boundMessage(String bot) {
+        return bot.isEmpty() ? "已绑定" : "已绑定 @" + bot;
+    }
 
-    /** Telegram user names are ASCII letters, digits and underscores; anything else is not shown. */
+    /**
+     * Telegram user names are ASCII letters, digits and underscores; anything else is not shown.
+     */
     static String botName(String value) {
         String name = value == null ? "" : value.trim();
         if (name.startsWith("@")) name = name.substring(1);
@@ -146,7 +176,8 @@ final class TelegramPairing {
         for (Throwable cause = error; cause != null; cause = cause.getCause()) {
             if (cause instanceof RelayHTTPException http) {
                 if (http.statusCode() == 429) return "服务器要求稍后再连";
-                return http.statusCode() >= 500 ? "服务器暂时出错（HTTP " + http.statusCode() + "）"
+                return http.statusCode() >= 500
+                        ? "服务器暂时出错（HTTP " + http.statusCode() + "）"
                         : "服务器拒绝了连接（HTTP " + http.statusCode() + "）";
             }
             if (cause instanceof java.security.cert.CertificateException
@@ -155,7 +186,8 @@ final class TelegramPairing {
                 return "服务器证书不受信任，请检查域名和证书是否有效";
             }
             if (cause instanceof javax.net.ssl.SSLException) tls = true;
-            if (cause instanceof java.net.UnknownHostException || cause instanceof java.net.ConnectException
+            if (cause instanceof java.net.UnknownHostException
+                    || cause instanceof java.net.ConnectException
                     || cause instanceof java.net.NoRouteToHostException
                     || cause instanceof java.net.SocketTimeoutException) {
                 return "连不上服务器，请检查服务器地址和手机网络";

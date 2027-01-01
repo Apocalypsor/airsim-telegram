@@ -16,9 +16,11 @@ final class LocalCallAudioController {
         silencing = shouldSilence;
         privilegedBridge.setLocalOutputMuted(shouldSilence);
 
-        BridgeLog.info("local_call_output_requested target_suppressed=" + shouldSilence
-                + " policy=selected_in_privileged_coordinator"
-                + " backend=privileged");
+        BridgeLog.info(
+                "local_call_output_requested target_suppressed="
+                        + shouldSilence
+                        + " policy=selected_in_privileged_coordinator"
+                        + " backend=privileged");
     }
 
     synchronized void reassertIfSilencing() {

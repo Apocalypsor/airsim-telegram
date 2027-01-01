@@ -3,14 +3,18 @@ package com.airsim.bridge;
 /** Session-local Telephony Tx format. Transport always carries PCM16 mono at 8 kHz. */
 record PCMPlaybackProfile(int rate, int channels, int minBuffer) {
     private static final int[] RATES = {8000, 16000, 24000, 32000, 48000, 44100};
-    interface BufferProbe { int bytes(int rate, int channels); }
+
+    interface BufferProbe {
+        int bytes(int rate, int channels);
+    }
 
     PCMPlaybackProfile {
         if (!has(RATES, rate) || channels < 1 || channels > 2 || minBuffer <= 0)
             throw new IllegalArgumentException("invalid playback profile");
     }
 
-    static PCMPlaybackProfile select(boolean redmi, int[] rates, int[] counts, int[] encodings, BufferProbe probe) {
+    static PCMPlaybackProfile select(
+            boolean redmi, int[] rates, int[] counts, int[] encodings, BufferProbe probe) {
         if (redmi) {
             int rate = Redmi9PCMProfile.playbackRate(rates, counts, encodings);
             return required(rate, rate == 48000 ? 2 : 1, probe);
@@ -41,7 +45,15 @@ record PCMPlaybackProfile(int rate, int channels, int minBuffer) {
         return false;
     }
 
-    boolean converted() { return rate != 8000 || channels != 1; }
-    int frameBytes() { return BridgeProtocol.FRAME_BYTES * rate / 8000 * channels; }
-    int bufferBytes() { return Math.max(minBuffer, frameBytes() * (converted() ? 4 : 10)); }
+    boolean converted() {
+        return rate != 8000 || channels != 1;
+    }
+
+    int frameBytes() {
+        return BridgeProtocol.FRAME_BYTES * rate / 8000 * channels;
+    }
+
+    int bufferBytes() {
+        return Math.max(minBuffer, frameBytes() * (converted() ? 4 : 10));
+    }
 }

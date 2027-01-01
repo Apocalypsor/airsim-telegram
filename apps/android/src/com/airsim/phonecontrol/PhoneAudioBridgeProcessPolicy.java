@@ -8,10 +8,15 @@ final class PhoneAudioBridgeProcessPolicy {
 
     private PhoneAudioBridgeProcessPolicy() {}
 
-    static boolean isStaleBridge(int candidatePid, int ownerPid, String commandLine,
-            String processEnvironment, String packageName) {
+    static boolean isStaleBridge(
+            int candidatePid,
+            int ownerPid,
+            String commandLine,
+            String processEnvironment,
+            String packageName) {
         if (candidatePid <= 0 || candidatePid == ownerPid || commandLine == null) return false;
-        if (processEnvironment == null || packageName == null || packageName.isEmpty()) return false;
+        if (processEnvironment == null || packageName == null || packageName.isEmpty())
+            return false;
         String[] arguments = commandLine.split("\0", -1);
         boolean hasMainClass = false;
         boolean hasListenPort = false;

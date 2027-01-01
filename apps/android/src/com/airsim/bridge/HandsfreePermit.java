@@ -3,12 +3,15 @@ package com.airsim.bridge;
 import java.nio.ByteBuffer;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
+
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
-/** Short-lived proof from the app's private supervisor. The PCM child accepts a
- * proof only on the matching loopback connection, once per increasing serial.
- * Each new child gets a fresh key over stdin, never argv, logs or the network. */
+/**
+ * Short-lived proof from the app's private supervisor. The PCM child accepts a proof only on the
+ * matching loopback connection, once per increasing serial. Each new child gets a fresh key over
+ * stdin, never argv, logs or the network.
+ */
 public final class HandsfreePermit {
     public static final int KEY_SIZE = 32;
     static final int SIZE = 48;
@@ -30,7 +33,11 @@ public final class HandsfreePermit {
     public synchronized byte[] issue(int port, long now) throws GeneralSecurityException {
         if (port <= 0 || port > 65535) throw new IllegalArgumentException();
         long id = ++serial;
-        return ByteBuffer.allocate(SIZE).putLong(id).putLong(now).put(signature(port, id, now)).array();
+        return ByteBuffer.allocate(SIZE)
+                .putLong(id)
+                .putLong(now)
+                .put(signature(port, id, now))
+                .array();
     }
 
     synchronized boolean consume(int port, long now, byte[] proof) {
@@ -42,7 +49,9 @@ public final class HandsfreePermit {
         buffer.get(actual);
         try {
             if (!MessageDigest.isEqual(signature(port, id, time), actual)) return false;
-        } catch (GeneralSecurityException denied) { return false; }
+        } catch (GeneralSecurityException denied) {
+            return false;
+        }
         serial = id;
         return true;
     }

@@ -8,19 +8,40 @@ public final class PCMRelayTelemetry {
     // Counts cover this WebSocket, including the receive-only stage. upBytes
     // counts only valid PCM accepted by the current playback pump.
     record CloudIngress(long received, long invalid, long transitionDrop, boolean receiveOnly) {}
-    private record CloudCounters(AtomicLong received, AtomicLong invalid, AtomicLong transitionDrop, boolean receiveOnly) {
+
+    private record CloudCounters(
+            AtomicLong received,
+            AtomicLong invalid,
+            AtomicLong transitionDrop,
+            boolean receiveOnly) {
         CloudIngress snapshot() {
-            return new CloudIngress(received.get(), invalid.get(), transitionDrop.get(), receiveOnly);
+            return new CloudIngress(
+                    received.get(), invalid.get(), transitionDrop.get(), receiveOnly);
         }
     }
-    record Sample(long generation, boolean active, long upBytes, long downBytes, String phase, String transport,
-                  CloudIngress ingress) {
-        Sample(long generation, boolean active, long upBytes, long downBytes, String phase, String transport) {
+
+    record Sample(
+            long generation,
+            boolean active,
+            long upBytes,
+            long downBytes,
+            String phase,
+            String transport,
+            CloudIngress ingress) {
+        Sample(
+                long generation,
+                boolean active,
+                long upBytes,
+                long downBytes,
+                String phase,
+                String transport) {
             this(generation, active, upBytes, downBytes, phase, transport, null);
         }
     }
+
     private static final LinkedHashMap<String, Session> sessions = new LinkedHashMap<>();
     private static long next;
+
     public static final class Session {
         final long generation;
         final AtomicLong up, down;
@@ -28,37 +49,67 @@ public final class PCMRelayTelemetry {
         volatile boolean active = true;
         volatile String phase = "connecting";
         private volatile CloudCounters cloud;
+
         Session(long generation, AtomicLong up, AtomicLong down, String transport) {
-            this.generation = generation; this.up = up; this.down = down; this.transport = transport;
+            this.generation = generation;
+            this.up = up;
+            this.down = down;
+            this.transport = transport;
         }
     }
-    static void observeCloud(Session session, AtomicLong received, AtomicLong invalid, AtomicLong transitionDrop,
-                             boolean receiveOnly) {
+
+    static void observeCloud(
+            Session session,
+            AtomicLong received,
+            AtomicLong invalid,
+            AtomicLong transitionDrop,
+            boolean receiveOnly) {
         session.cloud = new CloudCounters(received, invalid, transitionDrop, receiveOnly);
     }
-    public static synchronized Session begin(String call, AtomicLong up, AtomicLong down, String transport) {
+
+    public static synchronized Session begin(
+            String call, AtomicLong up, AtomicLong down, String transport) {
         Session session = new Session(++next, up, down, transport);
-        bind(call,session);
+        bind(call, session);
         return session;
     }
+
     public static synchronized void bind(String call, Session session) {
         if (call == null || call.isBlank() || session == null) return;
-        Session current=sessions.get(call);
-        if(current!=null && current.active && current.generation>session.generation)return;
-        sessions.remove(call); sessions.put(call, session);
+        Session current = sessions.get(call);
+        if (current != null && current.active && current.generation > session.generation) return;
+        sessions.remove(call);
+        sessions.put(call, session);
         while (sessions.size() > 8) sessions.remove(sessions.keySet().iterator().next());
     }
-    public static void ready(Session session) { if (session != null) session.phase = "ready"; }
-    public static void failed(Session session) { if (session != null) session.phase = "failed"; }
-    public static void end(Session session) {
-        if (session != null) { session.active = false; if (!session.phase.equals("failed")) session.phase = "closed"; }
+
+    public static void ready(Session session) {
+        if (session != null) session.phase = "ready";
     }
+
+    public static void failed(Session session) {
+        if (session != null) session.phase = "failed";
+    }
+
+    public static void end(Session session) {
+        if (session != null) {
+            session.active = false;
+            if (!session.phase.equals("failed")) session.phase = "closed";
+        }
+    }
+
     static synchronized Sample sample(String call) {
         Session session = sessions.get(call);
         if (session == null) return null;
         String phase = session.phase;
         CloudCounters cloud = session.cloud;
-        return new Sample(session.generation, session.active, session.up.get(), session.down.get(), phase,
-                session.transport, cloud == null ? null : cloud.snapshot());
+        return new Sample(
+                session.generation,
+                session.active,
+                session.up.get(),
+                session.down.get(),
+                phase,
+                session.transport,
+                cloud == null ? null : cloud.snapshot());
     }
 }

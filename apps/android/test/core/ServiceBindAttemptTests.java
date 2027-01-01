@@ -22,5 +22,8 @@ public final class ServiceBindAttemptTests {
         check(!bind.expire(third, 160000), "cancelled timer overwrote Root status");
         System.out.println("ServiceBindAttemptTests passed: 12 assertions");
     }
-    private static void check(boolean value, String message) { if (!value) throw new AssertionError(message); }
+
+    private static void check(boolean value, String message) {
+        if (!value) throw new AssertionError(message);
+    }
 }

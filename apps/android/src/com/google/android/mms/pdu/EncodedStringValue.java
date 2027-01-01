@@ -24,22 +24,16 @@ import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.util.ArrayList;
 
-/**
- * Encoded-string-value = Text-string | Value-length Char-set Text-string
- */
+/** Encoded-string-value = Text-string | Value-length Char-set Text-string */
 public class EncodedStringValue implements Cloneable {
     private static final String TAG = "EncodedStringValue";
     private static final boolean DEBUG = false;
     private static final boolean LOCAL_LOGV = false;
 
-    /**
-     * The Char-set value.
-     */
+    /** The Char-set value. */
     private int mCharacterSet;
 
-    /**
-     * The Text-string value.
-     */
+    /** The Text-string value. */
     private byte[] mData;
 
     /**
@@ -51,7 +45,7 @@ public class EncodedStringValue implements Cloneable {
      */
     public EncodedStringValue(int charset, byte[] data) {
         // TODO: CharSet needs to be validated against MIBEnum.
-        if(null == data) {
+        if (null == data) {
             throw new NullPointerException("EncodedStringValue: Text-string is null.");
         }
 
@@ -117,7 +111,7 @@ public class EncodedStringValue implements Cloneable {
      * @throws NullPointerException if Text-string value is null.
      */
     public void setTextString(byte[] textString) {
-        if(null == textString) {
+        if (null == textString) {
             throw new NullPointerException("EncodedStringValue: Text-string is null.");
         }
 
@@ -126,13 +120,12 @@ public class EncodedStringValue implements Cloneable {
     }
 
     /**
-     * Convert this object to a {@link java.lang.String}. If the encoding of
-     * the EncodedStringValue is null or unsupported, it will be
-     * treated as iso-8859-1 encoding.
+     * Convert this object to a {@link java.lang.String}. If the encoding of the EncodedStringValue
+     * is null or unsupported, it will be treated as iso-8859-1 encoding.
      *
      * @return The decoded String.
      */
-    public String getString()  {
+    public String getString() {
         if (CharacterSets.ANY_CHARSET == mCharacterSet) {
             return new String(mData); // system default encoding.
         } else {
@@ -140,10 +133,10 @@ public class EncodedStringValue implements Cloneable {
                 String name = CharacterSets.getMimeName(mCharacterSet);
                 return new String(mData, name);
             } catch (UnsupportedEncodingException e) {
-            	if (LOCAL_LOGV) {
-            		Log.v(TAG, e.getMessage(), e);
-            	}
-            	try {
+                if (LOCAL_LOGV) {
+                    Log.v(TAG, e.getMessage(), e);
+                }
+                try {
                     return new String(mData, CharacterSets.MIMENAME_ISO_8859_1);
                 } catch (UnsupportedEncodingException ignored) {
                     return new String(mData); // system default encoding.
@@ -156,15 +149,14 @@ public class EncodedStringValue implements Cloneable {
      * Append to Text-string.
      *
      * @param textString the textString to append
-     * @throws NullPointerException if the text String is null
-     *                      or an IOException occured.
+     * @throws NullPointerException if the text String is null or an IOException occured.
      */
     public void appendTextString(byte[] textString) {
-        if(null == textString) {
+        if (null == textString) {
             throw new NullPointerException("Text-string is null.");
         }
 
-        if(null == mData) {
+        if (null == mData) {
             mData = new byte[textString.length];
             System.arraycopy(textString, 0, mData, 0, textString.length);
         } else {
@@ -206,16 +198,15 @@ public class EncodedStringValue implements Cloneable {
      * Split this encoded string around matches of the given pattern.
      *
      * @param pattern the delimiting pattern
-     * @return the array of encoded strings computed by splitting this encoded
-     *         string around matches of the given pattern
+     * @return the array of encoded strings computed by splitting this encoded string around matches
+     *     of the given pattern
      */
     public EncodedStringValue[] split(String pattern) {
         String[] temp = getString().split(pattern);
         EncodedStringValue[] ret = new EncodedStringValue[temp.length];
         for (int i = 0; i < ret.length; ++i) {
             try {
-                ret[i] = new EncodedStringValue(mCharacterSet,
-                        temp[i].getBytes());
+                ret[i] = new EncodedStringValue(mCharacterSet, temp[i].getBytes());
             } catch (NullPointerException ignored) {
                 // Can't arrive here
                 return null;
@@ -224,9 +215,7 @@ public class EncodedStringValue implements Cloneable {
         return ret;
     }
 
-    /**
-     * Extract an EncodedStringValue[] from a given String.
-     */
+    /** Extract an EncodedStringValue[] from a given String. */
     public static EncodedStringValue[] extract(String src) {
         String[] values = src.split(";");
 
@@ -245,9 +234,7 @@ public class EncodedStringValue implements Cloneable {
         }
     }
 
-    /**
-     * Concatenate an EncodedStringValue[] into a single String.
-     */
+    /** Concatenate an EncodedStringValue[] into a single String. */
     public static String concat(EncodedStringValue[] addr) {
         StringBuilder sb = new StringBuilder();
         int maxIndex = addr.length - 1;
@@ -268,7 +255,7 @@ public class EncodedStringValue implements Cloneable {
 
         return new EncodedStringValue(value.mCharacterSet, value.mData);
     }
-    
+
     public static EncodedStringValue[] encodeStrings(String[] array) {
         int count = array.length;
         if (count > 0) {

@@ -2,7 +2,10 @@ package com.airsim.phonecontrol;
 
 import android.telecom.Call;
 
-/** Real InCallService, ownership registry and mute controller; only OS/Binder boundaries are doubled. */
+/**
+ * Real InCallService, ownership registry and mute controller; only OS/Binder boundaries are
+ * doubled.
+ */
 public final class RemoteCallMuteLifecycleTests {
     private static int passed;
 
@@ -16,7 +19,9 @@ public final class RemoteCallMuteLifecycleTests {
             extraNativeCallRestoresOutput();
             destroyRestoresOriginalVolume();
             queuedRefreshCannotRemuteAfterDestroy();
-        } finally { AppConfig.volumePolicy = "minimum_nonzero_volume"; }
+        } finally {
+            AppConfig.volumePolicy = "minimum_nonzero_volume";
+        }
         dialingWaitsForAnswerBeforeReducingSamsungOutput();
         ordinaryCallsStayAudible();
         routeChangePreservesUserCaptureVolume();
@@ -41,7 +46,8 @@ public final class RemoteCallMuteLifecycleTests {
             f.call.setStateForTest(Call.STATE_ACTIVE);
             check(f.audio.muted, "answered owned call activates isolation intent");
             f.call.setStateForTest(Call.STATE_DISCONNECTING);
-            check(!f.audio.muted && !ShizukuBridgeManager.INSTANCE.watchdog,
+            check(
+                    !f.audio.muted && !ShizukuBridgeManager.INSTANCE.watchdog,
                     "mic isolation must not survive in the output-tail window");
         } finally {
             RemoteAudioSessionRegistry.setCloud(owner, false, "");
@@ -52,20 +58,26 @@ public final class RemoteCallMuteLifecycleTests {
 
     private static void decodedCallIdentityTriggersMinimumVolume() {
         ShizukuBridgeManager manager = ShizukuBridgeManager.INSTANCE;
-        manager.output = new LocalOutputMuteController(manager.platform,
-                LocalOutputMuteController.Strategy.MINIMUM_VOLUME);
+        manager.output =
+                new LocalOutputMuteController(
+                        manager.platform, LocalOutputMuteController.Strategy.MINIMUM_VOLUME);
         try (Fixture f = new Fixture(Call.STATE_ACTIVE)) {
             Object media = new Object();
             // JSON parsing produces equal text, not the repository's String object.
             RemoteAudioSessionRegistry.setCloud(media, true, new String(f.id.toCharArray()));
-            check(f.audio.volume == 1 && manager.output.isVerifiedMinimum(),
+            check(
+                    f.audio.volume == 1 && manager.output.isVerifiedMinimum(),
                     "ready media with a decoded native call ID must lower Samsung output");
-            check(!f.audio.muted && manager.watchdog,
+            check(
+                    !f.audio.muted && manager.watchdog,
                     "minimum policy must start its watchdog without claiming a mute bit");
             RemoteAudioSessionRegistry.setCloud(media, false, "");
-            check(f.audio.volume == 6 && !manager.output.isVerifiedMinimum(),
+            check(
+                    f.audio.volume == 6 && !manager.output.isVerifiedMinimum(),
                     "releasing the exact media owner must restore the original volume");
-        } finally { manager.output = new LocalOutputMuteController(manager.platform); }
+        } finally {
+            manager.output = new LocalOutputMuteController(manager.platform);
+        }
         passed++;
     }
 
@@ -73,12 +85,17 @@ public final class RemoteCallMuteLifecycleTests {
         try (Fixture f = new Fixture(Call.STATE_ACTIVE)) {
             Object media = new Object();
             RemoteAudioSessionRegistry.setCloud(media, true, f.id + "-other-call");
-            check(f.audio.volume == 6 && !f.audio.muted && !ShizukuBridgeManager.INSTANCE.watchdog,
+            check(
+                    f.audio.volume == 6
+                            && !f.audio.muted
+                            && !ShizukuBridgeManager.INSTANCE.watchdog,
                     "ready media belonging to a different call must not lower an ordinary call");
             RemoteAudioSessionRegistry.setCloud(media, false, "");
             RemoteAudioSessionRegistry.setCloud(media, true, f.id);
             RemoteAudioSessionRegistry.setCloud(new Object(), false, "");
-            check(f.audio.muted, "releasing a different owner must not revoke the actual owner's policy");
+            check(
+                    f.audio.muted,
+                    "releasing a different owner must not revoke the actual owner's policy");
             RemoteAudioSessionRegistry.setCloud(media, false, "");
             check(f.audio.volume == 6 && !f.audio.muted, "exact owner release must restore output");
         }
@@ -87,21 +104,32 @@ public final class RemoteCallMuteLifecycleTests {
 
     private static void minimumVolumeUsesAnsweredOwnershipAndRestoresOnMediaLoss() {
         ShizukuBridgeManager manager = ShizukuBridgeManager.INSTANCE;
-        manager.output = new LocalOutputMuteController(manager.platform,
-                LocalOutputMuteController.Strategy.MINIMUM_VOLUME);
+        manager.output =
+                new LocalOutputMuteController(
+                        manager.platform, LocalOutputMuteController.Strategy.MINIMUM_VOLUME);
         try (Fixture f = new Fixture(Call.STATE_DIALING)) {
             Object owner = new Object();
             RemoteAudioSessionRegistry.setCloud(owner, true, f.id);
-            check(f.audio.volume == 6 && !f.audio.muted, "dialing alone must preserve Samsung volume");
+            check(
+                    f.audio.volume == 6 && !f.audio.muted,
+                    "dialing alone must preserve Samsung volume");
             f.call.setStateForTest(Call.STATE_ACTIVE);
-            check(f.audio.volume == 1 && !f.audio.muted && manager.output.isVerifiedMinimum(),
-                    "answered remote-owned call must lower the actual stream index, not claim mute");
+            check(
+                    f.audio.volume == 1 && !f.audio.muted && manager.output.isVerifiedMinimum(),
+                    "answered remote-owned call must lower the actual stream index, not claim"
+                            + " mute");
             f.audio.volume = 3;
             RemoteAudioSessionRegistry.setCloud(owner, false, "");
-            check(f.audio.volume == 6 && !f.audio.muted && !manager.output.isVerifiedMinimum(),
-                    "lost remote audio must restore the original index while carrier call remains active");
-            check(f.call.getState() == Call.STATE_ACTIVE, "volume restoration must never disconnect the call");
-        } finally { manager.output = new LocalOutputMuteController(manager.platform); }
+            check(
+                    f.audio.volume == 6 && !f.audio.muted && !manager.output.isVerifiedMinimum(),
+                    "lost remote audio must restore the original index while carrier call remains"
+                            + " active");
+            check(
+                    f.call.getState() == Call.STATE_ACTIVE,
+                    "volume restoration must never disconnect the call");
+        } finally {
+            manager.output = new LocalOutputMuteController(manager.platform);
+        }
         passed++;
     }
 
@@ -109,12 +137,18 @@ public final class RemoteCallMuteLifecycleTests {
         try (Fixture f = new Fixture(Call.STATE_DIALING)) {
             Object owner = new Object();
             RemoteAudioSessionRegistry.setCloud(owner, true, f.id);
-            check(!f.audio.muted && f.audio.volume == 6,
-                    "prepared remote audio must not lower Samsung output before the call is answered");
+            check(
+                    !f.audio.muted && f.audio.volume == 6,
+                    "prepared remote audio must not lower Samsung output before the call is"
+                            + " answered");
             f.call.setStateForTest(Call.STATE_ACTIVE);
-            check(f.audio.muted, "answered remote audio may apply the selected suppression strategy");
+            check(
+                    f.audio.muted,
+                    "answered remote audio may apply the selected suppression strategy");
             RemoteAudioSessionRegistry.setCloud(owner, false, "");
-            check(!f.audio.muted && f.audio.volume == 6, "media loss must restore the original output");
+            check(
+                    !f.audio.muted && f.audio.volume == 6,
+                    "media loss must restore the original output");
         }
         passed++;
     }
@@ -122,7 +156,9 @@ public final class RemoteCallMuteLifecycleTests {
     private static void ordinaryCallsStayAudible() {
         try (Fixture f = new Fixture(Call.STATE_ACTIVE)) {
             check(!f.audio.muted, "an ordinary Android call without remote media stays audible");
-            check(!ShizukuBridgeManager.INSTANCE.watchdog, "ordinary call must not start mute repair");
+            check(
+                    !ShizukuBridgeManager.INSTANCE.watchdog,
+                    "ordinary call must not start mute repair");
         }
         passed++;
     }
@@ -134,14 +170,19 @@ public final class RemoteCallMuteLifecycleTests {
             RemoteAudioSessionRegistry.setCloud(owner, true, "");
             check(!f.audio.muted, "PCM without the confirmed Android ID must not mute");
             RemoteAudioSessionRegistry.setCloud(owner, true, f.id);
-            check(f.audio.muted && ShizukuBridgeManager.INSTANCE.watchdog,
+            check(
+                    f.audio.muted && ShizukuBridgeManager.INSTANCE.watchdog,
                     "ready and owned call must mute using the Shizuku backend");
             f.audio.volume = 2;
             RemoteAudioSessionRegistry.setCloud(owner, false, "");
-            check(!f.audio.muted && f.audio.volume == 6,
-                    "media loss must restore the original output while the carrier call is still active");
+            check(
+                    !f.audio.muted && f.audio.volume == 6,
+                    "media loss must restore the original output while the carrier call is still"
+                            + " active");
             check(!ShizukuBridgeManager.INSTANCE.watchdog, "media loss must stop repair");
-            check(f.call.getState() == Call.STATE_ACTIVE, "audio policy must not hang up the carrier call");
+            check(
+                    f.call.getState() == Call.STATE_ACTIVE,
+                    "audio policy must not hang up the carrier call");
         }
         passed++;
     }
@@ -149,20 +190,24 @@ public final class RemoteCallMuteLifecycleTests {
     private static void routeChangePreservesUserCaptureVolume() {
         ShizukuBridgeManager manager = ShizukuBridgeManager.INSTANCE;
         try (Fixture f = new Fixture(Call.STATE_ACTIVE)) {
-            manager.output = new LocalOutputMuteController(f.audio,
-                    LocalOutputMuteController.Strategy.PRESERVE_VOLUME);
+            manager.output =
+                    new LocalOutputMuteController(
+                            f.audio, LocalOutputMuteController.Strategy.PRESERVE_VOLUME);
             Object owner = new Object();
             RemoteAudioSessionRegistry.setCloud(owner, true, f.id);
             f.audio.volume = 9;
             f.service.onCallAudioStateChanged(null);
-            check(f.audio.volume == 9 && !f.audio.muted,
+            check(
+                    f.audio.volume == 9 && !f.audio.muted,
                     "route reassertion must respect preserve-volume instead of globally muting");
             f.call.setStateForTest(Call.STATE_DISCONNECTING);
             RemoteAudioSessionRegistry.setCloud(owner, false, "");
             check(f.audio.volume == 9, "teardown hold must not turn preserve into suppression");
             f.service.onCallRemoved(f.call);
             check(f.audio.volume == 9 && !f.audio.muted, "manual capture volume survives hangup");
-        } finally { manager.output = new LocalOutputMuteController(manager.platform); }
+        } finally {
+            manager.output = new LocalOutputMuteController(manager.platform);
+        }
         passed++;
     }
 
@@ -205,7 +250,9 @@ public final class RemoteCallMuteLifecycleTests {
             f.call.setStateForTest(Call.STATE_DISCONNECTING);
             check(f.audio.muted, "disconnecting retains only its previously owned output policy");
             RemoteAudioSessionRegistry.setCloud(owner, false, "");
-            check(f.audio.muted, "PCM release during confirmed teardown must not briefly leak audio");
+            check(
+                    f.audio.muted,
+                    "PCM release during confirmed teardown must not briefly leak audio");
             f.service.onCallRemoved(f.call);
             check(!f.audio.muted && f.audio.volume == 6, "removal restores original volume");
         }
@@ -219,7 +266,9 @@ public final class RemoteCallMuteLifecycleTests {
             check(f.audio.muted, "remote call should initially mute");
             f.audio.volume = 1;
             f.destroy();
-            check(!f.audio.muted && f.audio.volume == 6, "InCallService destruction must restore the original output");
+            check(
+                    !f.audio.muted && f.audio.volume == 6,
+                    "InCallService destruction must restore the original output");
             RemoteAudioSessionRegistry.setCloud(owner, false, "");
         }
         passed++;
@@ -235,7 +284,10 @@ public final class RemoteCallMuteLifecycleTests {
                 AirSIMInCallService.refreshAudioPolicy();
                 f.destroy();
                 android.os.Handler.runPendingForTest();
-                check(!f.audio.muted, "queued policy refresh must not re-mute after service destruction restored output");
+                check(
+                        !f.audio.muted,
+                        "queued policy refresh must not re-mute after service destruction restored"
+                                + " output");
             } finally {
                 android.os.Handler.deferForTest = false;
                 RemoteAudioSessionRegistry.setCloud(owner, false, "");
@@ -250,20 +302,27 @@ public final class RemoteCallMuteLifecycleTests {
         final Call call;
         final String id;
         boolean destroyed;
+
         Fixture(int state) {
             RemoteAudioSessionRegistry.resetForTests();
-            audio.muted = false; audio.volume = 6;
+            audio.muted = false;
+            audio.volume = 6;
             call = new Call(state);
             service.onCallAdded(call);
             id = CallRepository.id(call);
         }
+
         public void close() {
             if (!destroyed) service.onCallRemoved(call);
             else CallRepository.remove(call);
             if (!destroyed) destroy();
             RemoteAudioSessionRegistry.resetForTests();
         }
-        void destroy() { service.onDestroy(); destroyed = true; }
+
+        void destroy() {
+            service.onDestroy();
+            destroyed = true;
+        }
     }
 
     private static void check(boolean condition, String message) {

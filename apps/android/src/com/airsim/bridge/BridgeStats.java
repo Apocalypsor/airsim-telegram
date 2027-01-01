@@ -2,8 +2,12 @@ package com.airsim.bridge;
 
 final class BridgeStats {
     synchronized void resetAudio() {
-        downlinkBytes = 0; downlinkPeak = 0; uplinkBytes = 0; uplinkPeak = 0;
+        downlinkBytes = 0;
+        downlinkPeak = 0;
+        uplinkBytes = 0;
+        uplinkPeak = 0;
     }
+
     private long downlinkBytes;
     private int downlinkPeak;
     private long uplinkBytes;
@@ -28,13 +32,13 @@ final class BridgeStats {
 
     synchronized Snapshot snapshot() {
         return new Snapshot(
-            downlinkBytes,
-            downlinkBytes / BridgeProtocol.FRAME_BYTES,
-            downlinkPeak,
-            uplinkBytes,
-            uplinkBytes / BridgeProtocol.FRAME_BYTES,
-            uplinkPeak,
-            rejectedClients);
+                downlinkBytes,
+                downlinkBytes / BridgeProtocol.FRAME_BYTES,
+                downlinkPeak,
+                uplinkBytes,
+                uplinkBytes / BridgeProtocol.FRAME_BYTES,
+                uplinkPeak,
+                rejectedClients);
     }
 
     private static void validatePCM(byte[] pcm, int length) {
@@ -54,15 +58,17 @@ final class BridgeStats {
     }
 
     record Snapshot(
-        long downlinkBytes,
-        long downlinkFrames,
-        int downlinkPeak,
-        long uplinkBytes,
-        long uplinkFrames,
-        int uplinkPeak,
-        long rejectedClients) {
+            long downlinkBytes,
+            long downlinkFrames,
+            int downlinkPeak,
+            long uplinkBytes,
+            long uplinkFrames,
+            int uplinkPeak,
+            long rejectedClients) {
         String downlinkSignal() {
-            return downlinkBytes == 0 ? "not_observed" : downlinkPeak == 0 ? "all_zero" : "observed";
+            return downlinkBytes == 0
+                    ? "not_observed"
+                    : downlinkPeak == 0 ? "all_zero" : "observed";
         }
     }
 }

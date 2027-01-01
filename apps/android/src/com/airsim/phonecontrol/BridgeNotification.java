@@ -14,18 +14,21 @@ public final class BridgeNotification {
     private static final String CALL_CHANNEL = "airsim_incoming_calls_v2";
     public static final int WATCHDOG_ID = 5071;
     private static final int CALL_ID = 5072;
+
     private BridgeNotification() {}
 
     public static void createChannel(Context context) {
-        NotificationChannel channel = new NotificationChannel(CHANNEL, "AirSIM 通话桥", NotificationManager.IMPORTANCE_LOW);
+        NotificationChannel channel =
+                new NotificationChannel(CHANNEL, "AirSIM 通话桥", NotificationManager.IMPORTANCE_LOW);
         channel.setSound(null, null);
         channel.enableVibration(false);
         context.getSystemService(NotificationManager.class).createNotificationChannel(channel);
     }
 
     private static void createCallChannel(Context context) {
-        NotificationChannel channel = new NotificationChannel(
-                CALL_CHANNEL, "AirSIM 来电（全屏）", NotificationManager.IMPORTANCE_MAX);
+        NotificationChannel channel =
+                new NotificationChannel(
+                        CALL_CHANNEL, "AirSIM 来电（全屏）", NotificationManager.IMPORTANCE_MAX);
         // Telegram rings. Android still needs a visible, actionable call
         // surface when the phone is locked.
         channel.setSound(null, null);
@@ -42,13 +45,18 @@ public final class BridgeNotification {
                 .setContentText(detail)
                 .setGroup(GROUP)
                 .setOnlyAlertOnce(true)
-                .setOngoing(true).build();
+                .setOngoing(true)
+                .build();
     }
 
     public static Notification status(Context context, String detail) {
         createChannel(context);
-        PendingIntent open = PendingIntent.getActivity(context, 0, new Intent(context, MainActivity.class),
-                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent open =
+                PendingIntent.getActivity(
+                        context,
+                        0,
+                        new Intent(context, MainActivity.class),
+                        PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Builder(context, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_phone_call)
                 .setContentTitle("AirSIM 通话桥")
@@ -56,7 +64,9 @@ public final class BridgeNotification {
                 .setSubText("默认卡：" + DefaultCallAccount.selectedLabel(context))
                 .setContentIntent(open)
                 .setGroup(GROUP)
-                .addAction(android.R.drawable.ic_menu_manage, "切换默认卡",
+                .addAction(
+                        android.R.drawable.ic_menu_manage,
+                        "切换默认卡",
                         CallNotificationActionReceiver.switchSimIntent(context))
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -69,49 +79,66 @@ public final class BridgeNotification {
                 .notify(WATCHDOG_ID, status(context, detail));
     }
 
-    public static void showCall(Context context, String callId, String direction,
-                                String state, String number) {
-        if (callId == null || callId.isEmpty() || "ended".equals(state) || "unknown".equals(state)) return;
+    public static void showCall(
+            Context context, String callId, String direction, String state, String number) {
+        if (callId == null || callId.isEmpty() || "ended".equals(state) || "unknown".equals(state))
+            return;
         boolean incoming = "incoming".equals(direction) && "incoming".equals(state);
         if (incoming) createCallChannel(context);
         else createChannel(context);
-        Intent screenIntent = new Intent(context, CallScreenActivity.class)
-                .setData(Uri.parse("airsim-call://screen/" + Uri.encode(callId)))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
-                        | Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(CallScreenActivity.EXTRA_CALL_ID, callId);
-        PendingIntent screen = PendingIntent.getActivity(context, 1, screenIntent,
-                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Intent screenIntent =
+                new Intent(context, CallScreenActivity.class)
+                        .setData(Uri.parse("airsim-call://screen/" + Uri.encode(callId)))
+                        .addFlags(
+                                Intent.FLAG_ACTIVITY_NEW_TASK
+                                        | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                        | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        .putExtra(CallScreenActivity.EXTRA_CALL_ID, callId);
+        PendingIntent screen =
+                PendingIntent.getActivity(
+                        context,
+                        1,
+                        screenIntent,
+                        PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         String displayNumber = number == null ? "" : number.trim();
-        String text = incoming
-                ? (displayNumber.isEmpty()
-                    ? "未知号码 · 可直接接听或拒接"
-                    : "可直接在 Android 接听或拒接")
-                : "通话进行中 · 点按查看";
-        Notification.Builder builder = new Notification.Builder(context, incoming ? CALL_CHANNEL : CHANNEL)
-                .setSmallIcon(android.R.drawable.stat_sys_phone_call)
-                .setContentTitle(incoming
-                        ? (displayNumber.isEmpty() ? "AirSIM 来电" : displayNumber)
-                        : "AirSIM 通话")
-                .setContentText(text)
-                .setContentIntent(screen)
-                .setCategory(Notification.CATEGORY_CALL)
-                .setSubText(incoming ? "AirSIM · 来电" : "AirSIM · 通话")
-                .setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setOngoing(true)
-                .setOnlyAlertOnce(true);
+        String text =
+                incoming
+                        ? (displayNumber.isEmpty() ? "未知号码 · 可直接接听或拒接" : "可直接在 Android 接听或拒接")
+                        : "通话进行中 · 点按查看";
+        Notification.Builder builder =
+                new Notification.Builder(context, incoming ? CALL_CHANNEL : CHANNEL)
+                        .setSmallIcon(android.R.drawable.stat_sys_phone_call)
+                        .setContentTitle(
+                                incoming
+                                        ? (displayNumber.isEmpty() ? "AirSIM 来电" : displayNumber)
+                                        : "AirSIM 通话")
+                        .setContentText(text)
+                        .setContentIntent(screen)
+                        .setCategory(Notification.CATEGORY_CALL)
+                        .setSubText(incoming ? "AirSIM · 来电" : "AirSIM · 通话")
+                        .setVisibility(Notification.VISIBILITY_PUBLIC)
+                        .setOngoing(true)
+                        .setOnlyAlertOnce(true);
         if (incoming) {
             builder.setPriority(Notification.PRIORITY_HIGH)
                     .setFullScreenIntent(screen, true)
-                    .addAction(android.R.drawable.sym_action_call, "接听",
+                    .addAction(
+                            android.R.drawable.sym_action_call,
+                            "接听",
                             CallNotificationActionReceiver.pendingIntent(context, callId, "answer"))
-                    .addAction(android.R.drawable.ic_menu_close_clear_cancel, "拒接",
-                            CallNotificationActionReceiver.pendingIntent(context, callId, "reject"));
+                    .addAction(
+                            android.R.drawable.ic_menu_close_clear_cancel,
+                            "拒接",
+                            CallNotificationActionReceiver.pendingIntent(
+                                    context, callId, "reject"));
         } else {
-            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "挂断",
+            builder.addAction(
+                    android.R.drawable.ic_menu_close_clear_cancel,
+                    "挂断",
                     CallNotificationActionReceiver.pendingIntent(context, callId, "end"));
         }
-        context.getSystemService(NotificationManager.class).notify(callId, CALL_ID, builder.build());
+        context.getSystemService(NotificationManager.class)
+                .notify(callId, CALL_ID, builder.build());
     }
 
     public static void clearCall(Context context, String callId) {

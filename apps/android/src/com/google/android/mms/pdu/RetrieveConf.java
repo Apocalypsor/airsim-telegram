@@ -19,15 +19,11 @@ package com.google.android.mms.pdu;
 
 import com.google.android.mms.InvalidHeaderValueException;
 
-/**
- * M-Retrive.conf Pdu.
- */
+/** M-Retrive.conf Pdu. */
 public class RetrieveConf extends MultimediaMessagePdu {
     /**
-     * Empty constructor.
-     * Since the Pdu corresponding to this class is constructed
-     * by the Proxy-Relay server, this class is only instantiated
-     * by the Pdu Parser.
+     * Empty constructor. Since the Pdu corresponding to this class is constructed by the
+     * Proxy-Relay server, this class is only instantiated by the Pdu Parser.
      *
      * @throws InvalidHeaderValueException if error occurs.
      */
@@ -113,14 +109,13 @@ public class RetrieveConf extends MultimediaMessagePdu {
     }
 
     /**
-     * Get From value.
-     * From-value = Value-length
-     *      (Address-present-token Encoded-string-value | Insert-address-token)
+     * Get From value. From-value = Value-length (Address-present-token Encoded-string-value |
+     * Insert-address-token)
      *
      * @return the value
      */
     public EncodedStringValue getFrom() {
-       return mPduHeaders.getEncodedStringValue(PduHeaders.FROM);
+        return mPduHeaders.getEncodedStringValue(PduHeaders.FROM);
     }
 
     /**
@@ -134,8 +129,7 @@ public class RetrieveConf extends MultimediaMessagePdu {
     }
 
     /**
-     * Get X-Mms-Message-Class value.
-     * Message-class-value = Class-identifier | Token-text
+     * Get X-Mms-Message-Class value. Message-class-value = Class-identifier | Token-text
      * Class-identifier = Personal | Advertisement | Informational | Auto
      *
      * @return the value

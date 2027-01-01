@@ -12,10 +12,15 @@ final class SMSDeliveryIdentity {
     }
 
     static String id(String sender, String body, long timestamp) throws Exception {
-        String source = (sender == null ? "" : sender) + "\0" + timestamp + "\0"
-                + (body == null ? "" : body);
-        byte[] hash = MessageDigest.getInstance("SHA-256")
-                .digest(source.getBytes(StandardCharsets.UTF_8));
+        String source =
+                (sender == null ? "" : sender)
+                        + "\0"
+                        + timestamp
+                        + "\0"
+                        + (body == null ? "" : body);
+        byte[] hash =
+                MessageDigest.getInstance("SHA-256")
+                        .digest(source.getBytes(StandardCharsets.UTF_8));
         char[] alphabet = "0123456789abcdef".toCharArray();
         StringBuilder result = new StringBuilder("android-sms-");
         for (byte value : hash) {

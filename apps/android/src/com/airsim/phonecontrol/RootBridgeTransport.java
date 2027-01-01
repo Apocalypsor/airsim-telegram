@@ -21,9 +21,9 @@ import java.security.SecureRandom;
 import java.util.UUID;
 
 /**
- * Root transport for the same privileged protocol used by the Shizuku user
- * service. A localhost port plus an app-private one-time token isolate the
- * root helper from other apps. No shell text contains SMS bodies.
+ * Root transport for the same privileged protocol used by the Shizuku user service. A localhost
+ * port plus an app-private one-time token isolate the root helper from other apps. No shell text
+ * contains SMS bodies.
  */
 final class RootBridgeTransport implements PrivilegedBridgeCoordinator.Transport {
     private static final int STARTUP_TIMEOUT_MS = 20_000;
@@ -45,11 +45,17 @@ final class RootBridgeTransport implements PrivilegedBridgeCoordinator.Transport
         int port = 20000 + new SecureRandom().nextInt(30000);
         String token = randomToken();
         int ownerPid = android.os.Process.myPid();
-        String ownerStart = RootHelperIdentity.startTime(new String(java.nio.file.Files.readAllBytes(
-                new File("/proc/" + ownerPid + "/stat").toPath()), StandardCharsets.UTF_8));
+        String ownerStart =
+                RootHelperIdentity.startTime(
+                        new String(
+                                java.nio.file.Files.readAllBytes(
+                                        new File("/proc/" + ownerPid + "/stat").toPath()),
+                                StandardCharsets.UTF_8));
         if (ownerStart.isEmpty()) throw new IOException("app process identity unavailable");
-        File tokenFile = new File(context.getNoBackupFilesDir(),
-                "root-bridge-" + UUID.randomUUID() + ".token");
+        File tokenFile =
+                new File(
+                        context.getNoBackupFilesDir(),
+                        "root-bridge-" + UUID.randomUUID() + ".token");
         try (FileOutputStream out = new FileOutputStream(tokenFile)) {
             out.write(token.getBytes(StandardCharsets.UTF_8));
         } catch (IOException error) {
@@ -57,17 +63,28 @@ final class RootBridgeTransport implements PrivilegedBridgeCoordinator.Transport
             throw error;
         }
         String apk = context.getApplicationInfo().sourceDir;
-        String command = "CLASSPATH='" + shellEscape(apk)
-                + "' /system/bin/app_process /system/bin com.airsim.phonecontrol.RootBridgeMain '"
-                + shellEscape(context.getPackageName()) + "' " + port + " '"
-                + shellEscape(tokenFile.getAbsolutePath()) + "' " + ownerPid + " " + ownerStart;
+        String command =
+                "CLASSPATH='"
+                        + shellEscape(apk)
+                        + "' /system/bin/app_process /system/bin"
+                        + " com.airsim.phonecontrol.RootBridgeMain '"
+                        + shellEscape(context.getPackageName())
+                        + "' "
+                        + port
+                        + " '"
+                        + shellEscape(tokenFile.getAbsolutePath())
+                        + "' "
+                        + ownerPid
+                        + " "
+                        + ownerStart;
         String su = new File("/system/bin/su").canExecute() ? "/system/bin/su" : "su";
         Process process;
         try {
-            process = new ProcessBuilder(su, "-c", command)
-                    .redirectErrorStream(true)
-                    .redirectOutput(new File("/dev/null"))
-                    .start();
+            process =
+                    new ProcessBuilder(su, "-c", command)
+                            .redirectErrorStream(true)
+                            .redirectOutput(new File("/dev/null"))
+                            .start();
         } catch (IOException | RuntimeException error) {
             tokenFile.delete();
             throw error;
@@ -83,7 +100,9 @@ final class RootBridgeTransport implements PrivilegedBridgeCoordinator.Transport
                 return transport;
             } catch (Exception error) {
                 if (!process.isAlive()) break;
-                try { Thread.sleep(150); } catch (InterruptedException interrupted) {
+                try {
+                    Thread.sleep(150);
+                } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     break;
                 }
@@ -95,31 +114,37 @@ final class RootBridgeTransport implements PrivilegedBridgeCoordinator.Transport
         throw new IOException("KernelSU root bridge did not become ready");
     }
 
-    @Override public String startBridge() throws Exception {
+    @Override
+    public String startBridge() throws Exception {
         // A removed Shizuku daemon may still be releasing the ownership socket.
         // Bounded retry permits that handover without killing its PCM process.
         for (int attempt = 0; ; attempt++) {
-            try { return request("start_bridge", new JSONObject()); }
-            catch (IOException error) {
+            try {
+                return request("start_bridge", new JSONObject());
+            } catch (IOException error) {
                 if (attempt >= 9 || closed || !ownerFile.exists()) throw error;
                 Thread.sleep(250);
             }
         }
     }
 
-    @Override public String status() throws Exception {
+    @Override
+    public String status() throws Exception {
         return request("status", new JSONObject());
     }
 
-    @Override public String setLocalOutputMuted(boolean muted, String policy) throws Exception {
+    @Override
+    public String setLocalOutputMuted(boolean muted, String policy) throws Exception {
         return request("muted", new JSONObject().put("muted", muted).put("policy", policy));
     }
 
-    @Override public String audioSnapshot() throws Exception {
+    @Override
+    public String audioSnapshot() throws Exception {
         return request("audio_snapshot", new JSONObject());
     }
 
-    @Override public void renewIsolationLease() throws Exception {
+    @Override
+    public void renewIsolationLease() throws Exception {
         request("renew_isolation", new JSONObject());
     }
 
@@ -137,13 +162,16 @@ final class RootBridgeTransport implements PrivilegedBridgeCoordinator.Transport
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 1_500);
             socket.setSoTimeout(6_000);
-            BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(
-                    socket.getOutputStream(), StandardCharsets.UTF_8));
+            BufferedWriter writer =
+                    new BufferedWriter(
+                            new OutputStreamWriter(
+                                    socket.getOutputStream(), StandardCharsets.UTF_8));
             writer.write(request.toString());
             writer.newLine();
             writer.flush();
-            BufferedReader reader = new BufferedReader(new InputStreamReader(
-                    socket.getInputStream(), StandardCharsets.UTF_8));
+            BufferedReader reader =
+                    new BufferedReader(
+                            new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
             String line = reader.readLine();
             if (line == null) throw new IOException("root bridge closed the connection");
             JSONObject response = new JSONObject(line);
@@ -182,7 +210,7 @@ final class RootBridgeTransport implements PrivilegedBridgeCoordinator.Transport
 
     static boolean sameToken(String expected, String actual) {
         if (expected == null || actual == null) return false;
-        return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
-                actual.getBytes(StandardCharsets.UTF_8));
+        return MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8), actual.getBytes(StandardCharsets.UTF_8));
     }
 }

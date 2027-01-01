@@ -3,9 +3,15 @@ package com.airsim.phonecontrol;
 final class PrivilegedBridgeCoordinator {
     interface Transport {
         String startBridge() throws Exception;
+
         String status() throws Exception;
+
         String setLocalOutputMuted(boolean muted, String policy) throws Exception;
-        default String audioSnapshot() throws Exception { throw new java.io.IOException("snapshot unsupported"); }
+
+        default String audioSnapshot() throws Exception {
+            throw new java.io.IOException("snapshot unsupported");
+        }
+
         default void renewIsolationLease() throws Exception {
             throw new java.io.IOException("请更新权限服务后再启用实验性本机隔离");
         }
@@ -14,7 +20,10 @@ final class PrivilegedBridgeCoordinator {
     private Transport transport;
     private volatile long connectionGeneration;
 
-    long connectionGeneration() { return connectionGeneration; }
+    long connectionGeneration() {
+        return connectionGeneration;
+    }
+
     private String outputPolicy = "minimum_nonzero_volume";
     private boolean desiredMuted;
     private boolean hasMuteIntent;
@@ -53,7 +62,10 @@ final class PrivilegedBridgeCoordinator {
     }
 
     synchronized void setOutputPolicy(String policy) throws Exception {
-        if (!"output_only".equals(policy) && !"isolate_local".equals(policy) && !"preserve_volume".equals(policy) && !"minimum_nonzero_volume".equals(policy))
+        if (!"output_only".equals(policy)
+                && !"isolate_local".equals(policy)
+                && !"preserve_volume".equals(policy)
+                && !"minimum_nonzero_volume".equals(policy))
             throw new java.io.IOException("unsupported audio volume policy");
         outputPolicy = policy;
         if (transport != null && hasMuteIntent)
@@ -69,7 +81,11 @@ final class PrivilegedBridgeCoordinator {
         boolean renew;
         synchronized (this) {
             current = transport;
-            renew = desiredMuted && hasMuteIntent && ("isolate_local".equals(outputPolicy) || "output_only".equals(outputPolicy));
+            renew =
+                    desiredMuted
+                            && hasMuteIntent
+                            && ("isolate_local".equals(outputPolicy)
+                                    || "output_only".equals(outputPolicy));
         }
         if (current == null) throw new java.io.IOException("privileged transport disconnected");
         if (renew) current.renewIsolationLease();
@@ -89,8 +105,9 @@ final class PrivilegedBridgeCoordinator {
 
     synchronized String refreshStatus() throws Exception {
         if (transport != null) {
-            try { lastBridgeStatus = transport.status(); }
-            catch (Exception error) {
+            try {
+                lastBridgeStatus = transport.status();
+            } catch (Exception error) {
                 lastBridgeStatus = "unavailable";
                 throw error;
             }

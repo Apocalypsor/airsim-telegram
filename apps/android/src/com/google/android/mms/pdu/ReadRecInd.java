@@ -28,14 +28,16 @@ public class ReadRecInd extends GenericPdu {
      * @param mmsVersion current viersion of mms
      * @param readStatus the read status value
      * @param to the to value
-     * @throws InvalidHeaderValueException if parameters are invalid.
-     *         NullPointerException if messageId or to is null.
+     * @throws InvalidHeaderValueException if parameters are invalid. NullPointerException if
+     *     messageId or to is null.
      */
-    public ReadRecInd(EncodedStringValue from,
-                      byte[] messageId,
-                      int mmsVersion,
-                      int readStatus,
-                      EncodedStringValue[] to) throws InvalidHeaderValueException {
+    public ReadRecInd(
+            EncodedStringValue from,
+            byte[] messageId,
+            int mmsVersion,
+            int readStatus,
+            EncodedStringValue[] to)
+            throws InvalidHeaderValueException {
         super();
         setMessageType(PduHeaders.MESSAGE_TYPE_READ_REC_IND);
         setFrom(from);

@@ -31,10 +31,14 @@ public final class CrashReportStore {
         }
         File destination = new File(directory, FILE_NAME);
         try {
-            Files.move(temporary.toPath(), destination.toPath(),
-                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            Files.move(
+                    temporary.toPath(),
+                    destination.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING);
         } catch (Exception ignored) {
-            Files.move(temporary.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            Files.move(
+                    temporary.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING);
         }
     }
 
@@ -46,7 +50,7 @@ public final class CrashReportStore {
         if (!hasReport(directory)) return "";
         File file = new File(directory, FILE_NAME);
         try (FileInputStream input = new FileInputStream(file);
-             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[4096];
             int remaining = CrashReportFormatter.MAX_REPORT_CHARS * 4;
             int count;

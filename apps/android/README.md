@@ -30,12 +30,13 @@
 
 ## 构建和测试
 
-需要 JDK 17 或更新版本、Android SDK Platform 35、Build Tools 35.0.0、Python 3、`zip` 和 `unzip`。macOS 和 Linux 都可以。
+需要 JDK 21 或更新版本、Android SDK Platform 35、Build Tools 35.0.0、Python 3、`zip` 和 `unzip`。macOS 和 Linux 都可以。
 
 ```sh
 export JAVA_HOME=/path/to/jdk
 export ANDROID_SDK_ROOT=/path/to/android-sdk   # 也可以用 ANDROID_HOME
 
+./apps/android/format.sh            # 格式化 Java 代码
 ./apps/android/build.sh             # 输出 apps/android/build/apk/airsim-telegram-debug.apk
 ./apps/android/test.sh              # 先构建，再跑全部单元测试
 ./apps/android/test.sh relay core   # 只跑这两个套件

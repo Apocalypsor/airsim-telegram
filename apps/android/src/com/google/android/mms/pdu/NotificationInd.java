@@ -19,18 +19,14 @@ package com.google.android.mms.pdu;
 
 import com.google.android.mms.InvalidHeaderValueException;
 
-/**
- * M-Notification.ind PDU.
- */
+/** M-Notification.ind PDU. */
 public class NotificationInd extends GenericPdu {
     /**
-     * Empty constructor.
-     * Since the Pdu corresponding to this class is constructed
-     * by the Proxy-Relay server, this class is only instantiated
-     * by the Pdu Parser.
+     * Empty constructor. Since the Pdu corresponding to this class is constructed by the
+     * Proxy-Relay server, this class is only instantiated by the Pdu Parser.
      *
-     * @throws InvalidHeaderValueException if error occurs.
-     *         RuntimeException if an undeclared error occurs.
+     * @throws InvalidHeaderValueException if error occurs. RuntimeException if an undeclared error
+     *     occurs.
      */
     public NotificationInd() throws InvalidHeaderValueException {
         super();
@@ -59,17 +55,16 @@ public class NotificationInd extends GenericPdu {
      * Set X-Mms-Content-Class Value.
      *
      * @param value the value
-     * @throws InvalidHeaderValueException if the value is invalid.
-     *         RuntimeException if an undeclared error occurs.
+     * @throws InvalidHeaderValueException if the value is invalid. RuntimeException if an
+     *     undeclared error occurs.
      */
     public void setContentClass(int value) throws InvalidHeaderValueException {
         mPduHeaders.setOctet(value, PduHeaders.CONTENT_CLASS);
     }
 
     /**
-     * Get X-Mms-Content-Location value.
-     * When used in a PDU other than M-Mbox-Delete.conf and M-Delete.conf:
-     * Content-location-value = Uri-value
+     * Get X-Mms-Content-Location value. When used in a PDU other than M-Mbox-Delete.conf and
+     * M-Delete.conf: Content-location-value = Uri-value
      *
      * @return the value
      */
@@ -81,8 +76,8 @@ public class NotificationInd extends GenericPdu {
      * Set X-Mms-Content-Location value.
      *
      * @param value the value
-     * @throws NullPointerException if the value is null.
-     *         RuntimeException if an undeclared error occurs.
+     * @throws NullPointerException if the value is null. RuntimeException if an undeclared error
+     *     occurs.
      */
     public void setContentLocation(byte[] value) {
         mPduHeaders.setTextString(value, PduHeaders.CONTENT_LOCATION);
@@ -91,8 +86,8 @@ public class NotificationInd extends GenericPdu {
     /**
      * Get X-Mms-Expiry value.
      *
-     * Expiry-value = Value-length
-     *      (Absolute-token Date-value | Relative-token Delta-seconds-value)
+     * <p>Expiry-value = Value-length (Absolute-token Date-value | Relative-token
+     * Delta-seconds-value)
      *
      * @return the value
      */
@@ -111,30 +106,28 @@ public class NotificationInd extends GenericPdu {
     }
 
     /**
-     * Get From value.
-     * From-value = Value-length
-     *      (Address-present-token Encoded-string-value | Insert-address-token)
+     * Get From value. From-value = Value-length (Address-present-token Encoded-string-value |
+     * Insert-address-token)
      *
      * @return the value
      */
     public EncodedStringValue getFrom() {
-       return mPduHeaders.getEncodedStringValue(PduHeaders.FROM);
+        return mPduHeaders.getEncodedStringValue(PduHeaders.FROM);
     }
 
     /**
      * Set From value.
      *
      * @param value the value
-     * @throws NullPointerException if the value is null.
-     *         RuntimeException if an undeclared error occurs.
+     * @throws NullPointerException if the value is null. RuntimeException if an undeclared error
+     *     occurs.
      */
     public void setFrom(EncodedStringValue value) {
         mPduHeaders.setEncodedStringValue(value, PduHeaders.FROM);
     }
 
     /**
-     * Get X-Mms-Message-Class value.
-     * Message-class-value = Class-identifier | Token-text
+     * Get X-Mms-Message-Class value. Message-class-value = Class-identifier | Token-text
      * Class-identifier = Personal | Advertisement | Informational | Auto
      *
      * @return the value
@@ -147,16 +140,15 @@ public class NotificationInd extends GenericPdu {
      * Set X-Mms-Message-Class value.
      *
      * @param value the value
-     * @throws NullPointerException if the value is null.
-     *         RuntimeException if an undeclared error occurs.
+     * @throws NullPointerException if the value is null. RuntimeException if an undeclared error
+     *     occurs.
      */
     public void setMessageClass(byte[] value) {
         mPduHeaders.setTextString(value, PduHeaders.MESSAGE_CLASS);
     }
 
     /**
-     * Get X-Mms-Message-Size value.
-     * Message-size-value = Long-integer
+     * Get X-Mms-Message-Size value. Message-size-value = Long-integer
      *
      * @return the value
      */
@@ -187,8 +179,8 @@ public class NotificationInd extends GenericPdu {
      * Set subject.
      *
      * @param value the value
-     * @throws NullPointerException if the value is null.
-     *         RuntimeException if an undeclared error occurs.
+     * @throws NullPointerException if the value is null. RuntimeException if an undeclared error
+     *     occurs.
      */
     public void setSubject(EncodedStringValue value) {
         mPduHeaders.setEncodedStringValue(value, PduHeaders.SUBJECT);
@@ -207,8 +199,8 @@ public class NotificationInd extends GenericPdu {
      * Set X-Mms-Transaction-Id.
      *
      * @param value the value
-     * @throws NullPointerException if the value is null.
-     *         RuntimeException if an undeclared error occurs.
+     * @throws NullPointerException if the value is null. RuntimeException if an undeclared error
+     *     occurs.
      */
     public void setTransactionId(byte[] value) {
         mPduHeaders.setTextString(value, PduHeaders.TRANSACTION_ID);
@@ -227,8 +219,8 @@ public class NotificationInd extends GenericPdu {
      * Set X-Mms-Delivery-Report Value.
      *
      * @param value the value
-     * @throws InvalidHeaderValueException if the value is invalid.
-     *         RuntimeException if an undeclared error occurs.
+     * @throws InvalidHeaderValueException if the value is invalid. RuntimeException if an
+     *     undeclared error occurs.
      */
     public void setDeliveryReport(int value) throws InvalidHeaderValueException {
         mPduHeaders.setOctet(value, PduHeaders.DELIVERY_REPORT);

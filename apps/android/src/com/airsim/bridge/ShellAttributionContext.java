@@ -21,15 +21,30 @@ final class ShellAttributionContext extends ContextWrapper {
         return uid >= 0 && uid % 100_000 == 2000 ? "com.android.shell" : null;
     }
 
-    @Override public String getPackageName() { return packageName; }
-    @Override public String getOpPackageName() { return packageName; }
-    @Override public String getAttributionTag() { return null; }
+    @Override
+    public String getPackageName() {
+        return packageName;
+    }
 
-    @Override public AttributionSource getAttributionSource() {
+    @Override
+    public String getOpPackageName() {
+        return packageName;
+    }
+
+    @Override
+    public String getAttributionTag() {
+        return null;
+    }
+
+    @Override
+    public AttributionSource getAttributionSource() {
         return new AttributionSource.Builder(uid).setPackageName(packageName).build();
     }
 
     // Android 14+ resolves device-specific audio sessions from this Context. The
     // headless shell process belongs to the physical device, with no base to delegate to.
-    @Override public int getDeviceId() { return 0; }
+    @Override
+    public int getDeviceId() {
+        return 0;
+    }
 }

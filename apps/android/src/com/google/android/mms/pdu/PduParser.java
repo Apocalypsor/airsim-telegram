@@ -17,11 +17,10 @@
 
 package com.google.android.mms.pdu;
 
+import android.util.Log;
+
 import com.google.android.mms.ContentType;
 import com.google.android.mms.InvalidHeaderValueException;
-import com.google.android.mms.pdu.EncodedStringValue;
-
-import android.util.Log;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -29,13 +28,10 @@ import java.io.UnsupportedEncodingException;
 import java.util.Arrays;
 import java.util.HashMap;
 
-import android.content.res.Resources;
-
 public class PduParser {
-    /**
-     *  The next are WAP values defined in WSP specification.
-     */
+    /** The next are WAP values defined in WSP specification. */
     private static final int QUOTE = 127;
+
     private static final int LENGTH_QUOTE = 31;
     private static final int TEXT_MIN = 32;
     private static final int TEXT_MAX = 127;
@@ -44,47 +40,35 @@ public class PduParser {
     private static final int LONG_INTEGER_LENGTH_MAX = 8;
     private static final int QUOTED_STRING_FLAG = 34;
     private static final int END_STRING_FLAG = 0x00;
-    //The next two are used by the interface "parseWapString" to
-    //distinguish Text-String and Quoted-String.
+    // The next two are used by the interface "parseWapString" to
+    // distinguish Text-String and Quoted-String.
     private static final int TYPE_TEXT_STRING = 0;
     private static final int TYPE_QUOTED_STRING = 1;
     private static final int TYPE_TOKEN_STRING = 2;
 
-    /**
-     * Specify the part position.
-     */
+    /** Specify the part position. */
     private static final int THE_FIRST_PART = 0;
+
     private static final int THE_LAST_PART = 1;
 
-    /**
-     * The pdu data.
-     */
+    /** The pdu data. */
     private ByteArrayInputStream mPduDataStream = null;
 
-    /**
-     * Store pdu headers
-     */
+    /** Store pdu headers */
     private PduHeaders mHeaders = null;
 
-    /**
-     * Store pdu parts.
-     */
+    /** Store pdu parts. */
     private PduBody mBody = null;
 
-    /**
-     * Store the "type" parameter in "Content-Type" header field.
-     */
+    /** Store the "type" parameter in "Content-Type" header field. */
     private static byte[] mTypeParam = null;
 
-    /**
-     * Store the "start" parameter in "Content-Type" header field.
-     */
+    /** Store the "start" parameter in "Content-Type" header field. */
     private static byte[] mStartParam = null;
 
-    /**
-     * The log tag.
-     */
+    /** The log tag. */
     private static final String LOG_TAG = "PduParser";
+
     private static final boolean DEBUG = false;
     private static final boolean LOCAL_LOGV = false;
 
@@ -94,18 +78,26 @@ public class PduParser {
      * @param pduDataStream pdu data to be parsed
      */
     public PduParser(byte[] pduDataStream) {
-        if (pduDataStream == null || pduDataStream.length > 1024 * 1024) throw new IllegalArgumentException("MMS PDU exceeds limit");
+        if (pduDataStream == null || pduDataStream.length > 1024 * 1024)
+            throw new IllegalArgumentException("MMS PDU exceeds limit");
         mPduDataStream = new ByteArrayInputStream(pduDataStream);
     }
 
     /**
      * Parse the pdu.
      *
-     * @return the pdu structure if parsing successfully.
-     *         null if parsing error happened or mandatory fields are not set.
+     * @return the pdu structure if parsing successfully. null if parsing error happened or
+     *     mandatory fields are not set.
      */
-    public GenericPdu parse(){synchronized(PduParser.class){mTypeParam=null;mStartParam=null;return parseLocked();}}
-    private GenericPdu parseLocked(){
+    public GenericPdu parse() {
+        synchronized (PduParser.class) {
+            mTypeParam = null;
+            mStartParam = null;
+            return parseLocked();
+        }
+    }
+
+    private GenericPdu parseLocked() {
         if (mPduDataStream == null) {
             return null;
         }
@@ -126,8 +118,8 @@ public class PduParser {
             return null;
         }
 
-        if ((PduHeaders.MESSAGE_TYPE_SEND_REQ == messageType) ||
-                (PduHeaders.MESSAGE_TYPE_RETRIEVE_CONF == messageType)) {
+        if ((PduHeaders.MESSAGE_TYPE_SEND_REQ == messageType)
+                || (PduHeaders.MESSAGE_TYPE_RETRIEVE_CONF == messageType)) {
             /* need to parse the parts */
             mBody = parseParts(mPduDataStream);
             if (null == mBody) {
@@ -153,22 +145,19 @@ public class PduParser {
                 if (LOCAL_LOGV) {
                     Log.v(LOG_TAG, "parse: MESSAGE_TYPE_NOTIFICATION_IND");
                 }
-                NotificationInd notificationInd =
-                    new NotificationInd(mHeaders);
+                NotificationInd notificationInd = new NotificationInd(mHeaders);
                 return notificationInd;
             case PduHeaders.MESSAGE_TYPE_NOTIFYRESP_IND:
                 if (LOCAL_LOGV) {
                     Log.v(LOG_TAG, "parse: MESSAGE_TYPE_NOTIFYRESP_IND");
                 }
-                NotifyRespInd notifyRespInd =
-                    new NotifyRespInd(mHeaders);
+                NotifyRespInd notifyRespInd = new NotifyRespInd(mHeaders);
                 return notifyRespInd;
             case PduHeaders.MESSAGE_TYPE_RETRIEVE_CONF:
                 if (LOCAL_LOGV) {
                     Log.v(LOG_TAG, "parse: MESSAGE_TYPE_RETRIEVE_CONF");
                 }
-                RetrieveConf retrieveConf =
-                    new RetrieveConf(mHeaders, mBody);
+                RetrieveConf retrieveConf = new RetrieveConf(mHeaders, mBody);
 
                 byte[] contentType = retrieveConf.getContentType();
                 if (null == contentType) {
@@ -195,33 +184,29 @@ public class PduParser {
                 if (LOCAL_LOGV) {
                     Log.v(LOG_TAG, "parse: MESSAGE_TYPE_DELIVERY_IND");
                 }
-                DeliveryInd deliveryInd =
-                    new DeliveryInd(mHeaders);
+                DeliveryInd deliveryInd = new DeliveryInd(mHeaders);
                 return deliveryInd;
             case PduHeaders.MESSAGE_TYPE_ACKNOWLEDGE_IND:
                 if (LOCAL_LOGV) {
                     Log.v(LOG_TAG, "parse: MESSAGE_TYPE_ACKNOWLEDGE_IND");
                 }
-                AcknowledgeInd acknowledgeInd =
-                    new AcknowledgeInd(mHeaders);
+                AcknowledgeInd acknowledgeInd = new AcknowledgeInd(mHeaders);
                 return acknowledgeInd;
             case PduHeaders.MESSAGE_TYPE_READ_ORIG_IND:
                 if (LOCAL_LOGV) {
                     Log.v(LOG_TAG, "parse: MESSAGE_TYPE_READ_ORIG_IND");
                 }
-                ReadOrigInd readOrigInd =
-                    new ReadOrigInd(mHeaders);
+                ReadOrigInd readOrigInd = new ReadOrigInd(mHeaders);
                 return readOrigInd;
             case PduHeaders.MESSAGE_TYPE_READ_REC_IND:
                 if (LOCAL_LOGV) {
                     Log.v(LOG_TAG, "parse: MESSAGE_TYPE_READ_REC_IND");
                 }
-                ReadRecInd readRecInd =
-                    new ReadRecInd(mHeaders);
+                ReadRecInd readRecInd = new ReadRecInd(mHeaders);
                 return readRecInd;
             default:
                 log("Parser doesn't support this message type in this version!");
-            return null;
+                return null;
         }
     }
 
@@ -231,7 +216,7 @@ public class PduParser {
      * @param pduDataStream pdu data input stream
      * @return headers in PduHeaders structure, null when parse fail
      */
-    protected PduHeaders parseHeaders(ByteArrayInputStream pduDataStream){
+    protected PduHeaders parseHeaders(ByteArrayInputStream pduDataStream) {
         if (pduDataStream == null) {
             return null;
         }
@@ -244,7 +229,7 @@ public class PduParser {
             /* parse custom text header */
             if ((headerField >= TEXT_MIN) && (headerField <= TEXT_MAX)) {
                 pduDataStream.reset();
-                byte [] bVal = parseWapString(pduDataStream, TYPE_TEXT_STRING);
+                byte[] bVal = parseWapString(pduDataStream, TYPE_TEXT_STRING);
                 if (LOCAL_LOGV) {
                     Log.v(LOG_TAG, "TextHeader: " + new String(bVal));
                 }
@@ -253,42 +238,45 @@ public class PduParser {
             }
             switch (headerField) {
                 case PduHeaders.MESSAGE_TYPE:
-                {
-                    int messageType = extractByteValue(pduDataStream);
-                    if (LOCAL_LOGV) {
-                        Log.v(LOG_TAG, "parseHeaders: messageType: " + messageType);
-                    }
-                    switch (messageType) {
-                        // We don't support these kind of messages now.
-                        case PduHeaders.MESSAGE_TYPE_FORWARD_REQ:
-                        case PduHeaders.MESSAGE_TYPE_FORWARD_CONF:
-                        case PduHeaders.MESSAGE_TYPE_MBOX_STORE_REQ:
-                        case PduHeaders.MESSAGE_TYPE_MBOX_STORE_CONF:
-                        case PduHeaders.MESSAGE_TYPE_MBOX_VIEW_REQ:
-                        case PduHeaders.MESSAGE_TYPE_MBOX_VIEW_CONF:
-                        case PduHeaders.MESSAGE_TYPE_MBOX_UPLOAD_REQ:
-                        case PduHeaders.MESSAGE_TYPE_MBOX_UPLOAD_CONF:
-                        case PduHeaders.MESSAGE_TYPE_MBOX_DELETE_REQ:
-                        case PduHeaders.MESSAGE_TYPE_MBOX_DELETE_CONF:
-                        case PduHeaders.MESSAGE_TYPE_MBOX_DESCR:
-                        case PduHeaders.MESSAGE_TYPE_DELETE_REQ:
-                        case PduHeaders.MESSAGE_TYPE_DELETE_CONF:
-                        case PduHeaders.MESSAGE_TYPE_CANCEL_REQ:
-                        case PduHeaders.MESSAGE_TYPE_CANCEL_CONF:
+                    {
+                        int messageType = extractByteValue(pduDataStream);
+                        if (LOCAL_LOGV) {
+                            Log.v(LOG_TAG, "parseHeaders: messageType: " + messageType);
+                        }
+                        switch (messageType) {
+                            // We don't support these kind of messages now.
+                            case PduHeaders.MESSAGE_TYPE_FORWARD_REQ:
+                            case PduHeaders.MESSAGE_TYPE_FORWARD_CONF:
+                            case PduHeaders.MESSAGE_TYPE_MBOX_STORE_REQ:
+                            case PduHeaders.MESSAGE_TYPE_MBOX_STORE_CONF:
+                            case PduHeaders.MESSAGE_TYPE_MBOX_VIEW_REQ:
+                            case PduHeaders.MESSAGE_TYPE_MBOX_VIEW_CONF:
+                            case PduHeaders.MESSAGE_TYPE_MBOX_UPLOAD_REQ:
+                            case PduHeaders.MESSAGE_TYPE_MBOX_UPLOAD_CONF:
+                            case PduHeaders.MESSAGE_TYPE_MBOX_DELETE_REQ:
+                            case PduHeaders.MESSAGE_TYPE_MBOX_DELETE_CONF:
+                            case PduHeaders.MESSAGE_TYPE_MBOX_DESCR:
+                            case PduHeaders.MESSAGE_TYPE_DELETE_REQ:
+                            case PduHeaders.MESSAGE_TYPE_DELETE_CONF:
+                            case PduHeaders.MESSAGE_TYPE_CANCEL_REQ:
+                            case PduHeaders.MESSAGE_TYPE_CANCEL_CONF:
+                                return null;
+                        }
+                        try {
+                            headers.setOctet(messageType, headerField);
+                        } catch (InvalidHeaderValueException e) {
+                            log(
+                                    "Set invalid Octet value: "
+                                            + messageType
+                                            + " into the header filed: "
+                                            + headerField);
                             return null;
+                        } catch (RuntimeException e) {
+                            log(headerField + "is not Octet header field!");
+                            return null;
+                        }
+                        break;
                     }
-                    try {
-                        headers.setOctet(messageType, headerField);
-                    } catch(InvalidHeaderValueException e) {
-                        log("Set invalid Octet value: " + messageType +
-                                " into the header filed: " + headerField);
-                        return null;
-                    } catch(RuntimeException e) {
-                        log(headerField + "is not Octet header field!");
-                        return null;
-                    }
-                    break;
-                }
                 /* Octect value */
                 case PduHeaders.REPORT_ALLOWED:
                 case PduHeaders.ADAPTATION_ALLOWED:
@@ -311,69 +299,78 @@ public class PduParser {
                 case PduHeaders.CONTENT_CLASS:
                 case PduHeaders.RETRIEVE_STATUS:
                 case PduHeaders.STORE_STATUS:
-                    /**
-                     * The following field has a different value when
-                     * used in the M-Mbox-Delete.conf and M-Delete.conf PDU.
-                     * For now we ignore this fact, since we do not support these PDUs
-                     */
+                /**
+                 * The following field has a different value when used in the M-Mbox-Delete.conf and
+                 * M-Delete.conf PDU. For now we ignore this fact, since we do not support these
+                 * PDUs
+                 */
                 case PduHeaders.RESPONSE_STATUS:
-                {
-                    int value = extractByteValue(pduDataStream);
-                    if (LOCAL_LOGV) {
-                        Log.v(LOG_TAG, "parseHeaders: byte: " + headerField + " value: " +
-                                value);
-                    }
+                    {
+                        int value = extractByteValue(pduDataStream);
+                        if (LOCAL_LOGV) {
+                            Log.v(
+                                    LOG_TAG,
+                                    "parseHeaders: byte: " + headerField + " value: " + value);
+                        }
 
-                    try {
-                        headers.setOctet(value, headerField);
-                    } catch(InvalidHeaderValueException e) {
-                        log("Set invalid Octet value: " + value +
-                                " into the header filed: " + headerField);
-                        return null;
-                    } catch(RuntimeException e) {
-                        log(headerField + "is not Octet header field!");
-                        return null;
+                        try {
+                            headers.setOctet(value, headerField);
+                        } catch (InvalidHeaderValueException e) {
+                            log(
+                                    "Set invalid Octet value: "
+                                            + value
+                                            + " into the header filed: "
+                                            + headerField);
+                            return null;
+                        } catch (RuntimeException e) {
+                            log(headerField + "is not Octet header field!");
+                            return null;
+                        }
+                        break;
                     }
-                    break;
-                }
 
                 /* Long-Integer */
                 case PduHeaders.DATE:
                 case PduHeaders.REPLY_CHARGING_SIZE:
                 case PduHeaders.MESSAGE_SIZE:
-                {
-                    try {
-                        long value = parseLongInteger(pduDataStream);
-                        if (LOCAL_LOGV) {
-                            Log.v(LOG_TAG, "parseHeaders: longint: " + headerField + " value: " +
-                                    value);
+                    {
+                        try {
+                            long value = parseLongInteger(pduDataStream);
+                            if (LOCAL_LOGV) {
+                                Log.v(
+                                        LOG_TAG,
+                                        "parseHeaders: longint: "
+                                                + headerField
+                                                + " value: "
+                                                + value);
+                            }
+                            headers.setLongInteger(value, headerField);
+                        } catch (RuntimeException e) {
+                            log(headerField + "is not Long-Integer header field!");
+                            return null;
                         }
-                        headers.setLongInteger(value, headerField);
-                    } catch(RuntimeException e) {
-                        log(headerField + "is not Long-Integer header field!");
-                        return null;
+                        break;
                     }
-                    break;
-                }
 
                 /* Integer-Value */
                 case PduHeaders.MESSAGE_COUNT:
                 case PduHeaders.START:
                 case PduHeaders.LIMIT:
-                {
-                    try {
-                        long value = parseIntegerValue(pduDataStream);
-                        if (LOCAL_LOGV) {
-                            Log.v(LOG_TAG, "parseHeaders: int: " + headerField + " value: " +
-                                    value);
+                    {
+                        try {
+                            long value = parseIntegerValue(pduDataStream);
+                            if (LOCAL_LOGV) {
+                                Log.v(
+                                        LOG_TAG,
+                                        "parseHeaders: int: " + headerField + " value: " + value);
+                            }
+                            headers.setLongInteger(value, headerField);
+                        } catch (RuntimeException e) {
+                            log(headerField + "is not Long-Integer header field!");
+                            return null;
                         }
-                        headers.setLongInteger(value, headerField);
-                    } catch(RuntimeException e) {
-                        log(headerField + "is not Long-Integer header field!");
-                        return null;
+                        break;
                     }
-                    break;
-                }
 
                 /* Text-String */
                 case PduHeaders.TRANSACTION_ID:
@@ -381,38 +378,41 @@ public class PduParser {
                 case PduHeaders.AUX_APPLIC_ID:
                 case PduHeaders.APPLIC_ID:
                 case PduHeaders.REPLY_APPLIC_ID:
-                    /**
-                     * The next three header fields are email addresses
-                     * as defined in RFC2822,
-                     * not including the characters "<" and ">"
-                     */
+                /**
+                 * The next three header fields are email addresses as defined in RFC2822, not
+                 * including the characters "<" and ">"
+                 */
                 case PduHeaders.MESSAGE_ID:
                 case PduHeaders.REPLACE_ID:
                 case PduHeaders.CANCEL_ID:
-                    /**
-                     * The following field has a different value when
-                     * used in the M-Mbox-Delete.conf and M-Delete.conf PDU.
-                     * For now we ignore this fact, since we do not support these PDUs
-                     */
+                /**
+                 * The following field has a different value when used in the M-Mbox-Delete.conf and
+                 * M-Delete.conf PDU. For now we ignore this fact, since we do not support these
+                 * PDUs
+                 */
                 case PduHeaders.CONTENT_LOCATION:
-                {
-                    byte[] value = parseWapString(pduDataStream, TYPE_TEXT_STRING);
-                    if (null != value) {
-                        try {
-                            if (LOCAL_LOGV) {
-                                Log.v(LOG_TAG, "parseHeaders: string: " + headerField + " value: " +
-                                        new String(value));
+                    {
+                        byte[] value = parseWapString(pduDataStream, TYPE_TEXT_STRING);
+                        if (null != value) {
+                            try {
+                                if (LOCAL_LOGV) {
+                                    Log.v(
+                                            LOG_TAG,
+                                            "parseHeaders: string: "
+                                                    + headerField
+                                                    + " value: "
+                                                    + new String(value));
+                                }
+                                headers.setTextString(value, headerField);
+                            } catch (NullPointerException e) {
+                                log("null pointer error!");
+                            } catch (RuntimeException e) {
+                                log(headerField + "is not Text-String header field!");
+                                return null;
                             }
-                            headers.setTextString(value, headerField);
-                        } catch(NullPointerException e) {
-                            log("null pointer error!");
-                        } catch(RuntimeException e) {
-                            log(headerField + "is not Text-String header field!");
-                            return null;
                         }
+                        break;
                     }
-                    break;
-                }
 
                 /* Encoded-string-value */
                 case PduHeaders.SUBJECT:
@@ -420,404 +420,454 @@ public class PduParser {
                 case PduHeaders.RETRIEVE_TEXT:
                 case PduHeaders.STATUS_TEXT:
                 case PduHeaders.STORE_STATUS_TEXT:
-                    /* the next one is not support
-                     * M-Mbox-Delete.conf and M-Delete.conf now */
+                /* the next one is not support
+                 * M-Mbox-Delete.conf and M-Delete.conf now */
                 case PduHeaders.RESPONSE_TEXT:
-                {
-                    EncodedStringValue value =
-                        parseEncodedStringValue(pduDataStream);
-                    if (null != value) {
-                        try {
-                            if (LOCAL_LOGV) {
-                                Log.v(LOG_TAG, "parseHeaders: encoded string: " + headerField
-                                        + " value: " + value.getString());
+                    {
+                        EncodedStringValue value = parseEncodedStringValue(pduDataStream);
+                        if (null != value) {
+                            try {
+                                if (LOCAL_LOGV) {
+                                    Log.v(
+                                            LOG_TAG,
+                                            "parseHeaders: encoded string: "
+                                                    + headerField
+                                                    + " value: "
+                                                    + value.getString());
+                                }
+                                headers.setEncodedStringValue(value, headerField);
+                            } catch (NullPointerException e) {
+                                log("null pointer error!");
+                            } catch (RuntimeException e) {
+                                log(headerField + "is not Encoded-String-Value header field!");
+                                return null;
                             }
-                            headers.setEncodedStringValue(value, headerField);
-                        } catch(NullPointerException e) {
-                            log("null pointer error!");
-                        } catch (RuntimeException e) {
-                            log(headerField + "is not Encoded-String-Value header field!");
-                            return null;
                         }
+                        break;
                     }
-                    break;
-                }
 
                 /* Addressing model */
                 case PduHeaders.BCC:
                 case PduHeaders.CC:
                 case PduHeaders.TO:
-                {
-                    EncodedStringValue value =
-                        parseEncodedStringValue(pduDataStream);
-                    if (null != value) {
-                        byte[] address = value.getTextString();
-                        if (null != address) {
-                            String str = new String(address);
-                            if (LOCAL_LOGV) {
-                                Log.v(LOG_TAG, "parseHeaders: (to/cc/bcc) address: " + headerField
-                                        + " value: " + str);
+                    {
+                        EncodedStringValue value = parseEncodedStringValue(pduDataStream);
+                        if (null != value) {
+                            byte[] address = value.getTextString();
+                            if (null != address) {
+                                String str = new String(address);
+                                if (LOCAL_LOGV) {
+                                    Log.v(
+                                            LOG_TAG,
+                                            "parseHeaders: (to/cc/bcc) address: "
+                                                    + headerField
+                                                    + " value: "
+                                                    + str);
+                                }
+                                int endIndex = str.indexOf("/");
+                                if (endIndex > 0) {
+                                    str = str.substring(0, endIndex);
+                                }
+                                try {
+                                    value.setTextString(str.getBytes());
+                                } catch (NullPointerException e) {
+                                    log("null pointer error!");
+                                    return null;
+                                }
                             }
-                            int endIndex = str.indexOf("/");
-                            if (endIndex > 0) {
-                                str = str.substring(0, endIndex);
-                            }
+
                             try {
-                                value.setTextString(str.getBytes());
-                            } catch(NullPointerException e) {
+                                headers.appendEncodedStringValue(value, headerField);
+                            } catch (NullPointerException e) {
                                 log("null pointer error!");
+                            } catch (RuntimeException e) {
+                                log(headerField + "is not Encoded-String-Value header field!");
                                 return null;
                             }
                         }
-
-                        try {
-                            headers.appendEncodedStringValue(value, headerField);
-                        } catch(NullPointerException e) {
-                            log("null pointer error!");
-                        } catch(RuntimeException e) {
-                            log(headerField + "is not Encoded-String-Value header field!");
-                            return null;
-                        }
+                        break;
                     }
-                    break;
-                }
 
                 /* Value-length
                  * (Absolute-token Date-value | Relative-token Delta-seconds-value) */
                 case PduHeaders.DELIVERY_TIME:
                 case PduHeaders.EXPIRY:
                 case PduHeaders.REPLY_CHARGING_DEADLINE:
-                {
-                    /* parse Value-length */
-                    parseValueLength(pduDataStream);
+                    {
+                        /* parse Value-length */
+                        parseValueLength(pduDataStream);
 
-                    /* Absolute-token or Relative-token */
-                    int token = extractByteValue(pduDataStream);
+                        /* Absolute-token or Relative-token */
+                        int token = extractByteValue(pduDataStream);
 
-                    /* Date-value or Delta-seconds-value */
-                    long timeValue;
-                    try {
-                        timeValue = parseLongInteger(pduDataStream);
-                    } catch(RuntimeException e) {
-                        log(headerField + "is not Long-Integer header field!");
-                        return null;
-                    }
-                    if (PduHeaders.VALUE_RELATIVE_TOKEN == token) {
-                        /* need to convert the Delta-seconds-value
-                         * into Date-value */
-                        timeValue = System.currentTimeMillis()/1000 + timeValue;
-                    }
-
-                    try {
-                        if (LOCAL_LOGV) {
-                            Log.v(LOG_TAG, "parseHeaders: time value: " + headerField
-                                    + " value: " + timeValue);
+                        /* Date-value or Delta-seconds-value */
+                        long timeValue;
+                        try {
+                            timeValue = parseLongInteger(pduDataStream);
+                        } catch (RuntimeException e) {
+                            log(headerField + "is not Long-Integer header field!");
+                            return null;
                         }
-                        headers.setLongInteger(timeValue, headerField);
-                    } catch(RuntimeException e) {
-                        log(headerField + "is not Long-Integer header field!");
-                        return null;
+                        if (PduHeaders.VALUE_RELATIVE_TOKEN == token) {
+                            /* need to convert the Delta-seconds-value
+                             * into Date-value */
+                            timeValue = System.currentTimeMillis() / 1000 + timeValue;
+                        }
+
+                        try {
+                            if (LOCAL_LOGV) {
+                                Log.v(
+                                        LOG_TAG,
+                                        "parseHeaders: time value: "
+                                                + headerField
+                                                + " value: "
+                                                + timeValue);
+                            }
+                            headers.setLongInteger(timeValue, headerField);
+                        } catch (RuntimeException e) {
+                            log(headerField + "is not Long-Integer header field!");
+                            return null;
+                        }
+                        break;
                     }
-                    break;
-                }
 
-                case PduHeaders.FROM: {
-                    /* From-value =
-                     * Value-length
-                     * (Address-present-token Encoded-string-value | Insert-address-token)
-                     */
-                    EncodedStringValue from = null;
-                    parseValueLength(pduDataStream); /* parse value-length */
+                case PduHeaders.FROM:
+                    {
+                        /* From-value =
+                         * Value-length
+                         * (Address-present-token Encoded-string-value | Insert-address-token)
+                         */
+                        EncodedStringValue from = null;
+                        parseValueLength(pduDataStream); /* parse value-length */
 
-                    /* Address-present-token or Insert-address-token */
-                    int fromToken = extractByteValue(pduDataStream);
+                        /* Address-present-token or Insert-address-token */
+                        int fromToken = extractByteValue(pduDataStream);
 
-                    /* Address-present-token or Insert-address-token */
-                    if (PduHeaders.FROM_ADDRESS_PRESENT_TOKEN == fromToken) {
-                        /* Encoded-string-value */
-                        from = parseEncodedStringValue(pduDataStream);
-                        if (null != from) {
-                            byte[] address = from.getTextString();
-                            if (null != address) {
-                                String str = new String(address);
-                                int endIndex = str.indexOf("/");
-                                if (endIndex > 0) {
-                                    str = str.substring(0, endIndex);
+                        /* Address-present-token or Insert-address-token */
+                        if (PduHeaders.FROM_ADDRESS_PRESENT_TOKEN == fromToken) {
+                            /* Encoded-string-value */
+                            from = parseEncodedStringValue(pduDataStream);
+                            if (null != from) {
+                                byte[] address = from.getTextString();
+                                if (null != address) {
+                                    String str = new String(address);
+                                    int endIndex = str.indexOf("/");
+                                    if (endIndex > 0) {
+                                        str = str.substring(0, endIndex);
+                                    }
+                                    try {
+                                        from.setTextString(str.getBytes());
+                                    } catch (NullPointerException e) {
+                                        log("null pointer error!");
+                                        return null;
+                                    }
                                 }
+                            }
+                        } else {
+                            try {
+                                from =
+                                        new EncodedStringValue(
+                                                PduHeaders.FROM_INSERT_ADDRESS_TOKEN_STR
+                                                        .getBytes());
+                            } catch (NullPointerException e) {
+                                log(headerField + "is not Encoded-String-Value header field!");
+                                return null;
+                            }
+                        }
+
+                        try {
+                            if (LOCAL_LOGV) {
+                                Log.v(
+                                        LOG_TAG,
+                                        "parseHeaders: from address: "
+                                                + headerField
+                                                + " value: "
+                                                + from.getString());
+                            }
+                            headers.setEncodedStringValue(from, PduHeaders.FROM);
+                        } catch (NullPointerException e) {
+                            log("null pointer error!");
+                        } catch (RuntimeException e) {
+                            log(headerField + "is not Encoded-String-Value header field!");
+                            return null;
+                        }
+                        break;
+                    }
+
+                case PduHeaders.MESSAGE_CLASS:
+                    {
+                        /* Message-class-value = Class-identifier | Token-text */
+                        pduDataStream.mark(1);
+                        int messageClass = extractByteValue(pduDataStream);
+                        if (LOCAL_LOGV) {
+                            Log.v(
+                                    LOG_TAG,
+                                    "parseHeaders: MESSAGE_CLASS: "
+                                            + headerField
+                                            + " value: "
+                                            + messageClass);
+                        }
+
+                        if (messageClass >= PduHeaders.MESSAGE_CLASS_PERSONAL) {
+                            /* Class-identifier */
+                            try {
+                                if (PduHeaders.MESSAGE_CLASS_PERSONAL == messageClass) {
+                                    headers.setTextString(
+                                            PduHeaders.MESSAGE_CLASS_PERSONAL_STR.getBytes(),
+                                            PduHeaders.MESSAGE_CLASS);
+                                } else if (PduHeaders.MESSAGE_CLASS_ADVERTISEMENT == messageClass) {
+                                    headers.setTextString(
+                                            PduHeaders.MESSAGE_CLASS_ADVERTISEMENT_STR.getBytes(),
+                                            PduHeaders.MESSAGE_CLASS);
+                                } else if (PduHeaders.MESSAGE_CLASS_INFORMATIONAL == messageClass) {
+                                    headers.setTextString(
+                                            PduHeaders.MESSAGE_CLASS_INFORMATIONAL_STR.getBytes(),
+                                            PduHeaders.MESSAGE_CLASS);
+                                } else if (PduHeaders.MESSAGE_CLASS_AUTO == messageClass) {
+                                    headers.setTextString(
+                                            PduHeaders.MESSAGE_CLASS_AUTO_STR.getBytes(),
+                                            PduHeaders.MESSAGE_CLASS);
+                                }
+                            } catch (NullPointerException e) {
+                                log("null pointer error!");
+                            } catch (RuntimeException e) {
+                                log(headerField + "is not Text-String header field!");
+                                return null;
+                            }
+                        } else {
+                            /* Token-text */
+                            pduDataStream.reset();
+                            byte[] messageClassString =
+                                    parseWapString(pduDataStream, TYPE_TEXT_STRING);
+                            if (null != messageClassString) {
                                 try {
-                                    from.setTextString(str.getBytes());
-                                } catch(NullPointerException e) {
+                                    headers.setTextString(
+                                            messageClassString, PduHeaders.MESSAGE_CLASS);
+                                } catch (NullPointerException e) {
                                     log("null pointer error!");
+                                } catch (RuntimeException e) {
+                                    log(headerField + "is not Text-String header field!");
                                     return null;
                                 }
                             }
                         }
-                    } else {
+                        break;
+                    }
+
+                case PduHeaders.MMS_VERSION:
+                    {
+                        int version = parseShortInteger(pduDataStream);
+
                         try {
-                            from = new EncodedStringValue(
-                                    PduHeaders.FROM_INSERT_ADDRESS_TOKEN_STR.getBytes());
-                        } catch(NullPointerException e) {
-                            log(headerField + "is not Encoded-String-Value header field!");
-                            return null;
-                        }
-                    }
-
-                    try {
-                        if (LOCAL_LOGV) {
-                            Log.v(LOG_TAG, "parseHeaders: from address: " + headerField
-                                    + " value: " + from.getString());
-                        }
-                        headers.setEncodedStringValue(from, PduHeaders.FROM);
-                    } catch(NullPointerException e) {
-                        log("null pointer error!");
-                    } catch(RuntimeException e) {
-                        log(headerField + "is not Encoded-String-Value header field!");
-                        return null;
-                    }
-                    break;
-                }
-
-                case PduHeaders.MESSAGE_CLASS: {
-                    /* Message-class-value = Class-identifier | Token-text */
-                    pduDataStream.mark(1);
-                    int messageClass = extractByteValue(pduDataStream);
-                    if (LOCAL_LOGV) {
-                        Log.v(LOG_TAG, "parseHeaders: MESSAGE_CLASS: " + headerField
-                                + " value: " + messageClass);
-                    }
-
-                    if (messageClass >= PduHeaders.MESSAGE_CLASS_PERSONAL) {
-                        /* Class-identifier */
-                        try {
-                            if (PduHeaders.MESSAGE_CLASS_PERSONAL == messageClass) {
-                                headers.setTextString(
-                                        PduHeaders.MESSAGE_CLASS_PERSONAL_STR.getBytes(),
-                                        PduHeaders.MESSAGE_CLASS);
-                            } else if (PduHeaders.MESSAGE_CLASS_ADVERTISEMENT == messageClass) {
-                                headers.setTextString(
-                                        PduHeaders.MESSAGE_CLASS_ADVERTISEMENT_STR.getBytes(),
-                                        PduHeaders.MESSAGE_CLASS);
-                            } else if (PduHeaders.MESSAGE_CLASS_INFORMATIONAL == messageClass) {
-                                headers.setTextString(
-                                        PduHeaders.MESSAGE_CLASS_INFORMATIONAL_STR.getBytes(),
-                                        PduHeaders.MESSAGE_CLASS);
-                            } else if (PduHeaders.MESSAGE_CLASS_AUTO == messageClass) {
-                                headers.setTextString(
-                                        PduHeaders.MESSAGE_CLASS_AUTO_STR.getBytes(),
-                                        PduHeaders.MESSAGE_CLASS);
+                            if (LOCAL_LOGV) {
+                                Log.v(
+                                        LOG_TAG,
+                                        "parseHeaders: MMS_VERSION: "
+                                                + headerField
+                                                + " value: "
+                                                + version);
                             }
-                        } catch(NullPointerException e) {
-                            log("null pointer error!");
-                        } catch(RuntimeException e) {
-                            log(headerField + "is not Text-String header field!");
+                            headers.setOctet(version, PduHeaders.MMS_VERSION);
+                        } catch (InvalidHeaderValueException e) {
+                            log(
+                                    "Set invalid Octet value: "
+                                            + version
+                                            + " into the header filed: "
+                                            + headerField);
+                            return null;
+                        } catch (RuntimeException e) {
+                            log(headerField + "is not Octet header field!");
                             return null;
                         }
-                    } else {
-                        /* Token-text */
-                        pduDataStream.reset();
-                        byte[] messageClassString = parseWapString(pduDataStream, TYPE_TEXT_STRING);
-                        if (null != messageClassString) {
+                        break;
+                    }
+
+                case PduHeaders.PREVIOUSLY_SENT_BY:
+                    {
+                        /* Previously-sent-by-value =
+                         * Value-length Forwarded-count-value Encoded-string-value */
+                        /* parse value-length */
+                        parseValueLength(pduDataStream);
+
+                        /* parse Forwarded-count-value */
+                        try {
+                            parseIntegerValue(pduDataStream);
+                        } catch (RuntimeException e) {
+                            log(headerField + " is not Integer-Value");
+                            return null;
+                        }
+
+                        /* parse Encoded-string-value */
+                        EncodedStringValue previouslySentBy =
+                                parseEncodedStringValue(pduDataStream);
+                        if (null != previouslySentBy) {
                             try {
-                                headers.setTextString(messageClassString, PduHeaders.MESSAGE_CLASS);
-                            } catch(NullPointerException e) {
+                                if (LOCAL_LOGV) {
+                                    Log.v(
+                                            LOG_TAG,
+                                            "parseHeaders: PREVIOUSLY_SENT_BY: "
+                                                    + headerField
+                                                    + " value: "
+                                                    + previouslySentBy.getString());
+                                }
+                                headers.setEncodedStringValue(
+                                        previouslySentBy, PduHeaders.PREVIOUSLY_SENT_BY);
+                            } catch (NullPointerException e) {
                                 log("null pointer error!");
-                            } catch(RuntimeException e) {
-                                log(headerField + "is not Text-String header field!");
+                            } catch (RuntimeException e) {
+                                log(headerField + "is not Encoded-String-Value header field!");
                                 return null;
                             }
                         }
-                    }
-                    break;
-                }
-
-                case PduHeaders.MMS_VERSION: {
-                    int version = parseShortInteger(pduDataStream);
-
-                    try {
-                        if (LOCAL_LOGV) {
-                            Log.v(LOG_TAG, "parseHeaders: MMS_VERSION: " + headerField
-                                    + " value: " + version);
-                        }
-                        headers.setOctet(version, PduHeaders.MMS_VERSION);
-                    } catch(InvalidHeaderValueException e) {
-                        log("Set invalid Octet value: " + version +
-                                " into the header filed: " + headerField);
-                        return null;
-                    } catch(RuntimeException e) {
-                        log(headerField + "is not Octet header field!");
-                        return null;
-                    }
-                    break;
-                }
-
-                case PduHeaders.PREVIOUSLY_SENT_BY: {
-                    /* Previously-sent-by-value =
-                     * Value-length Forwarded-count-value Encoded-string-value */
-                    /* parse value-length */
-                    parseValueLength(pduDataStream);
-
-                    /* parse Forwarded-count-value */
-                    try {
-                        parseIntegerValue(pduDataStream);
-                    } catch(RuntimeException e) {
-                        log(headerField + " is not Integer-Value");
-                        return null;
+                        break;
                     }
 
-                    /* parse Encoded-string-value */
-                    EncodedStringValue previouslySentBy =
-                        parseEncodedStringValue(pduDataStream);
-                    if (null != previouslySentBy) {
+                case PduHeaders.PREVIOUSLY_SENT_DATE:
+                    {
+                        /* Previously-sent-date-value =
+                         * Value-length Forwarded-count-value Date-value */
+                        /* parse value-length */
+                        parseValueLength(pduDataStream);
+
+                        /* parse Forwarded-count-value */
                         try {
-                            if (LOCAL_LOGV) {
-                                Log.v(LOG_TAG, "parseHeaders: PREVIOUSLY_SENT_BY: " + headerField
-                                        + " value: " + previouslySentBy.getString());
-                            }
-                            headers.setEncodedStringValue(previouslySentBy,
-                                    PduHeaders.PREVIOUSLY_SENT_BY);
-                        } catch(NullPointerException e) {
-                            log("null pointer error!");
-                        } catch(RuntimeException e) {
-                            log(headerField + "is not Encoded-String-Value header field!");
+                            parseIntegerValue(pduDataStream);
+                        } catch (RuntimeException e) {
+                            log(headerField + " is not Integer-Value");
                             return null;
                         }
-                    }
-                    break;
-                }
 
-                case PduHeaders.PREVIOUSLY_SENT_DATE: {
-                    /* Previously-sent-date-value =
-                     * Value-length Forwarded-count-value Date-value */
-                    /* parse value-length */
-                    parseValueLength(pduDataStream);
-
-                    /* parse Forwarded-count-value */
-                    try {
-                        parseIntegerValue(pduDataStream);
-                    } catch(RuntimeException e) {
-                        log(headerField + " is not Integer-Value");
-                        return null;
-                    }
-
-                    /* Date-value */
-                    try {
-                        long perviouslySentDate = parseLongInteger(pduDataStream);
-                        if (LOCAL_LOGV) {
-                            Log.v(LOG_TAG, "parseHeaders: PREVIOUSLY_SENT_DATE: " + headerField
-                                    + " value: " + perviouslySentDate);
+                        /* Date-value */
+                        try {
+                            long perviouslySentDate = parseLongInteger(pduDataStream);
+                            if (LOCAL_LOGV) {
+                                Log.v(
+                                        LOG_TAG,
+                                        "parseHeaders: PREVIOUSLY_SENT_DATE: "
+                                                + headerField
+                                                + " value: "
+                                                + perviouslySentDate);
+                            }
+                            headers.setLongInteger(
+                                    perviouslySentDate, PduHeaders.PREVIOUSLY_SENT_DATE);
+                        } catch (RuntimeException e) {
+                            log(headerField + "is not Long-Integer header field!");
+                            return null;
                         }
-                        headers.setLongInteger(perviouslySentDate,
-                                PduHeaders.PREVIOUSLY_SENT_DATE);
-                    } catch(RuntimeException e) {
-                        log(headerField + "is not Long-Integer header field!");
-                        return null;
-                    }
-                    break;
-                }
-
-                case PduHeaders.MM_FLAGS: {
-                    /* MM-flags-value =
-                     * Value-length
-                     * ( Add-token | Remove-token | Filter-token )
-                     * Encoded-string-value
-                     */
-                    if (LOCAL_LOGV) {
-                        Log.v(LOG_TAG, "parseHeaders: MM_FLAGS: " + headerField
-                                + " NOT REALLY SUPPORTED");
+                        break;
                     }
 
-                    /* parse Value-length */
-                    parseValueLength(pduDataStream);
+                case PduHeaders.MM_FLAGS:
+                    {
+                        /* MM-flags-value =
+                         * Value-length
+                         * ( Add-token | Remove-token | Filter-token )
+                         * Encoded-string-value
+                         */
+                        if (LOCAL_LOGV) {
+                            Log.v(
+                                    LOG_TAG,
+                                    "parseHeaders: MM_FLAGS: "
+                                            + headerField
+                                            + " NOT REALLY SUPPORTED");
+                        }
 
-                    /* Add-token | Remove-token | Filter-token */
-                    extractByteValue(pduDataStream);
+                        /* parse Value-length */
+                        parseValueLength(pduDataStream);
 
-                    /* Encoded-string-value */
-                    parseEncodedStringValue(pduDataStream);
+                        /* Add-token | Remove-token | Filter-token */
+                        extractByteValue(pduDataStream);
 
-                    /* not store this header filed in "headers",
-                     * because now PduHeaders doesn't support it */
-                    break;
-                }
+                        /* Encoded-string-value */
+                        parseEncodedStringValue(pduDataStream);
+
+                        /* not store this header filed in "headers",
+                         * because now PduHeaders doesn't support it */
+                        break;
+                    }
 
                 /* Value-length
                  * (Message-total-token | Size-total-token) Integer-Value */
                 case PduHeaders.MBOX_TOTALS:
                 case PduHeaders.MBOX_QUOTAS:
-                {
-                    if (LOCAL_LOGV) {
-                        Log.v(LOG_TAG, "parseHeaders: MBOX_TOTALS: " + headerField);
-                    }
-                    /* Value-length */
-                    parseValueLength(pduDataStream);
+                    {
+                        if (LOCAL_LOGV) {
+                            Log.v(LOG_TAG, "parseHeaders: MBOX_TOTALS: " + headerField);
+                        }
+                        /* Value-length */
+                        parseValueLength(pduDataStream);
 
-                    /* Message-total-token | Size-total-token */
-                    extractByteValue(pduDataStream);
+                        /* Message-total-token | Size-total-token */
+                        extractByteValue(pduDataStream);
 
-                    /*Integer-Value*/
-                    try {
-                        parseIntegerValue(pduDataStream);
-                    } catch(RuntimeException e) {
-                        log(headerField + " is not Integer-Value");
-                        return null;
-                    }
-
-                    /* not store these headers filed in "headers",
-                    because now PduHeaders doesn't support them */
-                    break;
-                }
-
-                case PduHeaders.ELEMENT_DESCRIPTOR: {
-                    if (LOCAL_LOGV) {
-                        Log.v(LOG_TAG, "parseHeaders: ELEMENT_DESCRIPTOR: " + headerField);
-                    }
-                    parseContentType(pduDataStream, null);
-
-                    /* not store this header filed in "headers",
-                    because now PduHeaders doesn't support it */
-                    break;
-                }
-
-                case PduHeaders.CONTENT_TYPE: {
-                    HashMap<Integer, Object> map =
-                        new HashMap<Integer, Object>();
-                    byte[] contentType =
-                        parseContentType(pduDataStream, map);
-
-                    if (null != contentType) {
+                        /*Integer-Value*/
                         try {
-                            if (LOCAL_LOGV) {
-                                Log.v(LOG_TAG, "parseHeaders: CONTENT_TYPE: " + headerField +
-                                        contentType.toString());
-                            }
-                            headers.setTextString(contentType, PduHeaders.CONTENT_TYPE);
-                        } catch(NullPointerException e) {
-                            log("null pointer error!");
-                        } catch(RuntimeException e) {
-                            log(headerField + "is not Text-String header field!");
+                            parseIntegerValue(pduDataStream);
+                        } catch (RuntimeException e) {
+                            log(headerField + " is not Integer-Value");
                             return null;
                         }
+
+                        /* not store these headers filed in "headers",
+                        because now PduHeaders doesn't support them */
+                        break;
                     }
 
-                    /* get start parameter */
-                    mStartParam = (byte[]) map.get(PduPart.P_START);
+                case PduHeaders.ELEMENT_DESCRIPTOR:
+                    {
+                        if (LOCAL_LOGV) {
+                            Log.v(LOG_TAG, "parseHeaders: ELEMENT_DESCRIPTOR: " + headerField);
+                        }
+                        parseContentType(pduDataStream, null);
 
-                    /* get charset parameter */
-                    mTypeParam= (byte[]) map.get(PduPart.P_TYPE);
+                        /* not store this header filed in "headers",
+                        because now PduHeaders doesn't support it */
+                        break;
+                    }
 
-                    keepParsing = false;
-                    break;
-                }
+                case PduHeaders.CONTENT_TYPE:
+                    {
+                        HashMap<Integer, Object> map = new HashMap<Integer, Object>();
+                        byte[] contentType = parseContentType(pduDataStream, map);
+
+                        if (null != contentType) {
+                            try {
+                                if (LOCAL_LOGV) {
+                                    Log.v(
+                                            LOG_TAG,
+                                            "parseHeaders: CONTENT_TYPE: "
+                                                    + headerField
+                                                    + contentType.toString());
+                                }
+                                headers.setTextString(contentType, PduHeaders.CONTENT_TYPE);
+                            } catch (NullPointerException e) {
+                                log("null pointer error!");
+                            } catch (RuntimeException e) {
+                                log(headerField + "is not Text-String header field!");
+                                return null;
+                            }
+                        }
+
+                        /* get start parameter */
+                        mStartParam = (byte[]) map.get(PduPart.P_START);
+
+                        /* get charset parameter */
+                        mTypeParam = (byte[]) map.get(PduPart.P_TYPE);
+
+                        keepParsing = false;
+                        break;
+                    }
 
                 case PduHeaders.CONTENT:
                 case PduHeaders.ADDITIONAL_HEADERS:
                 case PduHeaders.ATTRIBUTES:
-                default: {
-                    if (LOCAL_LOGV) {
-                        Log.v(LOG_TAG, "parseHeaders: Unknown header: " + headerField);
+                default:
+                    {
+                        if (LOCAL_LOGV) {
+                            Log.v(LOG_TAG, "parseHeaders: Unknown header: " + headerField);
+                        }
+                        log("Unknown header");
                     }
-                    log("Unknown header");
-                }
             }
         }
 
@@ -830,9 +880,12 @@ public class PduParser {
      * @param pduDataStream pdu data input stream
      * @return parts in PduBody structure
      */
-    protected static PduBody parseParts(ByteArrayInputStream pduDataStream) {return parseParts(pduDataStream,0);}
-    private static PduBody parseParts(ByteArrayInputStream pduDataStream,int depth) {
-        if(depth>8) return null;
+    protected static PduBody parseParts(ByteArrayInputStream pduDataStream) {
+        return parseParts(pduDataStream, 0);
+    }
+
+    private static PduBody parseParts(ByteArrayInputStream pduDataStream, int depth) {
+        if (depth > 8) return null;
         if (pduDataStream == null) {
             return null;
         }
@@ -841,10 +894,13 @@ public class PduParser {
         if (count < 0 || count > 256) return null; // AirSIM: bounded carrier input
         PduBody body = new PduBody();
 
-        for (int i = 0 ; i < count ; i++) {
+        for (int i = 0; i < count; i++) {
             int headerLength = parseUnsignedInt(pduDataStream);
             int dataLength = parseUnsignedInt(pduDataStream);
-            if (headerLength < 0 || dataLength < 0 || headerLength > pduDataStream.available() || dataLength > pduDataStream.available() - headerLength) return null;
+            if (headerLength < 0
+                    || dataLength < 0
+                    || headerLength > pduDataStream.available()
+                    || dataLength > pduDataStream.available() - headerLength) return null;
             PduPart part = new PduPart();
             int startPos = pduDataStream.available();
             if (startPos <= 0) {
@@ -858,7 +914,7 @@ public class PduParser {
             if (null != contentType) {
                 part.setContentType(contentType);
             } else {
-                part.setContentType((PduContentTypes.contentTypes[0]).getBytes()); //"*/*"
+                part.setContentType((PduContentTypes.contentTypes[0]).getBytes()); // "*/*"
             }
 
             /* get name parameter */
@@ -893,8 +949,7 @@ public class PduParser {
                     && (null == part.getName())
                     && (null == part.getFilename())
                     && (null == part.getContentId())) {
-                part.setContentLocation(Long.toOctalString(
-                        System.currentTimeMillis()).getBytes());
+                part.setContentLocation(Long.toOctalString(System.currentTimeMillis()).getBytes());
             }
 
             /* get part's data */
@@ -904,7 +959,7 @@ public class PduParser {
                 pduDataStream.read(partData, 0, dataLength);
                 if (partContentType.equalsIgnoreCase(ContentType.MULTIPART_ALTERNATIVE)) {
                     // parse "multipart/vnd.wap.multipart.alternative".
-                    PduBody childBody = parseParts(new ByteArrayInputStream(partData),depth+1);
+                    PduBody childBody = parseParts(new ByteArrayInputStream(partData), depth + 1);
                     if (childBody == null || childBody.getPartsNum() == 0) return null;
                     // take the first part of children.
                     part = childBody.getPart(0);
@@ -963,18 +1018,17 @@ public class PduParser {
      */
     protected static int parseUnsignedInt(ByteArrayInputStream pduDataStream) {
         /**
-         * From wap-230-wsp-20010705-a.pdf
-         * The maximum size of a uintvar is 32 bits.
-         * So it will be encoded in no more than 5 octets.
+         * From wap-230-wsp-20010705-a.pdf The maximum size of a uintvar is 32 bits. So it will be
+         * encoded in no more than 5 octets.
          */
-        assert(null != pduDataStream);
+        assert (null != pduDataStream);
         int result = 0;
         int temp = pduDataStream.read();
         if (temp == -1) {
             return temp;
         }
 
-        while((temp & 0x80) != 0) {
+        while ((temp & 0x80) != 0) {
             result = result << 7;
             result |= temp & 0x7F;
             temp = pduDataStream.read();
@@ -997,16 +1051,13 @@ public class PduParser {
      */
     protected static int parseValueLength(ByteArrayInputStream pduDataStream) {
         /**
-         * From wap-230-wsp-20010705-a.pdf
-         * Value-length = Short-length | (Length-quote Length)
-         * Short-length = <Any octet 0-30>
-         * Length-quote = <Octet 31>
-         * Length = Uintvar-integer
+         * From wap-230-wsp-20010705-a.pdf Value-length = Short-length | (Length-quote Length)
+         * Short-length = <Any octet 0-30> Length-quote = <Octet 31> Length = Uintvar-integer
          * Uintvar-integer = 1*5 OCTET
          */
-        assert(null != pduDataStream);
+        assert (null != pduDataStream);
         int temp = pduDataStream.read();
-        assert(-1 != temp);
+        assert (-1 != temp);
         int first = temp & 0xFF;
 
         if (first <= SHORT_LENGTH_MAX) {
@@ -1015,7 +1066,7 @@ public class PduParser {
             return parseUnsignedInt(pduDataStream);
         }
 
-        throw new RuntimeException ("Value length > LENGTH_QUOTE!");
+        throw new RuntimeException("Value length > LENGTH_QUOTE!");
     }
 
     /**
@@ -1024,17 +1075,18 @@ public class PduParser {
      * @param pduDataStream pdu data input stream
      * @return the EncodedStringValue
      */
-    protected static EncodedStringValue parseEncodedStringValue(ByteArrayInputStream pduDataStream){
+    protected static EncodedStringValue parseEncodedStringValue(
+            ByteArrayInputStream pduDataStream) {
         /**
-         * From OMA-TS-MMS-ENC-V1_3-20050927-C.pdf
-         * Encoded-string-value = Text-string | Value-length Char-set Text-string
+         * From OMA-TS-MMS-ENC-V1_3-20050927-C.pdf Encoded-string-value = Text-string | Value-length
+         * Char-set Text-string
          */
-        assert(null != pduDataStream);
+        assert (null != pduDataStream);
         pduDataStream.mark(1);
         EncodedStringValue returnValue = null;
         int charset = 0;
         int temp = pduDataStream.read();
-        assert(-1 != temp);
+        assert (-1 != temp);
         int first = temp & 0xFF;
         if (first == 0) {
             return new EncodedStringValue("");
@@ -1044,7 +1096,7 @@ public class PduParser {
         if (first < TEXT_MIN) {
             parseValueLength(pduDataStream);
 
-            charset = parseShortInteger(pduDataStream); //get the "Charset"
+            charset = parseShortInteger(pduDataStream); // get the "Charset"
         }
 
         byte[] textString = parseWapString(pduDataStream, TYPE_TEXT_STRING);
@@ -1055,7 +1107,7 @@ public class PduParser {
             } else {
                 returnValue = new EncodedStringValue(textString);
             }
-        } catch(Exception e) {
+        } catch (Exception e) {
             return null;
         }
 
@@ -1069,22 +1121,17 @@ public class PduParser {
      * @param stringType TYPE_TEXT_STRING or TYPE_QUOTED_STRING
      * @return the string without End-of-string in byte array
      */
-    protected static byte[] parseWapString(ByteArrayInputStream pduDataStream,
-            int stringType) {
-        assert(null != pduDataStream);
+    protected static byte[] parseWapString(ByteArrayInputStream pduDataStream, int stringType) {
+        assert (null != pduDataStream);
         /**
-         * From wap-230-wsp-20010705-a.pdf
-         * Text-string = [Quote] *TEXT End-of-string
-         * If the first character in the TEXT is in the range of 128-255,
-         * a Quote character must precede it.
-         * Otherwise the Quote character must be omitted.
-         * The Quote is not part of the contents.
-         * Quote = <Octet 127>
-         * End-of-string = <Octet 0>
+         * From wap-230-wsp-20010705-a.pdf Text-string = [Quote] *TEXT End-of-string If the first
+         * character in the TEXT is in the range of 128-255, a Quote character must precede it.
+         * Otherwise the Quote character must be omitted. The Quote is not part of the contents.
+         * Quote = <Octet 127> End-of-string = <Octet 0>
          *
-         * Quoted-string = <Octet 34> *TEXT End-of-string
+         * <p>Quoted-string = <Octet 34> *TEXT End-of-string
          *
-         * Token-text = Token End-of-string
+         * <p>Token-text = Token End-of-string
          */
 
         // Mark supposed beginning of Text-string
@@ -1093,13 +1140,11 @@ public class PduParser {
 
         // Check first char
         int temp = pduDataStream.read();
-        assert(-1 != temp);
-        if ((TYPE_QUOTED_STRING == stringType) &&
-                (QUOTED_STRING_FLAG == temp)) {
+        assert (-1 != temp);
+        if ((TYPE_QUOTED_STRING == stringType) && (QUOTED_STRING_FLAG == temp)) {
             // Mark again if QUOTED_STRING_FLAG and ignore it
             pduDataStream.mark(1);
-        } else if ((TYPE_TEXT_STRING == stringType) &&
-                (QUOTE == temp)) {
+        } else if ((TYPE_TEXT_STRING == stringType) && (QUOTE == temp)) {
             // Mark again if QUOTE and ignore it
             pduDataStream.mark(1);
         } else {
@@ -1109,35 +1154,31 @@ public class PduParser {
 
         // We are now definitely at the beginning of string
         /**
-         * Return *TOKEN or *TEXT (Text-String without QUOTE,
-         * Quoted-String without QUOTED_STRING_FLAG and without End-of-string)
+         * Return *TOKEN or *TEXT (Text-String without QUOTE, Quoted-String without
+         * QUOTED_STRING_FLAG and without End-of-string)
          */
         return getWapString(pduDataStream, stringType);
     }
 
     /**
      * Check TOKEN data defined in RFC2616.
+     *
      * @param ch checking data
      * @return true when ch is TOKEN, false when ch is not TOKEN
      */
     protected static boolean isTokenCharacter(int ch) {
         /**
-         * Token      = 1*<any CHAR except CTLs or separators>
-         * separators = "("(40) | ")"(41) | "<"(60) | ">"(62) | "@"(64)
-         *            | ","(44) | ";"(59) | ":"(58) | "\"(92) | <">(34)
-         *            | "/"(47) | "["(91) | "]"(93) | "?"(63) | "="(61)
-         *            | "{"(123) | "}"(125) | SP(32) | HT(9)
-         * CHAR       = <any US-ASCII character (octets 0 - 127)>
-         * CTL        = <any US-ASCII control character
-         *            (octets 0 - 31) and DEL (127)>
-         * SP         = <US-ASCII SP, space (32)>
-         * HT         = <US-ASCII HT, horizontal-tab (9)>
+         * Token = 1*<any CHAR except CTLs or separators> separators = "("(40) | ")"(41) | "<"(60) |
+         * ">"(62) | "@"(64) | ","(44) | ";"(59) | ":"(58) | "\"(92) | <">(34) | "/"(47) | "["(91) |
+         * "]"(93) | "?"(63) | "="(61) | "{"(123) | "}"(125) | SP(32) | HT(9) CHAR = <any US-ASCII
+         * character (octets 0 - 127)> CTL = <any US-ASCII control character (octets 0 - 31) and DEL
+         * (127)> SP = <US-ASCII SP, space (32)> HT = <US-ASCII HT, horizontal-tab (9)>
          */
-        if((ch < 33) || (ch > 126)) {
+        if ((ch < 33) || (ch > 126)) {
             return false;
         }
 
-        switch(ch) {
+        switch (ch) {
             case '"': /* '"' */
             case '(': /* '(' */
             case ')': /* ')' */
@@ -1163,25 +1204,21 @@ public class PduParser {
 
     /**
      * Check TEXT data defined in RFC2616.
+     *
      * @param ch checking data
      * @return true when ch is TEXT, false when ch is not TEXT
      */
     protected static boolean isText(int ch) {
         /**
-         * TEXT = <any OCTET except CTLs,
-         *      but including LWS>
-         * CTL  = <any US-ASCII control character
-         *      (octets 0 - 31) and DEL (127)>
-         * LWS  = [CRLF] 1*( SP | HT )
-         * CRLF = CR LF
-         * CR   = <US-ASCII CR, carriage return (13)>
-         * LF   = <US-ASCII LF, linefeed (10)>
+         * TEXT = <any OCTET except CTLs, but including LWS> CTL = <any US-ASCII control character
+         * (octets 0 - 31) and DEL (127)> LWS = [CRLF] 1*( SP | HT ) CRLF = CR LF CR = <US-ASCII CR,
+         * carriage return (13)> LF = <US-ASCII LF, linefeed (10)>
          */
-        if(((ch >= 32) && (ch <= 126)) || ((ch >= 128) && (ch <= 255))) {
+        if (((ch >= 32) && (ch <= 126)) || ((ch >= 128) && (ch <= 255))) {
             return true;
         }
 
-        switch(ch) {
+        switch (ch) {
             case '\t': /* '\t' */
             case '\n': /* '\n' */
             case '\r': /* '\r' */
@@ -1191,13 +1228,12 @@ public class PduParser {
         return false;
     }
 
-    protected static byte[] getWapString(ByteArrayInputStream pduDataStream,
-            int stringType) {
-        assert(null != pduDataStream);
+    protected static byte[] getWapString(ByteArrayInputStream pduDataStream, int stringType) {
+        assert (null != pduDataStream);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         int temp = pduDataStream.read();
-        assert(-1 != temp);
-        while((-1 != temp) && ('\0' != temp)) {
+        assert (-1 != temp);
+        while ((-1 != temp) && ('\0' != temp)) {
             // check each of the character
             if (stringType == TYPE_TOKEN_STRING) {
                 if (isTokenCharacter(temp)) {
@@ -1210,7 +1246,7 @@ public class PduParser {
             }
 
             temp = pduDataStream.read();
-            assert(-1 != temp);
+            assert (-1 != temp);
         }
 
         if (out.size() > 0) {
@@ -1227,9 +1263,9 @@ public class PduParser {
      * @return the byte
      */
     protected static int extractByteValue(ByteArrayInputStream pduDataStream) {
-        assert(null != pduDataStream);
+        assert (null != pduDataStream);
         int temp = pduDataStream.read();
-        assert(-1 != temp);
+        assert (-1 != temp);
         return temp & 0xFF;
     }
 
@@ -1241,15 +1277,13 @@ public class PduParser {
      */
     protected static int parseShortInteger(ByteArrayInputStream pduDataStream) {
         /**
-         * From wap-230-wsp-20010705-a.pdf
-         * Short-integer = OCTET
-         * Integers in range 0-127 shall be encoded as a one
-         * octet value with the most significant bit set to one (1xxx xxxx)
-         * and with the value in the remaining least significant bits.
+         * From wap-230-wsp-20010705-a.pdf Short-integer = OCTET Integers in range 0-127 shall be
+         * encoded as a one octet value with the most significant bit set to one (1xxx xxxx) and
+         * with the value in the remaining least significant bits.
          */
-        assert(null != pduDataStream);
+        assert (null != pduDataStream);
         int temp = pduDataStream.read();
-        assert(-1 != temp);
+        assert (-1 != temp);
         return temp & 0x7F;
     }
 
@@ -1261,18 +1295,15 @@ public class PduParser {
      */
     protected static long parseLongInteger(ByteArrayInputStream pduDataStream) {
         /**
-         * From wap-230-wsp-20010705-a.pdf
-         * Long-integer = Short-length Multi-octet-integer
-         * The Short-length indicates the length of the Multi-octet-integer
-         * Multi-octet-integer = 1*30 OCTET
-         * The content octets shall be an unsigned integer value
-         * with the most significant octet encoded first (big-endian representation).
-         * The minimum number of octets must be used to encode the value.
-         * Short-length = <Any octet 0-30>
+         * From wap-230-wsp-20010705-a.pdf Long-integer = Short-length Multi-octet-integer The
+         * Short-length indicates the length of the Multi-octet-integer Multi-octet-integer = 1*30
+         * OCTET The content octets shall be an unsigned integer value with the most significant
+         * octet encoded first (big-endian representation). The minimum number of octets must be
+         * used to encode the value. Short-length = <Any octet 0-30>
          */
-        assert(null != pduDataStream);
+        assert (null != pduDataStream);
         int temp = pduDataStream.read();
-        assert(-1 != temp);
+        assert (-1 != temp);
         int count = temp & 0xFF;
 
         if (count > LONG_INTEGER_LENGTH_MAX) {
@@ -1281,9 +1312,9 @@ public class PduParser {
 
         long result = 0;
 
-        for (int i = 0 ; i < count ; i++) {
+        for (int i = 0; i < count; i++) {
             temp = pduDataStream.read();
-            assert(-1 != temp);
+            assert (-1 != temp);
             result <<= 8;
             result += (temp & 0xFF);
         }
@@ -1298,14 +1329,11 @@ public class PduParser {
      * @return long integer
      */
     protected static long parseIntegerValue(ByteArrayInputStream pduDataStream) {
-        /**
-         * From wap-230-wsp-20010705-a.pdf
-         * Integer-Value = Short-integer | Long-integer
-         */
-        assert(null != pduDataStream);
+        /** From wap-230-wsp-20010705-a.pdf Integer-Value = Short-integer | Long-integer */
+        assert (null != pduDataStream);
         pduDataStream.mark(1);
         int temp = pduDataStream.read();
-        assert(-1 != temp);
+        assert (-1 != temp);
         pduDataStream.reset();
         if (temp > SHORT_INTEGER_MAX) {
             return parseShortInteger(pduDataStream);
@@ -1322,11 +1350,12 @@ public class PduParser {
      * @return the values in this area
      */
     protected static int skipWapValue(ByteArrayInputStream pduDataStream, int length) {
-        assert(null != pduDataStream);
-        if (length < 0 || length > pduDataStream.available()) throw new IllegalArgumentException("Invalid MMS length");
+        assert (null != pduDataStream);
+        if (length < 0 || length > pduDataStream.available())
+            throw new IllegalArgumentException("Invalid MMS length");
         byte[] area = new byte[length];
         int readLen = pduDataStream.read(area, 0, length);
-        if (readLen < length) { //The actually read length is lower than the length
+        if (readLen < length) { // The actually read length is lower than the length
             return -1;
         } else {
             return readLen;
@@ -1334,57 +1363,49 @@ public class PduParser {
     }
 
     /**
-     * Parse content type parameters. For now we just support
-     * four parameters used in mms: "type", "start", "name", "charset".
+     * Parse content type parameters. For now we just support four parameters used in mms: "type",
+     * "start", "name", "charset".
      *
      * @param pduDataStream pdu data input stream
      * @param map to store parameters of Content-Type field
      * @param length length of all the parameters
      */
-    protected static void parseContentTypeParams(ByteArrayInputStream pduDataStream,
-            HashMap<Integer, Object> map, Integer length) {
+    protected static void parseContentTypeParams(
+            ByteArrayInputStream pduDataStream, HashMap<Integer, Object> map, Integer length) {
         /**
-         * From wap-230-wsp-20010705-a.pdf
-         * Parameter = Typed-parameter | Untyped-parameter
-         * Typed-parameter = Well-known-parameter-token Typed-value
-         * the actual expected type of the value is implied by the well-known parameter
-         * Well-known-parameter-token = Integer-value
+         * From wap-230-wsp-20010705-a.pdf Parameter = Typed-parameter | Untyped-parameter
+         * Typed-parameter = Well-known-parameter-token Typed-value the actual expected type of the
+         * value is implied by the well-known parameter Well-known-parameter-token = Integer-value
          * the code values used for parameters are specified in the Assigned Numbers appendix
-         * Typed-value = Compact-value | Text-value
-         * In addition to the expected type, there may be no value.
-         * If the value cannot be encoded using the expected type, it shall be encoded as text.
-         * Compact-value = Integer-value |
-         * Date-value | Delta-seconds-value | Q-value | Version-value |
-         * Uri-value
-         * Untyped-parameter = Token-text Untyped-value
-         * the type of the value is unknown, but it shall be encoded as an integer,
-         * if that is possible.
+         * Typed-value = Compact-value | Text-value In addition to the expected type, there may be
+         * no value. If the value cannot be encoded using the expected type, it shall be encoded as
+         * text. Compact-value = Integer-value | Date-value | Delta-seconds-value | Q-value |
+         * Version-value | Uri-value Untyped-parameter = Token-text Untyped-value the type of the
+         * value is unknown, but it shall be encoded as an integer, if that is possible.
          * Untyped-value = Integer-value | Text-value
          */
-        assert(null != pduDataStream);
-        assert(length > 0);
+        assert (null != pduDataStream);
+        assert (length > 0);
 
         int startPos = pduDataStream.available();
         int tempPos = 0;
         int lastLen = length;
-        while(0 < lastLen) {
+        while (0 < lastLen) {
             int param = pduDataStream.read();
-            assert(-1 != param);
+            assert (-1 != param);
             lastLen--;
 
             switch (param) {
                 /**
-                 * From rfc2387, chapter 3.1
-                 * The type parameter must be specified and its value is the MIME media
-                 * type of the "root" body part. It permits a MIME user agent to
-                 * determine the content-type without reference to the enclosed body
-                 * part. If the value of the type parameter and the root body part's
-                 * content-type differ then the User Agent's behavior is undefined.
+                 * From rfc2387, chapter 3.1 The type parameter must be specified and its value is
+                 * the MIME media type of the "root" body part. It permits a MIME user agent to
+                 * determine the content-type without reference to the enclosed body part. If the
+                 * value of the type parameter and the root body part's content-type differ then the
+                 * User Agent's behavior is undefined.
                  *
-                 * From wap-230-wsp-20010705-a.pdf
-                 * type = Constrained-encoding
-                 * Constrained-encoding = Extension-Media | Short-integer
-                 * Extension-media = *TEXT End-of-string
+                 * <p>From wap-230-wsp-20010705-a.pdf type = Constrained-encoding
+                 * Constrained-encoding = Extension-Media | Short-integer Extension-media = *TEXT
+                 * End-of-string
                  */
                 case PduPart.P_TYPE:
                 case PduPart.P_CT_MR_TYPE:
@@ -1399,7 +1420,7 @@ public class PduParser {
                             byte[] type = (PduContentTypes.contentTypes[index]).getBytes();
                             map.put(PduPart.P_TYPE, type);
                         } else {
-                            //not support this type, ignore it.
+                            // not support this type, ignore it.
                         }
                     } else {
                         // Text-String (extension-media)
@@ -1413,19 +1434,17 @@ public class PduParser {
                     lastLen = length - (startPos - tempPos);
                     break;
 
-                    /**
-                     * From oma-ts-mms-conf-v1_3.pdf, chapter 10.2.3.
-                     * Start Parameter Referring to Presentation
-                     *
-                     * From rfc2387, chapter 3.2
-                     * The start parameter, if given, is the content-ID of the compound
-                     * object's "root". If not present the "root" is the first body part in
-                     * the Multipart/Related entity. The "root" is the element the
-                     * applications processes first.
-                     *
-                     * From wap-230-wsp-20010705-a.pdf
-                     * start = Text-String
-                     */
+                /**
+                 * From oma-ts-mms-conf-v1_3.pdf, chapter 10.2.3. Start Parameter Referring to
+                 * Presentation
+                 *
+                 * <p>From rfc2387, chapter 3.2 The start parameter, if given, is the content-ID of
+                 * the compound object's "root". If not present the "root" is the first body part in
+                 * the Multipart/Related entity. The "root" is the element the applications
+                 * processes first.
+                 *
+                 * <p>From wap-230-wsp-20010705-a.pdf start = Text-String
+                 */
                 case PduPart.P_START:
                 case PduPart.P_DEP_START:
                     byte[] start = parseWapString(pduDataStream, TYPE_TEXT_STRING);
@@ -1437,32 +1456,27 @@ public class PduParser {
                     lastLen = length - (startPos - tempPos);
                     break;
 
-                    /**
-                     * From oma-ts-mms-conf-v1_3.pdf
-                     * In creation, the character set SHALL be either us-ascii
-                     * (IANA MIBenum 3) or utf-8 (IANA MIBenum 106)[Unicode].
-                     * In retrieval, both us-ascii and utf-8 SHALL be supported.
-                     *
-                     * From wap-230-wsp-20010705-a.pdf
-                     * charset = Well-known-charset|Text-String
-                     * Well-known-charset = Any-charset | Integer-value
-                     * Both are encoded using values from Character Set
-                     * Assignments table in Assigned Numbers
-                     * Any-charset = <Octet 128>
-                     * Equivalent to the special RFC2616 charset value "*"
-                     */
+                /**
+                 * From oma-ts-mms-conf-v1_3.pdf In creation, the character set SHALL be either
+                 * us-ascii (IANA MIBenum 3) or utf-8 (IANA MIBenum 106)[Unicode]. In retrieval,
+                 * both us-ascii and utf-8 SHALL be supported.
+                 *
+                 * <p>From wap-230-wsp-20010705-a.pdf charset = Well-known-charset|Text-String
+                 * Well-known-charset = Any-charset | Integer-value Both are encoded using values
+                 * from Character Set Assignments table in Assigned Numbers Any-charset = <Octet
+                 * 128> Equivalent to the special RFC2616 charset value "*"
+                 */
                 case PduPart.P_CHARSET:
                     pduDataStream.mark(1);
                     int firstValue = extractByteValue(pduDataStream);
                     pduDataStream.reset();
-                    //Check first char
-                    if (((firstValue > TEXT_MIN) && (firstValue < TEXT_MAX)) ||
-                            (END_STRING_FLAG == firstValue)) {
-                        //Text-String (extension-charset)
+                    // Check first char
+                    if (((firstValue > TEXT_MIN) && (firstValue < TEXT_MAX))
+                            || (END_STRING_FLAG == firstValue)) {
+                        // Text-String (extension-charset)
                         byte[] charsetStr = parseWapString(pduDataStream, TYPE_TEXT_STRING);
                         try {
-                            int charsetInt = CharacterSets.getMibEnumValue(
-                                    new String(charsetStr));
+                            int charsetInt = CharacterSets.getMibEnumValue(new String(charsetStr));
                             map.put(PduPart.P_CHARSET, charsetInt);
                         } catch (UnsupportedEncodingException e) {
                             // Not a well-known charset, use "*".
@@ -1470,7 +1484,7 @@ public class PduParser {
                             map.put(PduPart.P_CHARSET, CharacterSets.ANY_CHARSET);
                         }
                     } else {
-                        //Well-known-charset
+                        // Well-known-charset
                         int charset = (int) parseIntegerValue(pduDataStream);
                         if (map != null) {
                             map.put(PduPart.P_CHARSET, charset);
@@ -1481,14 +1495,12 @@ public class PduParser {
                     lastLen = length - (startPos - tempPos);
                     break;
 
-                    /**
-                     * From oma-ts-mms-conf-v1_3.pdf
-                     * A name for multipart object SHALL be encoded using name-parameter
-                     * for Content-Type header in WSP multipart headers.
-                     *
-                     * From wap-230-wsp-20010705-a.pdf
-                     * name = Text-String
-                     */
+                /**
+                 * From oma-ts-mms-conf-v1_3.pdf A name for multipart object SHALL be encoded using
+                 * name-parameter for Content-Type header in WSP multipart headers.
+                 *
+                 * <p>From wap-230-wsp-20010705-a.pdf name = Text-String
+                 */
                 case PduPart.P_DEP_NAME:
                 case PduPart.P_NAME:
                     byte[] name = parseWapString(pduDataStream, TYPE_TEXT_STRING);
@@ -1503,12 +1515,12 @@ public class PduParser {
                     if (LOCAL_LOGV) {
                         Log.v(LOG_TAG, "Not supported Content-Type parameter");
                     }
-                if (-1 == skipWapValue(pduDataStream, lastLen)) {
-                    Log.e(LOG_TAG, "Corrupt Content-Type");
-                } else {
-                    lastLen = 0;
-                }
-                break;
+                    if (-1 == skipWapValue(pduDataStream, lastLen)) {
+                        Log.e(LOG_TAG, "Corrupt Content-Type");
+                    } else {
+                        lastLen = 0;
+                    }
+                    break;
             }
         }
 
@@ -1524,20 +1536,19 @@ public class PduParser {
      * @param map to store parameters in Content-Type header field
      * @return Content-Type value
      */
-    protected static byte[] parseContentType(ByteArrayInputStream pduDataStream,
-            HashMap<Integer, Object> map) {
+    protected static byte[] parseContentType(
+            ByteArrayInputStream pduDataStream, HashMap<Integer, Object> map) {
         /**
-         * From wap-230-wsp-20010705-a.pdf
-         * Content-type-value = Constrained-media | Content-general-form
-         * Content-general-form = Value-length Media-type
-         * Media-type = (Well-known-media | Extension-Media) *(Parameter)
+         * From wap-230-wsp-20010705-a.pdf Content-type-value = Constrained-media |
+         * Content-general-form Content-general-form = Value-length Media-type Media-type =
+         * (Well-known-media | Extension-Media) *(Parameter)
          */
-        assert(null != pduDataStream);
+        assert (null != pduDataStream);
 
         byte[] contentType = null;
         pduDataStream.mark(1);
         int temp = pduDataStream.read();
-        assert(-1 != temp);
+        assert (-1 != temp);
         pduDataStream.reset();
 
         int cur = (temp & 0xFF);
@@ -1547,7 +1558,7 @@ public class PduParser {
             int startPos = pduDataStream.available();
             pduDataStream.mark(1);
             temp = pduDataStream.read();
-            assert(-1 != temp);
+            assert (-1 != temp);
             pduDataStream.reset();
             int first = (temp & 0xFF);
 
@@ -1556,7 +1567,7 @@ public class PduParser {
             } else if (first > TEXT_MAX) {
                 int index = parseShortInteger(pduDataStream);
 
-                if (index < PduContentTypes.contentTypes.length) { //well-known type
+                if (index < PduContentTypes.contentTypes.length) { // well-known type
                     contentType = (PduContentTypes.contentTypes[index]).getBytes();
                 } else {
                     pduDataStream.reset();
@@ -1564,24 +1575,24 @@ public class PduParser {
                 }
             } else {
                 Log.e(LOG_TAG, "Corrupt content-type");
-                return (PduContentTypes.contentTypes[0]).getBytes(); //"*/*"
+                return (PduContentTypes.contentTypes[0]).getBytes(); // "*/*"
             }
 
             int endPos = pduDataStream.available();
             int parameterLen = length - (startPos - endPos);
-            if (parameterLen > 0) {//have parameters
+            if (parameterLen > 0) { // have parameters
                 parseContentTypeParams(pduDataStream, map, parameterLen);
             }
 
             if (parameterLen < 0) {
                 Log.e(LOG_TAG, "Corrupt MMS message");
-                return (PduContentTypes.contentTypes[0]).getBytes(); //"*/*"
+                return (PduContentTypes.contentTypes[0]).getBytes(); // "*/*"
             }
         } else if (cur <= TEXT_MAX) {
             contentType = parseWapString(pduDataStream, TYPE_TEXT_STRING);
         } else {
             contentType =
-                (PduContentTypes.contentTypes[parseShortInteger(pduDataStream)]).getBytes();
+                    (PduContentTypes.contentTypes[parseShortInteger(pduDataStream)]).getBytes();
         }
 
         return contentType;
@@ -1595,34 +1606,31 @@ public class PduParser {
      * @param length length of the headers
      * @return true if parse successfully, false otherwise
      */
-    protected static boolean parsePartHeaders(ByteArrayInputStream pduDataStream,
-            PduPart part, int length) {
-        assert(null != pduDataStream);
-        assert(null != part);
-        assert(length > 0);
+    protected static boolean parsePartHeaders(
+            ByteArrayInputStream pduDataStream, PduPart part, int length) {
+        assert (null != pduDataStream);
+        assert (null != part);
+        assert (length > 0);
 
         /**
-         * From oma-ts-mms-conf-v1_3.pdf, chapter 10.2.
-         * A name for multipart object SHALL be encoded using name-parameter
-         * for Content-Type header in WSP multipart headers.
-         * In decoding, name-parameter of Content-Type SHALL be used if available.
-         * If name-parameter of Content-Type is not available,
-         * filename parameter of Content-Disposition header SHALL be used if available.
-         * If neither name-parameter of Content-Type header nor filename parameter
-         * of Content-Disposition header is available,
-         * Content-Location header SHALL be used if available.
+         * From oma-ts-mms-conf-v1_3.pdf, chapter 10.2. A name for multipart object SHALL be encoded
+         * using name-parameter for Content-Type header in WSP multipart headers. In decoding,
+         * name-parameter of Content-Type SHALL be used if available. If name-parameter of
+         * Content-Type is not available, filename parameter of Content-Disposition header SHALL be
+         * used if available. If neither name-parameter of Content-Type header nor filename
+         * parameter of Content-Disposition header is available, Content-Location header SHALL be
+         * used if available.
          *
-         * Within SMIL part the reference to the media object parts SHALL use
-         * either Content-ID or Content-Location mechanism [RFC2557]
-         * and the corresponding WSP part headers in media object parts
-         * contain the corresponding definitions.
+         * <p>Within SMIL part the reference to the media object parts SHALL use either Content-ID
+         * or Content-Location mechanism [RFC2557] and the corresponding WSP part headers in media
+         * object parts contain the corresponding definitions.
          */
         int startPos = pduDataStream.available();
         int tempPos = 0;
         int lastLen = length;
-        while(0 < lastLen) {
+        while (0 < lastLen) {
             int header = pduDataStream.read();
-            assert(-1 != header);
+            assert (-1 != header);
             lastLen--;
 
             if (header > TEXT_MAX) {
@@ -1630,8 +1638,8 @@ public class PduParser {
                 switch (header) {
                     case PduPart.P_CONTENT_LOCATION:
                         /**
-                         * From wap-230-wsp-20010705-a.pdf, chapter 8.4.2.21
-                         * Content-location-value = Uri-value
+                         * From wap-230-wsp-20010705-a.pdf, chapter 8.4.2.21 Content-location-value
+                         * = Uri-value
                          */
                         byte[] contentLocation = parseWapString(pduDataStream, TYPE_TEXT_STRING);
                         if (null != contentLocation) {
@@ -1643,8 +1651,8 @@ public class PduParser {
                         break;
                     case PduPart.P_CONTENT_ID:
                         /**
-                         * From wap-230-wsp-20010705-a.pdf, chapter 8.4.2.21
-                         * Content-ID-value = Quoted-string
+                         * From wap-230-wsp-20010705-a.pdf, chapter 8.4.2.21 Content-ID-value =
+                         * Quoted-string
                          */
                         byte[] contentId = parseWapString(pduDataStream, TYPE_QUOTED_STRING);
                         if (null != contentId) {
@@ -1659,10 +1667,8 @@ public class PduParser {
                         /**
                          * From wap-230-wsp-20010705-a.pdf, chapter 8.4.2.21
                          * Content-disposition-value = Value-length Disposition *(Parameter)
-                         * Disposition = Form-data | Attachment | Inline | Token-text
-                         * Form-data = <Octet 128>
-                         * Attachment = <Octet 129>
-                         * Inline = <Octet 130>
+                         * Disposition = Form-data | Attachment | Inline | Token-text Form-data =
+                         * <Octet 128> Attachment = <Octet 129> Inline = <Octet 130>
                          */
 
                         /*
@@ -1678,7 +1684,7 @@ public class PduParser {
                             int thisEndPos = 0;
                             int value = pduDataStream.read();
 
-                            if (value == PduPart.P_DISPOSITION_FROM_DATA ) {
+                            if (value == PduPart.P_DISPOSITION_FROM_DATA) {
                                 part.setContentDisposition(PduPart.DISPOSITION_FROM_DATA);
                             } else if (value == PduPart.P_DISPOSITION_ATTACHMENT) {
                                 part.setContentDisposition(PduPart.DISPOSITION_ATTACHMENT);
@@ -1687,17 +1693,17 @@ public class PduParser {
                             } else {
                                 pduDataStream.reset();
                                 /* Token-text */
-                                part.setContentDisposition(parseWapString(pduDataStream
-                                        , TYPE_TEXT_STRING));
+                                part.setContentDisposition(
+                                        parseWapString(pduDataStream, TYPE_TEXT_STRING));
                             }
 
                             /* get filename parameter and skip other parameters */
                             thisEndPos = pduDataStream.available();
                             if (thisStartPos - thisEndPos < len) {
                                 value = pduDataStream.read();
-                                if (value == PduPart.P_FILENAME) { //filename is text-string
-                                    part.setFilename(parseWapString(pduDataStream
-                                            , TYPE_TEXT_STRING));
+                                if (value == PduPart.P_FILENAME) { // filename is text-string
+                                    part.setFilename(
+                                            parseWapString(pduDataStream, TYPE_TEXT_STRING));
                                 }
 
                                 /* skip other parameters */
@@ -1718,12 +1724,12 @@ public class PduParser {
                         if (LOCAL_LOGV) {
                             Log.v(LOG_TAG, "Not supported Part headers: " + header);
                         }
-                    if (-1 == skipWapValue(pduDataStream, lastLen)) {
-                        Log.e(LOG_TAG, "Corrupt Part headers");
-                        return false;
-                    }
-                    lastLen = 0;
-                    break;
+                        if (-1 == skipWapValue(pduDataStream, lastLen)) {
+                            Log.e(LOG_TAG, "Corrupt Part headers");
+                            return false;
+                        }
+                        lastLen = 0;
+                        break;
                 }
             } else if ((header >= TEXT_MIN) && (header <= TEXT_MAX)) {
                 // Not assigned header.
@@ -1731,8 +1737,9 @@ public class PduParser {
                 byte[] tempValue = parseWapString(pduDataStream, TYPE_TEXT_STRING);
 
                 // Check the header whether it is "Content-Transfer-Encoding".
-                if (true ==
-                    PduPart.CONTENT_TRANSFER_ENCODING.equalsIgnoreCase(new String(tempHeader))) {
+                if (true
+                        == PduPart.CONTENT_TRANSFER_ENCODING.equalsIgnoreCase(
+                                new String(tempHeader))) {
                     part.setContentTransferEncoding(tempValue);
                 }
 
@@ -1763,13 +1770,12 @@ public class PduParser {
      * Check the position of a specified part.
      *
      * @param part the part to be checked
-     * @return part position, THE_FIRST_PART when it's the
-     * first one, THE_LAST_PART when it's the last one.
+     * @return part position, THE_FIRST_PART when it's the first one, THE_LAST_PART when it's the
+     *     last one.
      */
     private static int checkPartPosition(PduPart part) {
-        assert(null != part);
-        if ((null == mTypeParam) &&
-                (null == mStartParam)) {
+        assert (null != part);
+        if ((null == mTypeParam) && (null == mStartParam)) {
             return THE_LAST_PART;
         }
 

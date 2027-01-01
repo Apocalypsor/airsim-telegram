@@ -2,15 +2,22 @@ package com.airsim.phonecontrol;
 
 import java.util.List;
 
-/** Media plus a call ID confirmed by authenticated control; never infer ownership from call order. */
+/**
+ * Media plus a call ID confirmed by authenticated control; never infer ownership from call order.
+ */
 final class RemoteCallAudioScope {
     static final RemoteCallAudioScope SHARED = new RemoteCallAudioScope();
     private final java.util.Map<Object, String> owners = new java.util.IdentityHashMap<>();
+
     synchronized void bind(Object owner, String confirmedCall) {
         if (owner == null || confirmedCall == null || confirmedCall.isEmpty()) return;
         owners.putIfAbsent(owner, confirmedCall);
     }
-    synchronized String release(Object owner) { return owners.remove(owner); }
+
+    synchronized String release(Object owner) {
+        return owners.remove(owner);
+    }
+
     synchronized boolean ownsCall(String callID) {
         if (callID == null) return false;
         for (String confirmedCall : owners.values()) {
@@ -18,6 +25,7 @@ final class RemoteCallAudioScope {
         }
         return false;
     }
+
     synchronized boolean owns(List<String> liveCalls) {
         if (liveCalls.size() != 1) return false;
         // Owner keys use identity, but call IDs cross JSON boundaries and must

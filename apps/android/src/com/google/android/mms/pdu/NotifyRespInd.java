@@ -19,9 +19,7 @@ package com.google.android.mms.pdu;
 
 import com.google.android.mms.InvalidHeaderValueException;
 
-/**
- * M-NofifyResp.ind PDU.
- */
+/** M-NofifyResp.ind PDU. */
 public class NotifyRespInd extends GenericPdu {
     /**
      * Constructor, used when composing a M-NotifyResp.ind pdu.
@@ -29,13 +27,11 @@ public class NotifyRespInd extends GenericPdu {
      * @param mmsVersion current version of mms
      * @param transactionId the transaction-id value
      * @param status the status value
-     * @throws InvalidHeaderValueException if parameters are invalid.
-     *         NullPointerException if transactionId is null.
-     *         RuntimeException if an undeclared error occurs.
+     * @throws InvalidHeaderValueException if parameters are invalid. NullPointerException if
+     *     transactionId is null. RuntimeException if an undeclared error occurs.
      */
-    public NotifyRespInd(int mmsVersion,
-                         byte[] transactionId,
-                         int status) throws InvalidHeaderValueException {
+    public NotifyRespInd(int mmsVersion, byte[] transactionId, int status)
+            throws InvalidHeaderValueException {
         super();
         setMessageType(PduHeaders.MESSAGE_TYPE_NOTIFYRESP_IND);
         setMmsVersion(mmsVersion);
@@ -65,8 +61,8 @@ public class NotifyRespInd extends GenericPdu {
      * Set X-Mms-Report-Allowed field value.
      *
      * @param value the value
-     * @throws InvalidHeaderValueException if the value is invalid.
-     *         RuntimeException if an undeclared error occurs.
+     * @throws InvalidHeaderValueException if the value is invalid. RuntimeException if an
+     *     undeclared error occurs.
      */
     public void setReportAllowed(int value) throws InvalidHeaderValueException {
         mPduHeaders.setOctet(value, PduHeaders.REPORT_ALLOWED);
@@ -76,8 +72,8 @@ public class NotifyRespInd extends GenericPdu {
      * Set X-Mms-Status field value.
      *
      * @param value the value
-     * @throws InvalidHeaderValueException if the value is invalid.
-     *         RuntimeException if an undeclared error occurs.
+     * @throws InvalidHeaderValueException if the value is invalid. RuntimeException if an
+     *     undeclared error occurs.
      */
     public void setStatus(int value) throws InvalidHeaderValueException {
         mPduHeaders.setOctet(value, PduHeaders.STATUS);
@@ -105,10 +101,10 @@ public class NotifyRespInd extends GenericPdu {
      * Set X-Mms-Transaction-Id field value.
      *
      * @param value the value
-     * @throws NullPointerException if the value is null.
-     *         RuntimeException if an undeclared error occurs.
+     * @throws NullPointerException if the value is null. RuntimeException if an undeclared error
+     *     occurs.
      */
     public void setTransactionId(byte[] value) {
-            mPduHeaders.setTextString(value, PduHeaders.TRANSACTION_ID);
+        mPduHeaders.setTextString(value, PduHeaders.TRANSACTION_ID);
     }
 }

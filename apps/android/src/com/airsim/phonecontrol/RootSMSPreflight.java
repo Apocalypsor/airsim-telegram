@@ -6,7 +6,10 @@ import java.util.concurrent.TimeUnit;
 
 /** Runs only `id -u`, never a carrier command. Failure is safe to fall back from. */
 final class RootSMSPreflight {
-    interface Launch { Process start() throws IOException; }
+    interface Launch {
+        Process start() throws IOException;
+    }
+
     static String check(Launch launch, long timeoutMillis) {
         Process process = null;
         try {
@@ -17,7 +20,8 @@ final class RootSMSPreflight {
             int size = 0;
             try (var input = process.getInputStream()) {
                 int count;
-                while (size < bytes.length && (count = input.read(bytes, size, bytes.length - size)) > 0)
+                while (size < bytes.length
+                        && (count = input.read(bytes, size, bytes.length - size)) > 0)
                     size += count;
             }
             String uid = new String(bytes, 0, size, StandardCharsets.UTF_8).trim();
@@ -31,7 +35,10 @@ final class RootSMSPreflight {
             if (process != null && process.isAlive()) process.destroyForcibly();
         }
     }
+
     static String launchFailure(boolean started, Exception error) {
-        return "error:" + (started ? "send_unknown:" : "prepare:") + error.getClass().getSimpleName();
+        return "error:"
+                + (started ? "send_unknown:" : "prepare:")
+                + error.getClass().getSimpleName();
     }
 }

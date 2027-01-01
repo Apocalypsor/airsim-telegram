@@ -13,12 +13,14 @@ public final class AndroidAgentIdentity {
     private AndroidAgentIdentity() {}
 
     public static String agentID(Context context) {
-        String androidID = Settings.Secure.getString(
-                context.getContentResolver(), Settings.Secure.ANDROID_ID);
-        String source = context.getPackageName() + ":" + (androidID == null ? "unknown" : androidID);
+        String androidID =
+                Settings.Secure.getString(context.getContentResolver(), Settings.Secure.ANDROID_ID);
+        String source =
+                context.getPackageName() + ":" + (androidID == null ? "unknown" : androidID);
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(source.getBytes(StandardCharsets.UTF_8));
+            byte[] digest =
+                    MessageDigest.getInstance("SHA-256")
+                            .digest(source.getBytes(StandardCharsets.UTF_8));
             StringBuilder value = new StringBuilder("android-");
             for (int index = 0; index < 12; index++) {
                 value.append(String.format(Locale.ROOT, "%02x", digest[index]));

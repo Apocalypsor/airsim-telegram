@@ -23,12 +23,14 @@ final class StandaloneSMSStore {
     private final SharedPreferences preferences;
 
     StandaloneSMSStore(Context context) {
-        preferences = context.getApplicationContext().getSharedPreferences(FILE, Context.MODE_PRIVATE);
+        preferences =
+                context.getApplicationContext().getSharedPreferences(FILE, Context.MODE_PRIVATE);
     }
 
     /**
-     * Queues a message for {@code deviceID}; while that is empty no server is bound and the message is only
-     * remembered. True when the queue changed: a new message, or a better sender or SIM for a waiting one.
+     * Queues a message for {@code deviceID}; while that is empty no server is bound and the message
+     * is only remembered. True when the queue changed: a new message, or a better sender or SIM for
+     * a waiting one.
      */
     boolean ingest(JSONObject event, String deviceID, long now) throws Exception {
         synchronized (LOCK) {
@@ -45,22 +47,43 @@ final class StandaloneSMSStore {
             // Delivery IDs omit the receiving line. Never use a conflicting known
             // subscription or number, even if both observations say SIM 1.
             List<Receipt> compatible = new ArrayList<>();
-            for (Receipt receipt : exact) if (line.compatible(receipt.line())) compatible.add(receipt);
+            for (Receipt receipt : exact)
+                if (line.compatible(receipt.line())) compatible.add(receipt);
             Receipt linked = null;
             if (compatible.size() == 1) linked = compatible.get(0);
             else if (compatible.size() > 1) {
-                for (Receipt receipt : compatible) if (line.equals(receipt.line())) {
-                    if (linked != null) { linked = null; break; }
-                    linked = receipt;
-                }
+                for (Receipt receipt : compatible)
+                    if (line.equals(receipt.line())) {
+                        if (linked != null) {
+                            linked = null;
+                            break;
+                        }
+                        linked = receipt;
+                    }
             } else {
-                linked = SMSNotificationFallback.match(receipts, nativeSMS, fingerprint,
-                        receivedAt, line, sender, content);
+                linked =
+                        SMSNotificationFallback.match(
+                                receipts,
+                                nativeSMS,
+                                fingerprint,
+                                receivedAt,
+                                line,
+                                sender,
+                                content);
             }
             // A persisted random alias keeps conflicting SIMs separate without exposing
             // the slot in a reversible delivery-ID suffix to the server.
-            String canonical = linked != null ? linked.canonicalID() : exact.isEmpty() ? id
-                    : "android-sms-" + java.util.UUID.randomUUID().toString().replace("-", "");
+            String canonical =
+                    linked != null
+                            ? linked.canonicalID()
+                            : exact.isEmpty()
+                                    ? id
+                                    : "android-sms-"
+                                            + java.util
+                                                    .UUID
+                                                    .randomUUID()
+                                                    .toString()
+                                                    .replace("-", "");
 
             SMSRecentDeliveryIDs recent = recentIDs();
             JSONArray records = records(recent);
@@ -83,21 +106,32 @@ final class StandaloneSMSStore {
             } else if (linked == null && !recent.contains(canonical)) {
                 if (deviceID.isEmpty()) recent.remember(canonical);
                 else {
-                    records.put(new JSONObject().put("delivery_id", canonical).put("cloud_device_id", deviceID)
-                            .put("sender", sender).put("content", content).put("sim_slot", line.slot())
-                            .put("timestamp", event.getString("timestamp")).put("received_at_ms", receivedAt));
+                    records.put(
+                            new JSONObject()
+                                    .put("delivery_id", canonical)
+                                    .put("cloud_device_id", deviceID)
+                                    .put("sender", sender)
+                                    .put("content", content)
+                                    .put("sim_slot", line.slot())
+                                    .put("timestamp", event.getString("timestamp"))
+                                    .put("received_at_ms", receivedAt));
                     changed = true;
                 }
             }
 
-            if (!fingerprint.isEmpty() && receivedAt >= now - SMSNotificationFallback.RETAIN_MS
+            if (!fingerprint.isEmpty()
+                    && receivedAt >= now - SMSNotificationFallback.RETAIN_MS
                     && receivedAt <= now + 5_000) {
                 if (linked != null) receipts.remove(linked);
-                receipts.add(new Receipt(canonical,
-                        nativeSMS ? id : linked == null ? "" : linked.nativeID(),
-                        nativeSMS ? linked == null ? "" : linked.notificationID() : id,
-                        fingerprint, linked == null ? receivedAt : linked.receivedAt(), now,
-                        linked == null ? line : linked.line().fillingFrom(line)));
+                receipts.add(
+                        new Receipt(
+                                canonical,
+                                nativeSMS ? id : linked == null ? "" : linked.nativeID(),
+                                nativeSMS ? linked == null ? "" : linked.notificationID() : id,
+                                fingerprint,
+                                linked == null ? receivedAt : linked.receivedAt(),
+                                now,
+                                linked == null ? line : linked.line().fillingFrom(line)));
                 while (receipts.size() > SMSNotificationFallback.MAX_RECENT) receipts.remove(0);
             }
             if (!id.equals(canonical)) recent.remember(id);
@@ -139,7 +173,9 @@ final class StandaloneSMSStore {
         }
     }
 
-    /** Version 0.1.0 kept delivered messages as flagged rows; of those, only the IDs still matter. */
+    /**
+     * Version 0.1.0 kept delivered messages as flagged rows; of those, only the IDs still matter.
+     */
     private JSONArray records(SMSRecentDeliveryIDs recent) throws Exception {
         JSONArray stored = new JSONArray(preferences.getString(RECORDS, "[]"));
         JSONArray waiting = new JSONArray();
@@ -166,33 +202,51 @@ final class StandaloneSMSStore {
             JSONObject value = values.getJSONObject(i);
             long saved = value.getLong("saved");
             if (saved < now - SMSNotificationFallback.RETAIN_MS || saved > now + 5_000) continue;
-            result.add(new Receipt(value.getString("canonical"),
-                    value.optString("native"), value.optString("notification"), value.getString("fingerprint"),
-                    value.getLong("received"), saved, new Line(value.optString("sim"),
-                            value.optInt("sub_id", -1), value.optString("number_hash"))));
+            result.add(
+                    new Receipt(
+                            value.getString("canonical"),
+                            value.optString("native"),
+                            value.optString("notification"),
+                            value.getString("fingerprint"),
+                            value.getLong("received"),
+                            saved,
+                            new Line(
+                                    value.optString("sim"),
+                                    value.optInt("sub_id", -1),
+                                    value.optString("number_hash"))));
         }
         return result;
     }
 
     private static JSONArray encode(List<Receipt> receipts) throws Exception {
         JSONArray values = new JSONArray();
-        for (Receipt receipt : receipts) values.put(new JSONObject()
-                .put("canonical", receipt.canonicalID()).put("native", receipt.nativeID())
-                .put("notification", receipt.notificationID()).put("fingerprint", receipt.fingerprint())
-                .put("received", receipt.receivedAt()).put("saved", receipt.savedAt())
-                .put("sim", receipt.line().slot()).put("sub_id", receipt.line().subID())
-                .put("number_hash", receipt.line().numberHash()));
+        for (Receipt receipt : receipts)
+            values.put(
+                    new JSONObject()
+                            .put("canonical", receipt.canonicalID())
+                            .put("native", receipt.nativeID())
+                            .put("notification", receipt.notificationID())
+                            .put("fingerprint", receipt.fingerprint())
+                            .put("received", receipt.receivedAt())
+                            .put("saved", receipt.savedAt())
+                            .put("sim", receipt.line().slot())
+                            .put("sub_id", receipt.line().subID())
+                            .put("number_hash", receipt.line().numberHash()));
         return values;
     }
 
     private static Line line(JSONObject event) throws Exception {
         String number = SMSNotificationFallback.lineNumberKey(event.optString("sim_number"));
-        return new Line(SMSNotificationFallback.slot(event.optString("sim_slot")), event.optInt("sim_sub_id", -1),
+        return new Line(
+                SMSNotificationFallback.slot(event.optString("sim_slot")),
+                event.optInt("sim_sub_id", -1),
                 SMSNotificationFallback.fingerprint("sim", number));
     }
 
     private SharedPreferences.Editor edit(JSONArray records, SMSRecentDeliveryIDs recent) {
-        return preferences.edit().putString(RECORDS, records.toString())
+        return preferences
+                .edit()
+                .putString(RECORDS, records.toString())
                 .putString(RECENT_IDS, new JSONArray(recent.snapshot()).toString());
     }
 

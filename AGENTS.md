@@ -17,11 +17,12 @@
 | 命令 | 用途 |
 | --- | --- |
 | `bun install` | 装依赖 |
-| `bun lint` | Biome 检查，`bun lint --write` 自动修 |
+| `bun lint` | Biome 检查，`bun lint --write` 自动修。Biome 不支持 Java |
 | `bun typecheck` | 类型检查 |
 | `bun run test` | 服务端和页面的单元测试 |
 | `bun run build` | 构建 Mini App |
 | `bun run db:generate` | 改了 `schema.ts` 后生成迁移，迁移要一起提交 |
+| `./apps/android/format.sh` | 用 google-java-format 格式化 Java，加 `--check` 只检查 |
 | `./apps/android/build.sh` | 构建 debug APK |
 | `./apps/android/test.sh` | 构建并跑安卓单元测试，后面加套件名只跑那几个。别和构建同时跑，它们共用输出目录 |
 | `bun run e2e` | 端到端测试，会自己启动模拟器 |
@@ -59,9 +60,9 @@
 
 - 只留 Telegram 用得上的功能，不加局域网、蓝牙直连这类第二条通道。
 - 音频、机型适配和重连代码没有真机证据不要动。
-- 来自 AirSIM 的代码保持原有格式，不整体重排。
+- Java 由 google-java-format 统一格式，提交钩子和 CI 都会检查，不手工排版。
 - 测试在 `test/<套件>`，在电脑上直接跑 App 的真实代码。套件里不是 `*Tests` 的文件用来替换安卓系统类，方法签名要和真实的一致；`test/stubs` 是共用的。
-- 需要 Android SDK 35、Build Tools 35.0.0 和 JDK 17 或更新版本。
+- 需要 Android SDK 35、Build Tools 35.0.0 和 JDK 21 或更新版本。
 
 ## 提交
 

@@ -22,9 +22,10 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
       - uses: android-actions/setup-android@v4
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: ./apps/android/format.sh --check
       # Builds the debug APK first.
       - run: ./apps/android/test.sh
       - uses: actions/upload-artifact@v7

@@ -11,14 +11,16 @@ final class AudioEndpointLease implements AutoCloseable {
         this.release = release;
     }
 
-    @Override public void close() {
+    @Override
+    public void close() {
         if (closed) return;
         closed = true;
         try {
             stop.run();
         } catch (RuntimeException | Error failure) {
-            try { release.run(); }
-            catch (RuntimeException | Error secondary) {
+            try {
+                release.run();
+            } catch (RuntimeException | Error secondary) {
                 if (failure != secondary) failure.addSuppressed(secondary);
             }
             throw failure;

@@ -1,5 +1,7 @@
 package com.airsim.phonecontrol;
+
 import android.content.Context;
+
 public class AndroidBatteryStatusTests {
     public static void main(String[] args) {
         if (AndroidBatteryStatus.percent(0, 100) != 0
@@ -8,7 +10,8 @@ public class AndroidBatteryStatusTests {
                 || AndroidBatteryStatus.percent(-1, 100) != -1
                 || AndroidBatteryStatus.percent(3, 0) != -1
                 || AndroidBatteryStatus.percent(101, 100) != -1
-                || AndroidBatteryStatus.snapshot(new Context()) != null) throw new AssertionError("battery normalization");
+                || AndroidBatteryStatus.snapshot(new Context()) != null)
+            throw new AssertionError("battery normalization");
         System.out.println("AndroidBatteryStatusTests passed");
     }
 }

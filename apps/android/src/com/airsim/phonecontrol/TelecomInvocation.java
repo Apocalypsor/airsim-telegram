@@ -20,9 +20,13 @@ final class TelecomInvocation {
         AtomicReference<Throwable> failure = new AtomicReference<>();
         try {
             executor.execute(() -> {
-                try { action.run(); }
-                catch (Throwable error) { failure.set(error); }
-                finally { finished.countDown(); }
+                try {
+                    action.run();
+                } catch (Throwable error) {
+                    failure.set(error);
+                } finally {
+                    finished.countDown();
+                }
             });
         } catch (Throwable error) {
             return describe(error);

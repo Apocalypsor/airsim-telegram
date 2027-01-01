@@ -1,2 +1,5 @@
 package android.content;
-public class IntentFilter { public IntentFilter(String action) {} }
+
+public class IntentFilter {
+    public IntentFilter(String action) {}
+}

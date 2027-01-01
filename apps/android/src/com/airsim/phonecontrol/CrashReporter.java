@@ -32,16 +32,25 @@ public final class CrashReporter {
             this.previous = previous;
         }
 
-        @Override public void uncaughtException(Thread thread, Throwable error) {
+        @Override
+        public void uncaughtException(Thread thread, Throwable error) {
             if (handling.compareAndSet(false, true)) {
                 try {
-                    CrashReportStore.write(context.getFilesDir(), CrashReportFormatter.format(
-                            AppInformation.version(context), context.getPackageName(),
-                            Build.MANUFACTURER, Build.MODEL, Build.VERSION.SDK_INT,
-                            thread == null ? "unknown" : thread.getName(), error));
+                    CrashReportStore.write(
+                            context.getFilesDir(),
+                            CrashReportFormatter.format(
+                                    AppInformation.version(context),
+                                    context.getPackageName(),
+                                    Build.MANUFACTURER,
+                                    Build.MODEL,
+                                    Build.VERSION.SDK_INT,
+                                    thread == null ? "unknown" : thread.getName(),
+                                    error));
                 } catch (Throwable reportError) {
-                    Log.e(TAG, "crash_report_write_failed error="
-                            + reportError.getClass().getSimpleName());
+                    Log.e(
+                            TAG,
+                            "crash_report_write_failed error="
+                                    + reportError.getClass().getSimpleName());
                 }
             }
             if (previous != null) {
@@ -52,5 +61,4 @@ public final class CrashReporter {
             }
         }
     }
-
 }

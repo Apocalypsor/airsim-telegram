@@ -11,21 +11,37 @@ final class RelayHTTPException extends IOException {
     RelayHTTPException(int statusCode, String detail) {
         this(statusCode, detail, 0);
     }
+
     RelayHTTPException(int statusCode, String detail, long retryAfterMillis) {
-        super("Relay HTTP " + statusCode + (detail == null || detail.isBlank() ? "" : ": " + detail));
+        super(
+                "Relay HTTP "
+                        + statusCode
+                        + (detail == null || detail.isBlank() ? "" : ": " + detail));
         this.statusCode = statusCode;
         this.retryAfterMillis = Math.max(0, retryAfterMillis);
         this.detail = detail == null ? "" : detail;
     }
 
-    int statusCode() { return statusCode; }
-    long retryAfterMillis() { return retryAfterMillis; }
-    String detailBody() { return detail; }
+    int statusCode() {
+        return statusCode;
+    }
+
+    long retryAfterMillis() {
+        return retryAfterMillis;
+    }
+
+    String detailBody() {
+        return detail;
+    }
+
     static long heartbeatRetryDelay(Exception error) {
-        long requested = error instanceof RelayHTTPException
-                ? ((RelayHTTPException) error).retryAfterMillis() : 0;
+        long requested =
+                error instanceof RelayHTTPException
+                        ? ((RelayHTTPException) error).retryAfterMillis()
+                        : 0;
         return Math.max(30_000, Math.min(3_600_000, requested));
     }
+
     static long parseRetryAfter(String value, long wallTimeMillis) {
         if (value == null) return 0;
         try {
@@ -33,10 +49,15 @@ final class RelayHTTPException extends IOException {
                 long seconds = Long.parseLong(value);
                 return seconds > Long.MAX_VALUE / 1000 ? Long.MAX_VALUE : seconds * 1000;
             }
-            long date = java.time.ZonedDateTime.parse(value, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
-                    .toInstant().toEpochMilli();
+            long date =
+                    java.time.ZonedDateTime.parse(
+                                    value, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
+                            .toInstant()
+                            .toEpochMilli();
             return Math.max(0, Math.subtractExact(date, wallTimeMillis));
-        } catch (RuntimeException ignored) { return 0; }
+        } catch (RuntimeException ignored) {
+            return 0;
+        }
     }
 
     static RelayHTTPException fromHandshakeStatusLine(String line) throws IOException {

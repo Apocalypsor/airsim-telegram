@@ -19,18 +19,12 @@ package com.google.android.mms.pdu;
 
 import com.google.android.mms.InvalidHeaderValueException;
 
-/**
- * Multimedia message PDU.
- */
-public class MultimediaMessagePdu extends GenericPdu{
-    /**
-     * The body.
-     */
+/** Multimedia message PDU. */
+public class MultimediaMessagePdu extends GenericPdu {
+    /** The body. */
     private PduBody mMessageBody;
 
-    /**
-     * Constructor.
-     */
+    /** Constructor. */
     public MultimediaMessagePdu() {
         super();
     }

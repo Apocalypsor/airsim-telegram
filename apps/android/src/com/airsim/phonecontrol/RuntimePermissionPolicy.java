@@ -15,13 +15,16 @@ final class RuntimePermissionPolicy {
     private RuntimePermissionPolicy() {}
 
     static String[] optionalInboxPermissions(boolean readSMSGranted, boolean alreadyPrompted) {
-        return readSMSGranted || alreadyPrompted ? new String[0] : new String[]{READ_SMS};
+        return readSMSGranted || alreadyPrompted ? new String[0] : new String[] {READ_SMS};
     }
 
     static String[] missingPermissions(
-            int sdk, boolean callPhoneGranted, boolean sendSMSGranted,
+            int sdk,
+            boolean callPhoneGranted,
+            boolean sendSMSGranted,
             boolean receiveSMSGranted,
-            boolean readPhoneStateGranted, boolean readPhoneNumbersGranted,
+            boolean readPhoneStateGranted,
+            boolean readPhoneNumbersGranted,
             boolean notificationsGranted) {
         List<String> missing = new ArrayList<>();
         if (!callPhoneGranted) missing.add(CALL_PHONE);

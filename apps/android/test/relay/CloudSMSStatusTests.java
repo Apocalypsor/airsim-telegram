@@ -1,14 +1,15 @@
 package com.airsim.phonecontrol;
 
+import static com.airsim.phonecontrol.CloudSMSStatus.Result.*;
+
+import com.airsim.phonecontrol.StandaloneRelayClient.Response;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
-import com.airsim.phonecontrol.StandaloneRelayClient.Response;
-
-import static com.airsim.phonecontrol.CloudSMSStatus.Result.*;
 
 /** Real response decoding, uploader cooldown and ledger callbacks, with no network or SMS data. */
 public final class CloudSMSStatusTests {
@@ -20,18 +21,35 @@ public final class CloudSMSStatusTests {
     private final RelayCommandRetryState transport = new RelayCommandRetryState();
     private final long epoch = transport.configure("initial");
     private final CloudSMSStatus status = CloudSMSStatus.forConnection(null, epoch);
-    private final List<String> sent = new ArrayList<>(), settled = new ArrayList<>(), rejected = new ArrayList<>();
+    private final List<String> sent = new ArrayList<>(),
+            settled = new ArrayList<>(),
+            rejected = new ArrayList<>();
 
     private void flush(long now, CloudSMSStatus.Request request, String... ids) throws Exception {
-        uploader.flush(List.of(ids), status.observe(Set.of(ids), id -> {
-            sent.add(id);
-            return request.post(id);
-        }), new CloudSMSUploader.Ledger() {
-            public void settled(String id) { settled.add(id); status.settled(id); }
-            public void rejected(String id) { rejected.add(id); status.rejected(id); }
-        }, (error, verdict, attempt, pause) -> {
-            if (verdict != CloudSMSUploader.Verdict.DROP) status.retrying();
-        }, () -> now, () -> transport.isCurrent(epoch));
+        uploader.flush(
+                List.of(ids),
+                status.observe(
+                        Set.of(ids),
+                        id -> {
+                            sent.add(id);
+                            return request.post(id);
+                        }),
+                new CloudSMSUploader.Ledger() {
+                    public void settled(String id) {
+                        settled.add(id);
+                        status.settled(id);
+                    }
+
+                    public void rejected(String id) {
+                        rejected.add(id);
+                        status.rejected(id);
+                    }
+                },
+                (error, verdict, attempt, pause) -> {
+                    if (verdict != CloudSMSUploader.Verdict.DROP) status.retrying();
+                },
+                () -> now,
+                () -> transport.isCurrent(epoch));
     }
 
     private void expect(CloudSMSStatus.Result result, int retrying) {
@@ -48,13 +66,17 @@ public final class CloudSMSStatusTests {
         equal(false, status.summary().description().contains("fixture"));
         flush(19_999, id -> ACCEPTED, "older", "newer");
         equal(List.of("older"), sent); // Retry-After still applies to the whole queue.
-        flush(20_000, id -> {
-            if (id.equals("older")) {
-                equal(List.of("newer"), settled);
-                expect(RETRYING, 1);
-            }
-            return ACCEPTED;
-        }, "older", "newer");
+        flush(
+                20_000,
+                id -> {
+                    if (id.equals("older")) {
+                        equal(List.of("newer"), settled);
+                        expect(RETRYING, 1);
+                    }
+                    return ACCEPTED;
+                },
+                "older",
+                "newer");
         equal(List.of("older", "newer", "older"), sent);
         equal(List.of("newer", "older"), settled);
         expect(RECOVERED, 0);
@@ -106,7 +128,8 @@ public final class CloudSMSStatusTests {
         flush(0, id -> ACCEPTED, "one");
         expect(SENT, 0);
         equal(status, CloudSMSStatus.forConnection(status, epoch));
-        equal(CloudSMSStatus.Summary.EMPTY,
+        equal(
+                CloudSMSStatus.Summary.EMPTY,
                 CloudSMSStatus.forConnection(status, transport.configure("replacement")).summary());
         cases++;
     }
@@ -115,14 +138,19 @@ public final class CloudSMSStatusTests {
         flush(0, id -> FAILURE, "one");
         var started = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        var upload = new FutureTask<Void>(() -> {
-            flush(20_000, id -> {
-                started.countDown();
-                if (!release.await(5, TimeUnit.SECONDS)) throw new AssertionError("timeout");
-                return ACCEPTED;
-            }, "one");
-            return null;
-        });
+        var upload =
+                new FutureTask<Void>(() -> {
+                    flush(
+                            20_000,
+                            id -> {
+                                started.countDown();
+                                if (!release.await(5, TimeUnit.SECONDS))
+                                    throw new AssertionError("timeout");
+                                return ACCEPTED;
+                            },
+                            "one");
+                    return null;
+                });
         new Thread(upload).start();
         equal(true, started.await(5, TimeUnit.SECONDS));
         expect(RETRYING, 1); // Reading from the UI does not wait for the POST.

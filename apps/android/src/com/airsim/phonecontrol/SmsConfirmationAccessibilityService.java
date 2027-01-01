@@ -12,51 +12,52 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Xiaomi/HyperOS sometimes asks "是否发送短信" before the modem sends a
- * non-default-SMS-app message. This service clicks only the positive button,
- * only while an AirSIM SmsManager attempt is pending. It never logs or stores
- * message text, numbers, or arbitrary screen content.
+ * Xiaomi/HyperOS sometimes asks "是否发送短信" before the modem sends a non-default-SMS-app message. This
+ * service clicks only the positive button, only while an AirSIM SmsManager attempt is pending. It
+ * never logs or stores message text, numbers, or arbitrary screen content.
  */
 public final class SmsConfirmationAccessibilityService extends AccessibilityService {
-    private static final Set<String> ALLOWED_PACKAGES = Set.of(
-            "com.android.mms",
-            "com.miui.smsextra",
-            "com.miui.securitycenter",
-            "com.android.phone",
-            "com.miui.phone",
-            "com.android.permissioncontroller",
-            "com.google.android.permissioncontroller",
-            "com.lbe.security.miui",
-            "com.miui.securitycore",
-            "com.android.systemui",
-            "com.miui.systemui",
-            "com.android.settings"
-    );
-    private static final String[] DIALOG_MARKERS = {
-            "发送短信", "发送此短信", "是否发送", "确认发送", "短信发送"
-    };
+    private static final Set<String> ALLOWED_PACKAGES =
+            Set.of(
+                    "com.android.mms",
+                    "com.miui.smsextra",
+                    "com.miui.securitycenter",
+                    "com.android.phone",
+                    "com.miui.phone",
+                    "com.android.permissioncontroller",
+                    "com.google.android.permissioncontroller",
+                    "com.lbe.security.miui",
+                    "com.miui.securitycore",
+                    "com.android.systemui",
+                    "com.miui.systemui",
+                    "com.android.settings");
+    private static final String[] DIALOG_MARKERS = {"发送短信", "发送此短信", "是否发送", "确认发送", "短信发送"};
     private static final String[] POSITIVE_LABELS = {
-            "发送", "发送短信", "确认发送", "允许发送", "允许", "同意",
-            "同意并发送", "确定", "始终允许", "好的", "OK", "Send", "Allow"
+        "发送", "发送短信", "确认发送", "允许发送", "允许", "同意", "同意并发送", "确定", "始终允许", "好的", "OK", "Send", "Allow"
     };
     private static final long CLICK_DEBOUNCE_MS = 800L;
     private long lastClickAt;
 
     static boolean isEnabled(Context context) {
-        String enabled = Settings.Secure.getString(context.getContentResolver(),
-                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        String enabled =
+                Settings.Secure.getString(
+                        context.getContentResolver(),
+                        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
         if (enabled == null) return false;
-        ComponentName component = new ComponentName(context, SmsConfirmationAccessibilityService.class);
+        ComponentName component =
+                new ComponentName(context, SmsConfirmationAccessibilityService.class);
         return enabled.contains(component.flattenToString())
                 || enabled.contains(component.flattenToShortString());
     }
 
-    @Override protected void onServiceConnected() {
+    @Override
+    protected void onServiceConnected() {
         super.onServiceConnected();
         BridgeLog.info("sms_accessibility_connected");
     }
 
-    @Override public void onAccessibilityEvent(AccessibilityEvent event) {
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent event) {
         if (event == null || !SmsSendConfirmationGate.isArmed()) return;
         int type = event.getEventType();
         if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
@@ -64,8 +65,9 @@ public final class SmsConfirmationAccessibilityService extends AccessibilityServ
         CharSequence packageName = event.getPackageName();
         if (packageName == null
                 || !ALLOWED_PACKAGES.contains(packageName.toString().toLowerCase(Locale.ROOT))) {
-            BridgeLog.info("sms_accessibility_ignored_package="
-                    + (packageName == null ? "none" : packageName));
+            BridgeLog.info(
+                    "sms_accessibility_ignored_package="
+                            + (packageName == null ? "none" : packageName));
             return;
         }
         AccessibilityNodeInfo root = getRootInActiveWindow();
@@ -123,8 +125,7 @@ public final class SmsConfirmationAccessibilityService extends AccessibilityServ
         int visited = 0;
         while (!queue.isEmpty() && visited++ < 200) {
             AccessibilityNodeInfo node = queue.removeFirst();
-            if ((isPositiveLabel(node.getText())
-                    || isPositiveLabel(node.getContentDescription()))
+            if ((isPositiveLabel(node.getText()) || isPositiveLabel(node.getContentDescription()))
                     && hasClickableAncestor(node)) {
                 return node;
             }
@@ -143,9 +144,12 @@ public final class SmsConfirmationAccessibilityService extends AccessibilityServ
             if (candidate.equalsIgnoreCase(label)) return true;
         }
         String lower = label.toLowerCase(Locale.ROOT);
-        return lower.startsWith("发送") || lower.startsWith("允许")
-                || lower.startsWith("同意") || lower.startsWith("确定")
-                || lower.startsWith("send") || lower.startsWith("allow");
+        return lower.startsWith("发送")
+                || lower.startsWith("允许")
+                || lower.startsWith("同意")
+                || lower.startsWith("确定")
+                || lower.startsWith("send")
+                || lower.startsWith("allow");
     }
 
     private static boolean hasClickableAncestor(AccessibilityNodeInfo node) {
@@ -160,7 +164,8 @@ public final class SmsConfirmationAccessibilityService extends AccessibilityServ
     private static boolean click(AccessibilityNodeInfo node) {
         AccessibilityNodeInfo current = node;
         for (int depth = 0; current != null && depth < 5; depth++) {
-            if (current.isClickable() && current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            if (current.isClickable()
+                    && current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
                 return true;
             }
             current = current.getParent();
@@ -168,5 +173,6 @@ public final class SmsConfirmationAccessibilityService extends AccessibilityServ
         return false;
     }
 
-    @Override public void onInterrupt() {}
+    @Override
+    public void onInterrupt() {}
 }

@@ -55,15 +55,20 @@ final class StandaloneAgentStore {
         preferences.edit().putLong(LAST_HEARTBEAT, System.currentTimeMillis()).apply();
     }
 
-    long lastHeartbeat() { return preferences.getLong(LAST_HEARTBEAT, 0L); }
+    long lastHeartbeat() {
+        return preferences.getLong(LAST_HEARTBEAT, 0L);
+    }
 
     static void validateRegistration(JSONObject value) {
         String deviceID = value.optString("device_id", "").trim();
         String secret = value.optString("device_secret", "");
-        if (deviceID.isEmpty() || deviceID.length() > 128) throw new IllegalArgumentException("device_id 无效");
-        if (secret.length() < 16 || secret.length() > 512) throw new IllegalArgumentException("device_secret 无效");
+        if (deviceID.isEmpty() || deviceID.length() > 128)
+            throw new IllegalArgumentException("device_id 无效");
+        if (secret.length() < 16 || secret.length() > 512)
+            throw new IllegalArgumentException("device_secret 无效");
         URI relay = URI.create(value.optString("relay_url", ""));
-        if (!"https".equalsIgnoreCase(relay.getScheme()) || relay.getHost() == null
+        if (!"https".equalsIgnoreCase(relay.getScheme())
+                || relay.getHost() == null
                 || relay.getRawUserInfo() != null) {
             throw new IllegalArgumentException("relay_url 必须是无凭据的 HTTPS 地址");
         }

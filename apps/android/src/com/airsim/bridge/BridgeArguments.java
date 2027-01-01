@@ -7,8 +7,8 @@ record BridgeArguments(String listenHost, int listenPort) {
         for (int index = 0; index < argv.length; index++) {
             switch (argv[index]) {
                 case "--listen-host" -> host = requireValue(argv, ++index, "--listen-host");
-                case "--listen-port" -> port = parsePort(
-                    requireValue(argv, ++index, "--listen-port"));
+                case "--listen-port" ->
+                        port = parsePort(requireValue(argv, ++index, "--listen-port"));
                 default -> throw new IllegalArgumentException("unknown option: " + argv[index]);
             }
         }

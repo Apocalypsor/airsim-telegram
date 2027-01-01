@@ -1,20 +1,28 @@
 package com.airsim.phonecontrol;
 
 import android.content.Context;
+
 import org.json.JSONObject;
 
 /** The registration built from POST /v1/pair: three required fields, and the bot name kept. */
 public final class RegistrationValidationTests {
     private static JSONObject valid() throws Exception {
-        return new JSONObject().put("device_id", "phone-1").put("device_secret", "s".repeat(32))
-                .put("relay_url", "https://sim.example.com").put("bot_username", "my_sim_bot");
+        return new JSONObject()
+                .put("device_id", "phone-1")
+                .put("device_secret", "s".repeat(32))
+                .put("relay_url", "https://sim.example.com")
+                .put("bot_username", "my_sim_bot");
     }
 
     private static void rejects(String field, Object value) throws Exception {
         JSONObject registration = valid();
-        if (value == null) registration.remove(field); else registration.put(field, value);
-        try { StandaloneAgentStore.validateRegistration(registration); }
-        catch (IllegalArgumentException expected) { return; }
+        if (value == null) registration.remove(field);
+        else registration.put(field, value);
+        try {
+            StandaloneAgentStore.validateRegistration(registration);
+        } catch (IllegalArgumentException expected) {
+            return;
+        }
         throw new AssertionError("accepted " + field + "=" + value);
     }
 
@@ -37,7 +45,8 @@ public final class RegistrationValidationTests {
         assert !saved.getString("android_agent_id").isEmpty() : "the server needs an agent ID";
         store.recordHeartbeat();
         store.clearRegistration();
-        assert store.registration() == null && store.lastHeartbeat() == 0 : "unbinding left the binding behind";
+        assert store.registration() == null && store.lastHeartbeat() == 0
+                : "unbinding left the binding behind";
         System.out.println("RegistrationValidationTests passed");
     }
 }

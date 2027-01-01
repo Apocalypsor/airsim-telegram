@@ -27,7 +27,7 @@
 
 ## 开发
 
-需要 [Bun](https://bun.sh) 1.4.5。端到端测试还需要 Android SDK 35 和 JDK 17 以上。
+需要 [Bun](https://bun.sh) 1.4.5。安卓端和端到端测试还需要 Android SDK 35 和 JDK 21 以上。
 
 ```sh
 bun install

@@ -19,15 +19,11 @@ package com.google.android.mms.pdu;
 
 import com.google.android.mms.InvalidHeaderValueException;
 
-/**
- * M-Delivery.Ind Pdu.
- */
+/** M-Delivery.Ind Pdu. */
 public class DeliveryInd extends GenericPdu {
     /**
-     * Empty constructor.
-     * Since the Pdu corresponding to this class is constructed
-     * by the Proxy-Relay server, this class is only instantiated
-     * by the Pdu Parser.
+     * Empty constructor. Since the Pdu corresponding to this class is constructed by the
+     * Proxy-Relay server, this class is only instantiated by the Pdu Parser.
      *
      * @throws InvalidHeaderValueException if error occurs.
      */

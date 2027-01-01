@@ -7,9 +7,12 @@ final class CommandPollingPolicy {
     private CommandPollingPolicy() {}
 
     static boolean shouldPoll(boolean channelConnected, long lastPollMillis, long nowMillis) {
-        return !channelConnected && (lastPollMillis == 0 || nowMillis < lastPollMillis
-                || nowMillis - lastPollMillis >= FALLBACK_INTERVAL_MILLIS);
+        return !channelConnected
+                && (lastPollMillis == 0
+                        || nowMillis < lastPollMillis
+                        || nowMillis - lastPollMillis >= FALLBACK_INTERVAL_MILLIS);
     }
+
     static boolean shouldPoll(boolean connected, long lastPoll, long now, long cooldown) {
         return cooldown == 0 && shouldPoll(connected, lastPoll, now);
     }

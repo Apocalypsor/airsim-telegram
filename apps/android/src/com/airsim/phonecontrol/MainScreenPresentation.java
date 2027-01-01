@@ -12,9 +12,10 @@ public final class MainScreenPresentation {
         for (int index = lines.length - 1; index >= 0 && count < maximum; index--) {
             String line = lines[index].trim();
             if (line.isEmpty()) continue;
-            if (!category.isEmpty() && !"全部".equals(category)
+            if (!category.isEmpty()
+                    && !"全部".equals(category)
                     && !line.toLowerCase(java.util.Locale.ROOT)
-                    .contains(category.toLowerCase(java.util.Locale.ROOT))) continue;
+                            .contains(category.toLowerCase(java.util.Locale.ROOT))) continue;
             if (visible.length() > 0) visible.append('\n');
             visible.append(line);
             count++;
@@ -41,7 +42,8 @@ public final class MainScreenPresentation {
         if (keywords == null || keywords.length == 0) return true;
         String lower = line.toLowerCase(java.util.Locale.ROOT);
         for (String keyword : keywords) {
-            if (keyword != null && !keyword.isBlank()
+            if (keyword != null
+                    && !keyword.isBlank()
                     && lower.contains(keyword.toLowerCase(java.util.Locale.ROOT))) return true;
         }
         return false;

@@ -6,6 +6,7 @@ public final class AgentCommand {
     public final String callId;
     public final String number;
     public final String message;
+
     /** SIM chosen in Telegram for this call or message; empty keeps the app default. */
     public final String simAccount;
 
@@ -13,7 +14,13 @@ public final class AgentCommand {
         this(id, action, callId, number, "", "");
     }
 
-    AgentCommand(String id, String action, String callId, String number, String message, String simAccount) {
+    AgentCommand(
+            String id,
+            String action,
+            String callId,
+            String number,
+            String message,
+            String simAccount) {
         this.id = id;
         this.action = action;
         this.callId = callId;
@@ -23,9 +30,10 @@ public final class AgentCommand {
     }
 
     public boolean isSupported() {
-        return !id.isEmpty() && switch (action) {
-            case "answer", "reject", "end", "dial", "dtmf", "send_sms" -> true;
-            default -> false;
-        };
+        return !id.isEmpty()
+                && switch (action) {
+                    case "answer", "reject", "end", "dial", "dtmf", "send_sms" -> true;
+                    default -> false;
+                };
     }
 }

@@ -14,7 +14,9 @@ final class SMSRecentDeliveryIDs {
         for (String id : previous) remember(id);
     }
 
-    boolean contains(String id) { return ids.contains(id); }
+    boolean contains(String id) {
+        return ids.contains(id);
+    }
 
     void remember(String id) {
         if (id == null || id.isEmpty()) return;
@@ -23,5 +25,7 @@ final class SMSRecentDeliveryIDs {
         while (ids.size() > MAX_IDS) ids.remove(ids.iterator().next());
     }
 
-    List<String> snapshot() { return new ArrayList<>(ids); }
+    List<String> snapshot() {
+        return new ArrayList<>(ids);
+    }
 }

@@ -48,14 +48,18 @@ final class SMSInboxScanner {
         if (preferences.getInt(SCANNER_VERSION, 0) < CURRENT_SCANNER_VERSION) {
             // One-time migration: older builds skipped the whole inbox on first
             // scan, dropping messages received while AirSIM was stopped.
-            preferences.edit().remove(LAST_ID)
-                    .putInt(SCANNER_VERSION, CURRENT_SCANNER_VERSION).commit();
+            preferences
+                    .edit()
+                    .remove(LAST_ID)
+                    .putInt(SCANNER_VERSION, CURRENT_SCANNER_VERSION)
+                    .commit();
         }
         long now = System.currentTimeMillis();
         // MIUI can hide rows from the app. Prefer the complete shell view.
         SMSInboxCatchUp shell = new SMSInboxCatchUp(preferences, true, now);
-        String privileged = ShizukuBridgeManager.get(context).recentSms(
-                shell.afterID(), shell.cutoff(), BATCH_SIZE);
+        String privileged =
+                ShizukuBridgeManager.get(context)
+                        .recentSms(shell.afterID(), shell.cutoff(), BATCH_SIZE);
         if (privileged != null && privileged.startsWith("[")) {
             try {
                 JSONArray rows = new JSONArray(privileged);
@@ -63,9 +67,18 @@ final class SMSInboxScanner {
                 for (int index = 0; index < rows.length(); index++) {
                     JSONObject row = rows.getJSONObject(index);
                     long sentAt = row.optLong("date_sent", 0);
-                    if (shell.process(row.optLong("id", -1), row.optLong("date", 0), sentAt,
-                            arrival -> queueIncoming(context, row.optString("address", ""),
-                                    row.optString("body", ""), sentAt, arrival, row.optInt("sub_id", -1)))) {
+                    if (shell.process(
+                            row.optLong("id", -1),
+                            row.optLong("date", 0),
+                            sentAt,
+                            arrival ->
+                                    queueIncoming(
+                                            context,
+                                            row.optString("address", ""),
+                                            row.optString("body", ""),
+                                            sentAt,
+                                            arrival,
+                                            row.optInt("sub_id", -1)))) {
                         queued++;
                     }
                 }
@@ -79,22 +92,48 @@ final class SMSInboxScanner {
         SMSInboxCatchUp local = new SMSInboxCatchUp(preferences, false, now);
         boolean firstScan = local.afterID() < 0;
         String cutoff = Long.toString(local.cutoff());
-        String[] projection = {BaseColumns._ID, Telephony.Sms.ADDRESS, Telephony.Sms.BODY,
-                Telephony.Sms.DATE, Telephony.Sms.DATE_SENT, "sub_id"};
-        String selection = firstScan
-                ? "(date >= ? OR ((date IS NULL OR date <= 0) AND date_sent >= ?))" : BaseColumns._ID + " > ?";
-        String[] args = firstScan ? new String[]{cutoff, cutoff} : new String[]{Long.toString(local.afterID())};
-        try (Cursor cursor = context.getContentResolver().query(Telephony.Sms.Inbox.CONTENT_URI,
-                projection, selection, args, BaseColumns._ID + " ASC")) {
+        String[] projection = {
+            BaseColumns._ID,
+            Telephony.Sms.ADDRESS,
+            Telephony.Sms.BODY,
+            Telephony.Sms.DATE,
+            Telephony.Sms.DATE_SENT,
+            "sub_id"
+        };
+        String selection =
+                firstScan
+                        ? "(date >= ? OR ((date IS NULL OR date <= 0) AND date_sent >= ?))"
+                        : BaseColumns._ID + " > ?";
+        String[] args =
+                firstScan
+                        ? new String[] {cutoff, cutoff}
+                        : new String[] {Long.toString(local.afterID())};
+        try (Cursor cursor =
+                context.getContentResolver()
+                        .query(
+                                Telephony.Sms.Inbox.CONTENT_URI,
+                                projection,
+                                selection,
+                                args,
+                                BaseColumns._ID + " ASC")) {
             if (cursor == null) throw new IllegalStateException("SMS inbox provider unavailable");
             int scanned = 0;
             int queued = 0;
             while (scanned < BATCH_SIZE && cursor.moveToNext()) {
                 scanned++;
                 long sentAt = cursor.getLong(4);
-                if (local.process(cursor.getLong(0), cursor.getLong(3), sentAt,
-                        arrival -> queueIncoming(context, cursor.getString(1), cursor.getString(2),
-                                sentAt, arrival, cursor.isNull(5) ? -1 : cursor.getInt(5)))) {
+                if (local.process(
+                        cursor.getLong(0),
+                        cursor.getLong(3),
+                        sentAt,
+                        arrival ->
+                                queueIncoming(
+                                        context,
+                                        cursor.getString(1),
+                                        cursor.getString(2),
+                                        sentAt,
+                                        arrival,
+                                        cursor.isNull(5) ? -1 : cursor.getInt(5)))) {
                     queued++;
                 }
             }
@@ -104,22 +143,44 @@ final class SMSInboxScanner {
 
     private static void finish(SMSInboxCatchUp scan, String source, int rows, int queued) {
         scan.finishPage(rows, BATCH_SIZE);
-        if (rows > 0) BridgeLog.info("sms_inbox_scan source=" + source + " rows=" + rows
-                + " recent=" + queued + " skipped=" + (rows - queued)
-                + " catch_up_complete=" + (rows < BATCH_SIZE));
+        if (rows > 0)
+            BridgeLog.info(
+                    "sms_inbox_scan source="
+                            + source
+                            + " rows="
+                            + rows
+                            + " recent="
+                            + queued
+                            + " skipped="
+                            + (rows - queued)
+                            + " catch_up_complete="
+                            + (rows < BATCH_SIZE));
     }
 
     private static boolean queueIncoming(
-            Context context, String sender, String content, long sentAt,
-            long receivedAt, int subscriptionID) throws Exception {
+            Context context,
+            String sender,
+            String content,
+            long sentAt,
+            long receivedAt,
+            int subscriptionID)
+            throws Exception {
         if (content == null) return false;
         content = SMSNotificationFallback.unpad(content);
         if (content.isEmpty()) return false;
         // The original carrier time still identifies the matching SMS broadcast.
         long timestamp = SMSDeliveryIdentity.providerTimestamp(sentAt, receivedAt);
         String deliveryID = SMSDeliveryIdentity.id(sender, content, timestamp);
-        StandaloneAgentGateway.get(context).sendSMSEvent(LocalSubscriptions.incoming(context, subscriptionID)
-                .event("native", deliveryID, sender, content, timestamp, receivedAt));
+        StandaloneAgentGateway.get(context)
+                .sendSMSEvent(
+                        LocalSubscriptions.incoming(context, subscriptionID)
+                                .event(
+                                        "native",
+                                        deliveryID,
+                                        sender,
+                                        content,
+                                        timestamp,
+                                        receivedAt));
         return true;
     }
 }

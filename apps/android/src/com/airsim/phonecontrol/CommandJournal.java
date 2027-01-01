@@ -13,18 +13,21 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
- * IDs of the commands that may run only once, one per line, synced to disk before they run.
- * Results live in memory: an ID found here without one was accepted by an earlier process.
+ * IDs of the commands that may run only once, one per line, synced to disk before they run. Results
+ * live in memory: an ID found here without one was accepted by an earlier process.
  */
 final class CommandJournal {
     static final int KEPT = 512;
     private final File file;
     private final Set<String> ids = new LinkedHashSet<>();
     private boolean loaded;
+
     /** The file is missing, damaged or half written: replace it instead of appending. */
     private boolean replace;
 
-    CommandJournal(File file) { this.file = file; }
+    CommandJournal(File file) {
+        this.file = file;
+    }
 
     synchronized boolean contains(String id) throws IOException {
         load();
@@ -57,7 +60,8 @@ final class CommandJournal {
         if (!file.exists()) {
             replace = true;
         } else {
-            String text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.ISO_8859_1);
+            String text =
+                    new String(Files.readAllBytes(file.toPath()), StandardCharsets.ISO_8859_1);
             replace = !text.endsWith("\n");
             for (String line : text.split("\n")) {
                 if (line.matches("[0-9a-f]{8}-[0-9a-f-]{27,36}")) ids.add(line);
@@ -70,14 +74,19 @@ final class CommandJournal {
     private void replaceFile(String text) throws IOException {
         File temporary = new File(file.getPath() + ".tmp");
         write(temporary, text, false);
-        Files.move(temporary.toPath(), file.toPath(),
-                StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        Files.move(
+                temporary.toPath(),
+                file.toPath(),
+                StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING);
         // Makes the rename survive a power cut. A killed process does not need it, so a
         // file system that cannot sync a directory must not block every command.
-        try (FileChannel directory = FileChannel.open(file.getAbsoluteFile().getParentFile().toPath(),
-                StandardOpenOption.READ)) {
+        try (FileChannel directory =
+                FileChannel.open(
+                        file.getAbsoluteFile().getParentFile().toPath(), StandardOpenOption.READ)) {
             directory.force(true);
-        } catch (IOException ignored) {}
+        } catch (IOException ignored) {
+        }
     }
 
     private static void write(File target, String text, boolean append) throws IOException {

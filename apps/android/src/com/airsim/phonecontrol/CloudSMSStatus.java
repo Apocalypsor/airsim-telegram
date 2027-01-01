@@ -3,10 +3,16 @@ package com.airsim.phonecontrol;
 import java.util.HashSet;
 import java.util.Set;
 
-/** One SMS transport lifetime. Only the serial uploader writes, the UI reads an immutable summary. */
+/**
+ * One SMS transport lifetime. Only the serial uploader writes, the UI reads an immutable summary.
+ */
 final class CloudSMSStatus {
     enum Result {
-        NONE, RETRYING, SENT, RECOVERED, REJECTED
+        NONE,
+        RETRYING,
+        SENT,
+        RECOVERED,
+        REJECTED
     }
 
     record Summary(Result result, int retrying) {
@@ -23,20 +29,26 @@ final class CloudSMSStatus {
         }
     }
 
-    interface Request { StandaloneRelayClient.Response post(String id) throws Exception; }
+    interface Request {
+        StandaloneRelayClient.Response post(String id) throws Exception;
+    }
 
     private final long epoch;
     private final Set<String> failures = new HashSet<>();
     private volatile Summary summary = Summary.EMPTY;
     private String attempting;
 
-    private CloudSMSStatus(long epoch) { this.epoch = epoch; }
+    private CloudSMSStatus(long epoch) {
+        this.epoch = epoch;
+    }
 
     static CloudSMSStatus forConnection(CloudSMSStatus previous, long epoch) {
         return previous != null && previous.epoch == epoch ? previous : new CloudSMSStatus(epoch);
     }
 
-    Summary summary() { return summary; }
+    Summary summary() {
+        return summary;
+    }
 
     CloudSMSUploader.Sender observe(Set<String> pending, Request request) {
         // Keep at most the store's pending set. Eviction is not a successful retry.

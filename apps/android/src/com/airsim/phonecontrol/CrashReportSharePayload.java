@@ -17,6 +17,7 @@ public final class CrashReportSharePayload {
         if (!recent.isBlank()) payload += "\n\n--- Recent sanitized debug log ---\n" + recent;
         payload = DebugRedactor.sanitize(payload);
         return payload.length() <= MAX_SHARE_CHARS
-                ? payload : payload.substring(0, MAX_SHARE_CHARS);
+                ? payload
+                : payload.substring(0, MAX_SHARE_CHARS);
     }
 }

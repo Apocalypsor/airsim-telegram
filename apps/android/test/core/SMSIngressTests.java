@@ -6,8 +6,10 @@ import android.os.Build;
 import android.os.Bundle;
 import android.telephony.SubscriptionInfo;
 import android.telephony.SubscriptionManager;
-import java.util.List;
+
 import org.json.JSONObject;
+
+import java.util.List;
 
 public final class SMSIngressTests {
     private static int checks;
@@ -23,14 +25,18 @@ public final class SMSIngressTests {
         manager.active = List.of(second, first);
         SubscriptionManager.slots.put(1, 0);
         SubscriptionManager.slots.put(42, 1);
-        SubscriptionManager.slots.put(Integer.MAX_VALUE, 0); // would resolve to the outgoing default
+        SubscriptionManager.slots.put(
+                Integer.MAX_VALUE, 0); // would resolve to the outgoing default
         SubscriptionManager.slots.put(0, 0);
         String official = "android.telephony.extra.SUBSCRIPTION_INDEX";
         String slot = "android.telephony.extra.SLOT_INDEX";
 
         check(SMSNotificationFallback.lineNumberKey("+123456").isEmpty(), "prefix is not a digit");
-        check(SMSNotificationFallback.lineNumberKey("123456789012345678901").isEmpty(), "oversize line");
-        check(SMSNotificationFallback.lineNumberKey("+1 (202) 555-0102").equals("+12025550102"),
+        check(
+                SMSNotificationFallback.lineNumberKey("123456789012345678901").isEmpty(),
+                "oversize line");
+        check(
+                SMSNotificationFallback.lineNumberKey("+1 (202) 555-0102").equals("+12025550102"),
                 "a full international number keeps its prefix");
         unknown(app, null);
         unknown(app, extras("subscription", 1, "sub_id", 42, "slot", 1));
@@ -46,22 +52,43 @@ public final class SMSIngressTests {
         unknown(app, extras("simNumber", "13800000002", "line1_number", "+12025550101"));
         unknown(app, extras("subscription", 1, "simNumber", "13800000002"));
         unknown(app, extras("slot", 0, "recipientNumber", "13800000002"));
-        check(LocalSubscriptions.incoming(app, -1).slot().isEmpty(), "missing provider subscription");
-        check(LocalSubscriptions.incoming(app, Integer.MAX_VALUE).slot().isEmpty(), "default provider subscription");
+        check(
+                LocalSubscriptions.incoming(app, -1).slot().isEmpty(),
+                "missing provider subscription");
+        check(
+                LocalSubscriptions.incoming(app, Integer.MAX_VALUE).slot().isEmpty(),
+                "default provider subscription");
 
-        var received = LocalSubscriptions.incoming(app, extras(official, 42L, "subId", " 42 ", slot, 1));
-        check(received.slot().equals("SIM 2") && received.subscriptionId() == 42, "nonconsecutive subscription IDs");
+        var received =
+                LocalSubscriptions.incoming(app, extras(official, 42L, "subId", " 42 ", slot, 1));
+        check(
+                received.slot().equals("SIM 2") && received.subscriptionId() == 42,
+                "nonconsecutive subscription IDs");
         JSONObject event = received.event("native", "d", "10086", "balance", 1, 2);
-        check(event.getString("sim_number").equals("+8613800000002")
-                && event.getInt("sim_sub_id") == 42 && event.getString("sim_slot").equals("SIM 2")
-                && event.getString("sender").equals("10086"), "sender and receiving line remain distinct");
-        check(LocalSubscriptions.incoming(app, 42).equals(received), "provider and broadcast agree");
-        check(LocalSubscriptions.incoming(app, extras("sim_slot", "1")).equals(received), "explicit OEM slot");
-        check(LocalSubscriptions.incoming(app, extras("subscription", -1, "subscriptionId", "42")).equals(received),
+        check(
+                event.getString("sim_number").equals("+8613800000002")
+                        && event.getInt("sim_sub_id") == 42
+                        && event.getString("sim_slot").equals("SIM 2")
+                        && event.getString("sender").equals("10086"),
+                "sender and receiving line remain distinct");
+        check(
+                LocalSubscriptions.incoming(app, 42).equals(received),
+                "provider and broadcast agree");
+        check(
+                LocalSubscriptions.incoming(app, extras("sim_slot", "1")).equals(received),
+                "explicit OEM slot");
+        check(
+                LocalSubscriptions.incoming(app, extras("subscription", -1, "subscriptionId", "42"))
+                        .equals(received),
                 "absent sentinel does not mask a valid field");
-        check(LocalSubscriptions.incoming(app, extras("line1Number", "13800000002")).equals(received),
+        check(
+                LocalSubscriptions.incoming(app, extras("line1Number", "13800000002"))
+                        .equals(received),
                 "unique verified local number");
-        check(LocalSubscriptions.incoming(app, extras("subscription_id", "1")).slot().equals("SIM 1"),
+        check(
+                LocalSubscriptions.incoming(app, extras("subscription_id", "1"))
+                        .slot()
+                        .equals("SIM 1"),
                 "numeric subscription is not a slot");
         second.number = "+12025550101";
         unknown(app, extras("line1Number", "+12025550101"));
@@ -71,27 +98,40 @@ public final class SMSIngressTests {
         manager.active = List.of(second);
         unknown(app, extras());
         unknown(app, extras("slotId", 0));
-        check(LocalSubscriptions.incoming(app, extras("slotId", "1")).equals(received), "SIM 2 alone stays SIM 2");
+        check(
+                LocalSubscriptions.incoming(app, extras("slotId", "1")).equals(received),
+                "SIM 2 alone stays SIM 2");
         SubscriptionManager.slots.put(42, 0);
         unknown(app, extras("subscription", 42)); // stale mapping after a SIM change
         SubscriptionManager.slots.clear();
         Build.VERSION.SDK_INT = 29;
-        check(LocalSubscriptions.incoming(app, 42).equals(received), "active info available without static slot map");
+        check(
+                LocalSubscriptions.incoming(app, 42).equals(received),
+                "active info available without static slot map");
         app.revoke(Manifest.permission.READ_PHONE_NUMBERS);
         int reads = manager.numberReadCount;
         Build.VERSION.SDK_INT = 35;
         var restricted = LocalSubscriptions.incoming(app, 42);
-        check(restricted.slot().equals("SIM 2") && restricted.number().isEmpty()
-                && manager.numberReadCount == reads, "phone number permission is optional");
+        check(
+                restricted.slot().equals("SIM 2")
+                        && restricted.number().isEmpty()
+                        && manager.numberReadCount == reads,
+                "phone number permission is optional");
         unknown(app, extras("sim_number", "13800000002"));
-        app.setSystemService(SubscriptionManager.class, new SubscriptionManager() {
-            @Override public List<SubscriptionInfo> getActiveSubscriptionInfoList() {
-                throw new SecurityException("not allowed");
-            }
-        });
+        app.setSystemService(
+                SubscriptionManager.class,
+                new SubscriptionManager() {
+                    @Override
+                    public List<SubscriptionInfo> getActiveSubscriptionInfoList() {
+                        throw new SecurityException("not allowed");
+                    }
+                });
         SubscriptionManager.slotLookupDenied = true;
-        check(LocalSubscriptions.incoming(app, 42).slot().isEmpty(), "no permissions means no inferred slot");
-        check(LocalSubscriptions.incoming(app, extras("slot", 1)).slot().equals("SIM 2"),
+        check(
+                LocalSubscriptions.incoming(app, 42).slot().isEmpty(),
+                "no permissions means no inferred slot");
+        check(
+                LocalSubscriptions.incoming(app, extras("slot", 1)).slot().equals("SIM 2"),
                 "explicit slot remains usable when subscription access is denied");
         System.out.println("Incoming SMS SIM resolution tests passed: " + checks + " checks");
     }
@@ -113,8 +153,11 @@ public final class SMSIngressTests {
     private static void unknown(Context context, Bundle extras) throws Exception {
         var result = LocalSubscriptions.incoming(context, extras);
         JSONObject event = result.event("native", "d", "10010", "test", 1, 2);
-        check(result.subscriptionId() == -1 && event.getString("sim_slot").isEmpty()
-                && event.getString("sim_number").isEmpty() && !event.has("sim_sub_id"),
+        check(
+                result.subscriptionId() == -1
+                        && event.getString("sim_slot").isEmpty()
+                        && event.getString("sim_number").isEmpty()
+                        && !event.has("sim_sub_id"),
                 "conflicting/unverified data must stay unattributed at check " + (checks + 1));
     }
 
