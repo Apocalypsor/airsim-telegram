@@ -1,0 +1,11 @@
+services:
+  airsim-telegram:
+    image: ghcr.io/apocalypsor/airsim-telegram:latest
+    container_name: airsim-telegram
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data:/data
+    # 只监听本机，由反向代理或 Cloudflare Tunnel 提供 https
+    ports:
+      - 127.0.0.1:8787:8787

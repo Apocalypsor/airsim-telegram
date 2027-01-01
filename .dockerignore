@@ -1,0 +1,15 @@
+*
+!package.json
+!bun.lock
+!tsconfig.base.json
+!tsconfig.json
+!LICENSE
+!NOTICE
+!THIRD_PARTY_NOTICES.md
+!apps
+!tests/e2e/package.json
+**/node_modules
+**/dist
+**/*.test.ts
+**/*.test.tsx
+apps/server/src/testing
