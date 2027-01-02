@@ -36,11 +36,7 @@
 
 ```mermaid
 flowchart LR
-  SIM[运营商] <--> A[家里的安卓手机]
-  A <--> S[你的服务端]
-  S <--> T[Telegram]
-  T <--> P[你的 iPhone]
-  P <-->|小程序| S
+  SIM[运营商] <--> A[安卓手机] <--> S[你的服务端] <--> T[Telegram]
 ```
 
 安卓端负责真正的电话和短信，服务端负责转发，iPhone 上只有 Telegram。设计细节见 [规划](docs/plan.md)。
