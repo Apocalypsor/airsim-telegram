@@ -71,6 +71,8 @@
 
 用 Conventional Commits，如 `feat(server): …`、`fix(android): …`。不提交密钥、APK、数据库、录音或真实号码；测试号码用 `555` 号段或明显的假号码。
 
+发版只推送一个改版本号的提交 `chore: release vX.Y.Z`，要改的文件见 [README](README.md)。不手动打标签，CI 全部通过后会自己打。次版本号和修订号都不能超过 99，安卓的内部版本号由它们算出来。
+
 ## 许可证
 
 安卓源码和手机协议来自 [AirSIM](https://github.com/kai-wu-cortex/AirSIM)，整个仓库沿用 PolyForm Noncommercial 1.0.0。保留 `LICENSE`、`NOTICE` 和 `THIRD_PARTY_NOTICES.md`，不要暗示这是 AirSIM 官方版本。

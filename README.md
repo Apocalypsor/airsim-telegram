@@ -52,7 +52,9 @@ bun run e2e              # 自动启动一个临时安卓模拟器
 - [协议](docs/protocol.md)：手机、服务端、小程序之间的接口
 - [AGENTS.md](AGENTS.md)：代码约定
 
-推送到 `main` 会跑代码检查和单元测试，通过后更新 `latest` 镜像。推送 `v0.1.0` 这样的标签会再跑安卓和端到端测试，通过后发布带版本号的镜像和签名 APK。
+每次推送到 `main` 只跑一个 CI：代码检查和单元测试，改到安卓代码再加安卓测试，通过后更新 `latest` 镜像。
+
+发版时改 `package.json`、`apps/android/AndroidManifest.xml` 和 `apps/android/README.md` 里的版本号，推送到 `main`。CI 发现这个版本还没发布，会再跑端到端测试，通过后发布带版本号的镜像和签名 APK，并打上标签。
 
 ## 许可证
 
