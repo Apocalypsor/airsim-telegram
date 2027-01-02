@@ -88,7 +88,7 @@ chmod 600 .env && sudo chown 1000:1000 data
 
 ## 开发
 
-需要 [Bun](https://bun.sh) 1.4.5。安卓端和端到端测试还需要 Android SDK 35 和 JDK 21 以上。
+需要 [Bun](https://bun.sh) 1.4.5。安卓端和端到端测试还需要 Android SDK 37.2 和 JDK 21 以上。
 
 ```sh
 bun install
@@ -104,6 +104,7 @@ bun run e2e              # 自动启动一个临时安卓模拟器
 ## 致谢
 
 - [AirSIM](https://github.com/kai-wu-cortex/AirSIM)：安卓端基于它修改，本项目不是它的官方版本。
+- [Backdrop](https://github.com/Kyant0/AndroidLiquidGlass)：安卓端的液态玻璃效果。
 - [Icons8](https://icons8.com)：应用图标。
 
 ## 许可证

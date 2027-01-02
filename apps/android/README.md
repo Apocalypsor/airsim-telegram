@@ -9,7 +9,7 @@
 1. **安装 APK。** 从仓库的 Releases 下载 `telesim-v*.apk`，这是用固定签名打包的，以后可以直接覆盖升级。包名是 `moe.dov.telesim`，可以和原版 AirSIM 同时安装，但不要让两个 App 同时管理电话，原版要先停用。
 
    ```sh
-   adb install -r telesim-v0.6.1.apk
+   adb install -r telesim-v0.7.0.apk
    ```
 
 2. **启动 Shizuku。** 通话声音需要 [Shizuku](https://shizuku.rikka.app/zh-hans/download/) 或 KernelSU Root。启动 Shizuku 后，在本 App 里授权。没有 Root 的手机重启后要重新启动 Shizuku。HyperOS 3 上的 Shizuku 13.6.0 会让音频桥反复退出，请用 13.5.4。
@@ -28,19 +28,19 @@ App 每 15 分钟检查一次，后台服务被系统关掉就自动重新启动
 
 1. 首页的“音频桥”应显示“运行中”，“权限通道”应显示已连接。
 2. 打一通测试电话，双方轮流说话，确认两边都能听到。
-3. 听不到时，在“调试”页点有问题的节点查看原因，或点右上角的分享按钮导出流程与日志。
+3. 听不到时，在首页打开“通话诊断”，点有问题的一站查看原因，或点右上角的分享按钮导出诊断。
 
 音频桥没有运行时，App 会拒绝从 Telegram 接听，电话继续响铃，不会接起来没有声音。
 
 ## 构建和测试
 
-需要 JDK 21 或更新版本、Android SDK Platform 35、Build Tools 35.0.0、Python 3、`zip` 和 `unzip`。macOS 和 Linux 都可以。
+需要 JDK 21 或更新版本、Android SDK Platform 37.2、Build Tools 37.0.0 和 Python 3。macOS 和 Linux 都可以。
 
 ```sh
 export JAVA_HOME=/path/to/jdk
 export ANDROID_SDK_ROOT=/path/to/android-sdk   # 也可以用 ANDROID_HOME
 
-./apps/android/format.sh            # 格式化 Java 代码
+./apps/android/format.sh            # 格式化 Java 和 Kotlin
 ./apps/android/build.sh             # 输出 apps/android/build/apk/telesim-debug.apk
 ./apps/android/test.sh              # 先构建，再跑全部单元测试
 ./apps/android/test.sh relay core   # 只跑这两个套件
@@ -50,16 +50,14 @@ export ANDROID_SDK_ROOT=/path/to/android-sdk   # 也可以用 ANDROID_HOME
 
 debug 版信任手机里用户安装的 CA 证书，方便连测试服务器；release 版只信任系统证书。两种版本都只用 HTTPS 连接服务器。
 
-构建 release 版要设置签名，输出 `telesim-release.apk`：
+构建 release 版要设置签名，输出 `telesim-release.apk`。版本号取自根目录的 `package.json`。
 
-| 环境变量                            | 内容                           |
-| ----------------------------------- | ------------------------------ |
-| `TELESIM_ANDROID_BUILD_VARIANT`     | `release`                      |
-| `TELESIM_ANDROID_KEYSTORE`          | keystore 的绝对路径            |
-| `TELESIM_ANDROID_KEY_ALIAS`         | 密钥别名                       |
-| `TELESIM_ANDROID_KEYSTORE_PASSWORD` | keystore 密码                  |
-| `TELESIM_ANDROID_KEY_PASSWORD`      | 密钥密码                       |
-| `TELESIM_VERSION_NAME`              | 可选，版本名，如 `0.2.0`       |
-| `TELESIM_VERSION_CODE`              | 可选，版本号，每次发布都要增大 |
+| 环境变量                            | 内容                |
+| ----------------------------------- | ------------------- |
+| `TELESIM_ANDROID_BUILD_VARIANT`     | `release`           |
+| `TELESIM_ANDROID_KEYSTORE`          | keystore 的绝对路径 |
+| `TELESIM_ANDROID_KEY_ALIAS`         | 密钥别名            |
+| `TELESIM_ANDROID_KEYSTORE_PASSWORD` | keystore 密码       |
+| `TELESIM_ANDROID_KEY_PASSWORD`      | 密钥密码            |
 
 覆盖安装必须用同一个签名。keystore 和密码不要提交到仓库。

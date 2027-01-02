@@ -74,8 +74,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+          cache: gradle
       - uses: android-actions/setup-android@v4
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: sdkmanager 'platforms;android-37.2' 'build-tools;37.0.0'
       - run: ./apps/android/format.sh --check
       # Builds the debug APK first.
       - run: ./apps/android/test.sh
@@ -213,8 +214,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+          cache: gradle
       - uses: android-actions/setup-android@v4
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: sdkmanager 'platforms;android-37.2' 'build-tools;37.0.0'
       - name: Build
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -224,9 +226,6 @@ jobs:
           TELESIM_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           TELESIM_ANDROID_BUILD_VARIANT: release
         run: |
-          # Android refuses an update whose code is not higher, so it follows the version: 0.6.2 is 602.
-          IFS=. read -r major minor patch <<< "$VERSION"
-          export TELESIM_VERSION_NAME="$VERSION" TELESIM_VERSION_CODE=$((major * 10000 + minor * 100 + patch))
           umask 077
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$TELESIM_ANDROID_KEYSTORE"
           ./apps/android/build.sh
