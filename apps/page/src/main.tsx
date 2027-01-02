@@ -11,6 +11,9 @@ import { RouterProvider } from "@tanstack/react-router";
 import { createRoot } from "react-dom/client";
 import "@page/styles/app.css";
 
+/** Clear of Telegram's own buttons, which float over a full-screen page. */
+const TOAST_OFFSET = { top: "calc(var(--safe-top) + 1rem)" };
+
 const App = () => {
   if (!telegram.loaded)
     return (
@@ -34,7 +37,12 @@ const App = () => {
       <AuthGate>
         <RouterProvider router={router} />
       </AuthGate>
-      <Toaster position="top-center" duration={2500} />
+      <Toaster
+        position="top-center"
+        duration={2500}
+        offset={TOAST_OFFSET}
+        mobileOffset={TOAST_OFFSET}
+      />
     </QueryClientProvider>
   );
 };

@@ -30,7 +30,7 @@ export const PairingSheet = ({ open, phones, onClose }: PairingSheetProps) => (
   <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
     <SheetContent
       side="bottom"
-      className="mx-auto max-h-[92%] max-w-md gap-0 overflow-y-auto rounded-t-3xl pb-safe-bottom"
+      className="mx-auto max-h-[min(92%,calc(100%-var(--safe-top)))] max-w-md gap-0 overflow-y-auto rounded-t-3xl pb-safe-bottom"
     >
       <SheetHeader className="p-5 pb-0">
         <SheetTitle>绑定手机</SheetTitle>

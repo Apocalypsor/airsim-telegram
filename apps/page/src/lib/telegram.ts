@@ -15,6 +15,8 @@ export const telegram = {
 
   start() {
     app?.expand();
+    // Older versions of Telegram throw, and stay with what `expand` does.
+    if (app?.isVersionAtLeast("8.0")) app.requestFullscreen();
     app?.setHeaderColor("bg_color");
     app?.setBackgroundColor("bg_color");
     app?.setBottomBarColor("bg_color");
