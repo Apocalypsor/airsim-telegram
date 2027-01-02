@@ -10,7 +10,9 @@ plugins {
 
 // The repository has one version. Android refuses an update whose code is not higher, so the code
 // follows the name: 0.6.2 is 602.
-val version = (JsonSlurper().parse(file("../../package.json")) as Map<*, *>)["version"] as String
+// Read through a provider, so that the configuration cache notices a new version.
+val packageJson = providers.fileContents(layout.projectDirectory.file("../../package.json")).asText
+val version = (JsonSlurper().parseText(packageJson.get()) as Map<*, *>)["version"] as String
 
 val (major, minor, patch) = version.split(".").map(String::toInt)
 
