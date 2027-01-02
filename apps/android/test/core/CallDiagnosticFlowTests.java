@@ -5,7 +5,7 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 
 public final class CallDiagnosticFlowTests {
-    static final String CLOUD = "云端";
+    static final String CLOUD = CallDiagnosticFlow.TELEGRAM;
     static int checks;
 
     static void check(boolean value, String message) {

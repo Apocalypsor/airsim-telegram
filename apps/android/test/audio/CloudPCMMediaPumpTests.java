@@ -38,7 +38,8 @@ public final class CloudPCMMediaPumpTests {
                         workers);
         var up = new java.util.concurrent.atomic.AtomicLong();
         var down = new java.util.concurrent.atomic.AtomicLong();
-        var telemetry = PCMRelayTelemetry.begin("cloud-test", up, down, "云端");
+        var telemetry =
+                PCMRelayTelemetry.begin("cloud-test", up, down, CallDiagnosticFlow.TELEGRAM);
         pump.observe(telemetry, down, up);
         PCMRelayTelemetry.ready(telemetry);
         try {

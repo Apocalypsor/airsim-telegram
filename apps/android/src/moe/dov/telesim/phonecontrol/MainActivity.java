@@ -22,7 +22,6 @@ import android.os.PowerManager;
 import android.provider.Settings;
 import android.telecom.TelecomManager;
 import android.text.InputType;
-import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -31,7 +30,6 @@ import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -60,7 +58,7 @@ public final class MainActivity extends Activity {
     private static final java.util.concurrent.ExecutorService SMS_SCAN_WORKER =
             Executors.newSingleThreadExecutor();
 
-    private int BG, SURFACE, BORDER, PRIMARY, TEXT, MUTED, WARNING, DANGER;
+    private int BG, SURFACE, RAISED, BORDER, PRIMARY, TEXT, MUTED, WARNING, DANGER;
 
     private enum Page {
         STATUS,
@@ -83,18 +81,18 @@ public final class MainActivity extends Activity {
     private LinearLayout bottomBar;
     private final List<TextView> navigationItems = new ArrayList<>();
     private Page currentPage = Page.STATUS;
-    private HealthTile pcmHealthTile;
-    private HealthTile privilegeHealthTile;
-    private TextView audioCompatibilityTitle;
-    private TextView audioCompatibilityDetails;
-    private final TextView[] flowHeadings = new TextView[9];
-    private TextView flowEvidence, flowCurrent, flowPrevious, flowRefresh;
-    private LinearLayout flowGrid;
-    private boolean showPreviousFlow;
-    private int selectedFlowNode = -1;
-    private long renderedFlowSequence = -1;
+    private StandaloneDashboard dashboard;
+    private PhoneSettings phoneSettings;
 
-    private LiveStatusPoller pcmStatusPoller;
+    /** The open settings form, or null on the index. */
+    private PhoneSettings.Group settingsGroup;
+
+    private CallFlowPanel callFlow;
+
+    /** Whether the diagnostics page shows its tools and log instead of the call. */
+    private boolean debugTools;
+
+    private LiveStatusPoller statusPoller;
     private boolean resumed;
 
     private EditText number;
@@ -103,8 +101,6 @@ public final class MainActivity extends Activity {
     private final java.util.Map<Integer, PrivilegeChannelPreference.Channel> privilegeChannelIDs =
             new java.util.LinkedHashMap<>();
     private boolean updatingPrivilegeChannel;
-    private TextView linkTitle, linkDetail, bindButton;
-    private ImageView linkIcon;
 
     /** Non-null while the bind page is open; the fields exist only while its form is shown. */
     private LinearLayout bindPage;
@@ -118,7 +114,6 @@ public final class MainActivity extends Activity {
     private String lastRenderedDebugFilter;
     private String activeDebugFilter = "全部";
     private boolean realtimeLogging = true;
-    private TextView cloudSMSStatus;
     private boolean crashPromptShown;
     private ShizukuStartupPolicy shizukuStartupPolicy;
     private boolean startupSetupPending;
@@ -135,10 +130,19 @@ public final class MainActivity extends Activity {
             new Runnable() {
                 @Override
                 public void run() {
-                    if (currentPage == Page.DEBUG && realtimeLogging) {
+                    if (resumed && debugRows != null && realtimeLogging) {
                         refreshDebugLog();
                         handler.postDelayed(this, 2_000);
                     }
+                }
+            };
+    private final Runnable flowTick =
+            new Runnable() {
+                @Override
+                public void run() {
+                    if (!resumed || callFlow == null) return;
+                    callFlow.render();
+                    handler.postDelayed(this, 1_000);
                 }
             };
 
@@ -147,29 +151,24 @@ public final class MainActivity extends Activity {
         LocalPhoneUI.theme(this);
         BG = LocalPhoneUI.bg(this);
         SURFACE = LocalPhoneUI.surface(this);
+        RAISED = LocalPhoneUI.raised(this);
         BORDER = LocalPhoneUI.outline(this);
         PRIMARY = LocalPhoneUI.accent(this);
         TEXT = LocalPhoneUI.textColor(this);
         MUTED = LocalPhoneUI.muted(this);
-        WARNING = LocalPhoneUI.dark(this) ? 0xffffd28a : 0xff795900;
+        WARNING = LocalPhoneUI.warning(this);
         DANGER = LocalPhoneUI.error(this);
         super.onCreate(state);
         shizukuStartupPolicy =
                 new ShizukuStartupPolicy(
                         state != null && state.getBoolean(SHIZUKU_STARTUP_CHECKED, false));
-        pcmStatusPoller =
+        statusPoller =
                 new LiveStatusPoller(
                         () -> {
-                            ShizukuBridgeManager bridge = ShizukuBridgeManager.get(this);
-                            bridge.refreshBridgeStatus();
-                            renderAudioCompatibility();
-                            refreshPrivilegeTile();
-                            renderLinkStatus();
-                            refreshCloudSMSStatus();
-                            if (currentPage == Page.SETTINGS) refreshShizukuStatus();
-                            return bridge.bridgeRunning();
+                            ShizukuBridgeManager.get(this).refreshBridgeStatus();
+                            refreshOverview();
+                            refreshShizukuStatus();
                         },
-                        this::renderPCMStatus,
                         new LiveStatusPoller.Scheduler() {
                             @Override
                             public void postDelayed(Runnable task, long delayMillis) {
@@ -185,13 +184,14 @@ public final class MainActivity extends Activity {
         configureWindow();
         setContentView(buildShell());
         if (state != null) localDialDraft = state.getString("local_dial_draft", "");
-        showPage(Page.STATUS);
+        Page page = Page.STATUS;
         if (state != null) {
-            try {
-                showPage(Page.valueOf(state.getString("local_page", "STATUS")));
-            } catch (IllegalArgumentException ignored) {
-            }
+            page = Page.valueOf(state.getString("local_page"));
+            debugTools = state.getBoolean("debug_tools");
+            String group = state.getString("settings_group");
+            if (group != null) settingsGroup = PhoneSettings.Group.valueOf(group);
         }
+        showPage(page);
         if (state != null && state.containsKey("bind_server")) {
             openBindPage(
                     state.getBoolean("bind_form"),
@@ -236,11 +236,9 @@ public final class MainActivity extends Activity {
         if (requestCode == OPTIONAL_SMS_REQUEST) {
             startSMSInboxBaselineIfAuthorized();
             continueStartupSetup();
-            if (currentPage == Page.SETTINGS) showPage(Page.SETTINGS);
+            reloadSettings();
         }
-        if (requestCode == CALL_ACCOUNT_PERMISSION_REQUEST && currentPage == Page.SETTINGS) {
-            showPage(Page.SETTINGS);
-        }
+        if (requestCode == CALL_ACCOUNT_PERMISSION_REQUEST) reloadSettings();
     }
 
     private void requestOptionalSMSPermission() {
@@ -300,7 +298,7 @@ public final class MainActivity extends Activity {
                 view.setPadding(
                         bars.left, bars.top, bars.right, ime.bottom > bars.bottom ? ime.bottom : 0);
                 bottomBar.setPadding(
-                        dp(4), dp(8), dp(4), dp(8) + (ime.bottom > bars.bottom ? 0 : bars.bottom));
+                        dp(4), dp(8), dp(4), dp(6) + (ime.bottom > bars.bottom ? 0 : bars.bottom));
                 View focused = getCurrentFocus();
                 if (focused instanceof EditText && ime.bottom > 0)
                     focused.post(() ->
@@ -327,7 +325,7 @@ public final class MainActivity extends Activity {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER);
         bar.setPadding(dp(10), dp(6), dp(10), dp(8));
-        bar.setBackgroundColor(SURFACE);
+        bar.setBackgroundColor(LocalPhoneUI.navigation(this));
         navigationItems.clear();
         bar.addView(
                 navigationItem("状态", android.R.drawable.presence_online, Page.STATUS), weighted());
@@ -350,12 +348,16 @@ public final class MainActivity extends Activity {
         item.setCompoundDrawablesWithIntrinsicBounds(0, icon, 0, 0);
         item.setCompoundDrawableTintList(ColorStateList.valueOf(MUTED));
         item.setCompoundDrawablePadding(dp(3));
-        item.setPadding(dp(4), dp(4), dp(4), dp(4));
-        item.setMinHeight(dp(64));
+        item.setPadding(dp(2), 0, dp(2), 0);
+        item.setMinHeight(dp(54));
         item.setFocusable(true);
         item.setBackground(LocalPhoneUI.ripple(this, Color.TRANSPARENT, 20));
         item.setContentDescription(title);
-        item.setOnClickListener(ignored -> showPage(page));
+        item.setOnClickListener(ignored -> {
+            settingsGroup = null;
+            debugTools = false;
+            showPage(page);
+        });
         item.setTag(page);
         navigationItems.add(item);
         return item;
@@ -369,17 +371,18 @@ public final class MainActivity extends Activity {
             localPhonePanel.close();
             localPhonePanel = null;
         }
-        if (pcmStatusPoller != null) pcmStatusPoller.stop();
-        linkTitle = linkDetail = bindButton = null;
-        linkIcon = null;
-        pcmHealthTile = null;
-        privilegeHealthTile = null;
-        cloudSMSStatus = null;
+        if (statusPoller != null) statusPoller.stop();
+        if (callFlow != null) callFlow.close();
+        callFlow = null;
+        dashboard = null;
+        phoneSettings = null;
+        debugRows = null;
         shizukuStatus = null;
         privilegeChannelGroup = null;
-        audioCompatibilityTitle = null;
-        audioCompatibilityDetails = null;
+        if (page != Page.SETTINGS) settingsGroup = null;
+        if (page != Page.DEBUG) debugTools = false;
         currentPage = page;
+        handler.removeCallbacks(flowTick);
         handler.removeCallbacks(debugRefresh);
         bottomBar.setVisibility(View.VISIBLE);
         contentHost.removeAllViews();
@@ -409,9 +412,12 @@ public final class MainActivity extends Activity {
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         updateNavigation();
         if (localPhonePanel != null && resumed) localPhonePanel.resume();
-        if (page == Page.DEBUG && realtimeLogging) handler.post(debugRefresh);
-        if ((page == Page.STATUS || page == Page.SETTINGS) && resumed) {
-            pcmStatusPoller.start();
+        // Otherwise onResume starts them, and a second start would double the refreshes.
+        if (!resumed) return;
+        handler.post(flowTick);
+        handler.post(debugRefresh);
+        if (page == Page.STATUS || page == Page.SETTINGS) {
+            statusPoller.start();
             if (startupSetupPending) scheduleStartupSetup();
         }
     }
@@ -436,77 +442,77 @@ public final class MainActivity extends Activity {
     }
 
     private View statusPage() {
-        LinearLayout root = pageRoot();
-        root.addView(pageTitle("TeleSIM", "运行中"));
+        dashboard = new StandaloneDashboard(this, latestActivity(), this::openStatusLink);
+        refreshOverview();
+        CallDiagnostics.load(
+                this,
+                () -> {
+                    if (!isDestroyed()) refreshOverview();
+                });
+        return scroll(dashboard.body);
+    }
 
-        LinearLayout hero = card(SURFACE);
-        hero.setOrientation(LinearLayout.HORIZONTAL);
-        hero.setGravity(Gravity.CENTER_VERTICAL);
-        hero.setPadding(dp(18), dp(20), dp(18), dp(20));
-        linkIcon = icon(android.R.drawable.ic_menu_send, PRIMARY, 54);
-        linkIcon.setPadding(dp(14), dp(14), dp(14), dp(14));
-        hero.addView(linkIcon, new LinearLayout.LayoutParams(dp(58), dp(58)));
-        LinearLayout heroCopy = column(dp(14));
-        linkTitle = label("", 25, PRIMARY, Gravity.START);
-        linkTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        heroCopy.addView(linkTitle);
-        linkDetail = label("", 14, MUTED, Gravity.START);
-        heroCopy.addView(linkDetail);
-        cloudSMSStatus = label("", 13, MUTED, Gravity.START);
-        heroCopy.addView(cloudSMSStatus, matchWithTop(5));
-        hero.addView(heroCopy, weighted());
-        hero.setClickable(true);
-        hero.setOnClickListener(ignored -> {
-            if (StandaloneAgentService.linkStatus(this).phase() == TelegramLinkStatus.Phase.UNBOUND)
-                openBindPage(false, "", "");
-            else showFeatureDetails(Feature.LINK);
-        });
-        root.addView(hero, matchWithTop(16));
+    private void openStatusLink(StandaloneDashboard.Link link) {
+        switch (link) {
+            case BIND -> {
+                // A phone that is still registered gets here when its binding was revoked.
+                JSONObject registration = new StandaloneAgentStore(this).registration();
+                openBindPage(
+                        true, registration == null ? "" : registration.optString("relay_url"), "");
+            }
+            case TELEGRAM -> showFeatureDetails(Feature.LINK);
+            case CALL -> {
+                if (dialerRoleHeld() && granted(Manifest.permission.CALL_PHONE))
+                    showPage(Page.CALLS);
+                else openSettings(PhoneSettings.Group.ROLES);
+            }
+            case SMS -> showPage(Page.MESSAGES);
+            case AUDIO -> showFeatureDetails(Feature.PCM);
+            case PRIVILEGE -> showFeatureDetails(Feature.SHIZUKU);
+            case FLOW -> showPage(Page.DEBUG);
+            case BACKGROUND -> openSettings(PhoneSettings.Group.BACKGROUND);
+            case LOGS -> openDebugTools(true);
+        }
+    }
 
-        LinearLayout health = row();
-        pcmHealthTile =
-                healthTile(
-                        "PCM 音频桥",
-                        pcmBridgeRunning() ? "进程运行" : "待启动",
-                        android.R.drawable.ic_media_play,
-                        pcmBridgeRunning());
-        pcmHealthTile.view.setOnClickListener(ignored -> showFeatureDetails(Feature.PCM));
-        health.addView(pcmHealthTile.view, weightedWithEnd(5));
-        privilegeHealthTile =
-                healthTile(
-                        "权限通道",
-                        privilegeReady()
-                                ? ShizukuBridgeManager.get(this).activePrivilegeLabel() + " 已连接"
-                                : "待连接",
-                        android.R.drawable.ic_lock_idle_lock,
-                        privilegeReady());
-        privilegeHealthTile.view.setOnClickListener(ignored -> showFeatureDetails(Feature.SHIZUKU));
-        health.addView(privilegeHealthTile.view, weightedWithStart(5));
-        root.addView(health, matchWithTop(12));
+    private void refreshOverview() {
+        if (dashboard == null && phoneSettings == null) return;
+        TelegramLinkStatus telegram = StandaloneAgentService.linkStatus(this);
+        String privilege =
+                privilegeReady() ? ShizukuBridgeManager.get(this).activePrivilegeLabel() : "";
+        if (phoneSettings != null) phoneSettings.bind(telegram, privilege);
+        if (dashboard == null) return;
+        dashboard.bind(
+                new StandaloneDashboard.State(
+                        telegram,
+                        StandaloneAgentService.smsSummary(),
+                        privilege,
+                        pcmBridgeRunning(),
+                        backgroundAllowed(),
+                        dialerRoleHeld(),
+                        granted(Manifest.permission.CALL_PHONE),
+                        granted(Manifest.permission.RECEIVE_SMS),
+                        granted(Manifest.permission.SEND_SMS),
+                        CallFlowPresentation.latest(CallDiagnostics.snapshots())));
+    }
 
-        root.addView(audioCompatibilityCard(), matchWithTop(12));
+    private boolean granted(String permission) {
+        return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+    }
 
-        bindButton = primaryButton("");
-        bindButton.setOnClickListener(ignored -> openBindPage(false, "", ""));
-        root.addView(bindButton, matchWithTop(14));
-        renderLinkStatus();
-        refreshCloudSMSStatus();
+    private void openSettings(PhoneSettings.Group group) {
+        settingsGroup = group;
+        showPage(Page.SETTINGS);
+    }
 
-        root.addView(sectionTitle("最近活动"), matchWithTop(22));
-        LinearLayout recent = card(SURFACE);
-        recent.setPadding(dp(16), dp(14), dp(16), dp(14));
-        recent.setOrientation(LinearLayout.HORIZONTAL);
-        recent.setGravity(Gravity.CENTER_VERTICAL);
-        View dot = new View(this);
-        dot.setBackground(rounded(PRIMARY, 7, Color.TRANSPARENT, 0));
-        recent.addView(dot, new LinearLayout.LayoutParams(dp(10), dp(10)));
-        TextView activity = label(latestActivity(), 14, TEXT, Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams activityParams = weighted();
-        activityParams.leftMargin = dp(12);
-        recent.addView(activity, activityParams);
-        recent.setOnClickListener(ignored -> showPage(Page.DEBUG));
-        root.addView(recent, matchWithTop(10));
-        return scroll(root);
+    /** Shows what the system changed, unless the bind page is open on top of the settings. */
+    private void reloadSettings() {
+        if (currentPage == Page.SETTINGS && bindPage == null) showPage(Page.SETTINGS);
+    }
+
+    private void openDebugTools(boolean visible) {
+        debugTools = visible;
+        showPage(Page.DEBUG);
     }
 
     private View callsPage() {
@@ -523,11 +529,15 @@ public final class MainActivity extends Activity {
     }
 
     private View debugPage() {
-        LinearLayout root = pageRoot();
-        root.addView(pageTitle("Debug 诊断", null));
-        root.addView(smsAssistCard(), matchWithTop(14));
+        if (!debugTools) {
+            callFlow = new CallFlowPanel(this, this::exportDebugLog, () -> openDebugTools(true));
+            return scroll(callFlow.body);
+        }
+        LinearLayout root = PhoneComponents.page(this, 16);
+        root.addView(PhoneComponents.header(this, "调试工具与日志", () -> openDebugTools(false)));
+        root.addView(smsAssistCard(), matchWithTop(4));
         if (CrashReportStore.hasReport(getFilesDir())) {
-            LinearLayout crashCard = card(Color.rgb(57, 31, 36));
+            LinearLayout crashCard = card(LocalPhoneUI.errorSurface(this));
             crashCard.setOrientation(LinearLayout.VERTICAL);
             crashCard.setPadding(dp(16), dp(15), dp(16), dp(15));
             TextView title = label("检测到上次闪退", 16, DANGER, Gravity.START);
@@ -630,10 +640,38 @@ public final class MainActivity extends Activity {
     }
 
     private View settingsPage() {
-        LinearLayout root = pageRoot();
-        root.addView(pageTitle("设置", null));
+        if (settingsGroup == null) {
+            phoneSettings =
+                    new PhoneSettings(
+                            this,
+                            new PhoneSettings.State(
+                                    dialerRoleHeld(),
+                                    DefaultSMSRole.held(this),
+                                    granted(Manifest.permission.READ_SMS),
+                                    backgroundAllowed(),
+                                    DefaultCallAccount.selectedLabel(this)),
+                            this::openSettings,
+                            () -> openBindPage(false, "", ""));
+            refreshOverview();
+            return scroll(phoneSettings.body);
+        }
+        LinearLayout root = PhoneComponents.page(this, 16);
+        root.addView(PhoneComponents.header(this, settingsGroup.title, () -> openSettings(null)));
+        switch (settingsGroup) {
+            case ACCOUNT -> addAccountSettings(root);
+            case SIM -> addSIMSettings(root);
+            case ROLES -> addRoleSettings(root);
+            case SMS -> addSMSSettings(root);
+            case BACKGROUND -> addBackgroundSettings(root);
+            case BRIDGE -> addBridgeSettings(root);
+            case AUDIO -> addAudioSettings(root);
+            case DIAGNOSTICS -> addDiagnosticSettings(root);
+            case ABOUT -> addAboutSettings(root);
+        }
+        return scroll(root);
+    }
 
-        root.addView(sectionTitle("本机电话与短信"), matchWithTop(18));
+    private void addRoleSettings(LinearLayout root) {
         LinearLayout nativeCard = card(SURFACE);
         nativeCard.setOrientation(LinearLayout.VERTICAL);
         nativeCard.setPadding(dp(16), dp(16), dp(16), dp(16));
@@ -648,9 +686,10 @@ public final class MainActivity extends Activity {
         TextView licenses = secondaryButton("彩信组件开源许可");
         licenses.setOnClickListener(ignored -> showMMSLicense());
         nativeCard.addView(licenses, matchWithTop(8));
-        root.addView(nativeCard, matchWithTop(10));
+        root.addView(nativeCard, matchWithTop(4));
+    }
 
-        root.addView(sectionTitle("默认通话卡"), matchWithTop(22));
+    private void addAccountSettings(LinearLayout root) {
         LinearLayout callAccountCard = card(SURFACE);
         callAccountCard.setOrientation(LinearLayout.VERTICAL);
         callAccountCard.setPadding(dp(16), dp(16), dp(16), dp(16));
@@ -686,33 +725,32 @@ public final class MainActivity extends Activity {
                             CALL_ACCOUNT_PERMISSION_REQUEST));
             callAccountCard.addView(grantAccountPermission, matchWithTop(10));
         }
-        root.addView(callAccountCard, matchWithTop(10));
+        root.addView(callAccountCard, matchWithTop(4));
+    }
 
-        if (!accounts.accounts().isEmpty()) {
-            root.addView(sectionTitle("SIM 卡名称和号码"), matchWithTop(22));
-            LinearLayout simCard = card(SURFACE);
-            simCard.setOrientation(LinearLayout.VERTICAL);
-            simCard.setPadding(dp(16), dp(16), dp(16), dp(16));
-            simCard.addView(description("点一张卡修改。名称和号码跟着卡走，换卡槽不变，换上别的卡也不会沿用。只改显示，不影响打电话和发短信。"));
-            for (DefaultCallAccount.Account account : accounts.accounts()) {
-                TextView edit =
-                        secondaryButton(
-                                account.label()
-                                        + "\n"
-                                        + (account.number().isEmpty() ? "没有号码" : account.number()));
-                edit.setOnClickListener(ignored -> editSIM(account.key()));
-                simCard.addView(edit, matchWithTop(10));
-            }
-            root.addView(simCard, matchWithTop(10));
+    private void addSIMSettings(LinearLayout root) {
+        DefaultCallAccount.Snapshot sims = DefaultCallAccount.snapshot(this);
+        if (sims.accounts().isEmpty()) {
+            root.addView(description(sims.error().isEmpty() ? "没有已启用的蜂窝通话卡" : sims.error()));
+            return;
         }
+        root.addView(description("点一张卡修改。名称和号码跟着卡走，换卡槽不变，换上别的卡也不会沿用。只改显示，不影响打电话和发短信。"));
+        for (DefaultCallAccount.Account sim : sims.accounts()) {
+            PhoneComponents.entry(
+                    root,
+                    "sim",
+                    sim.label(),
+                    sim.number().isEmpty() ? "没有号码" : sim.number(),
+                    () -> editSIM(sim.key()));
+            PhoneComponents.divider(root);
+        }
+    }
 
-        root.addView(sectionTitle("短信收件箱兜底"), matchWithTop(22));
+    private void addSMSSettings(LinearLayout root) {
         LinearLayout smsCard = card(SURFACE);
         smsCard.setOrientation(LinearLayout.VERTICAL);
         smsCard.setPadding(dp(16), dp(16), dp(16), dp(16));
-        boolean inboxGranted =
-                checkSelfPermission(Manifest.permission.READ_SMS)
-                        == PackageManager.PERMISSION_GRANTED;
+        boolean inboxGranted = granted(Manifest.permission.READ_SMS);
         smsCard.addView(
                 label(
                         inboxGranted ? "已授权 · 仅扫描新收到的短信" : "未授权 · 继续使用短信广播接收",
@@ -729,15 +767,19 @@ public final class MainActivity extends Activity {
                                     Uri.parse("package:" + getPackageName()))));
             smsCard.addView(permissionAction, matchWithTop(10));
         }
-        root.addView(smsCard, matchWithTop(10));
+        root.addView(smsCard, matchWithTop(4));
+    }
 
-        root.addView(sectionTitle("后台运行"), matchWithTop(22));
+    private boolean backgroundAllowed() {
+        return getSystemService(PowerManager.class)
+                .isIgnoringBatteryOptimizations(getPackageName());
+    }
+
+    private void addBackgroundSettings(LinearLayout root) {
         LinearLayout backgroundCard = card(SURFACE);
         backgroundCard.setOrientation(LinearLayout.VERTICAL);
         backgroundCard.setPadding(dp(16), dp(16), dp(16), dp(16));
-        boolean unrestricted =
-                getSystemService(PowerManager.class)
-                        .isIgnoringBatteryOptimizations(getPackageName());
+        boolean unrestricted = backgroundAllowed();
         backgroundCard.addView(
                 label(
                         unrestricted ? "已允许 · 停止后会自动恢复" : "未允许 · 停止后可能要手动恢复",
@@ -752,9 +794,10 @@ public final class MainActivity extends Activity {
             allow.setOnClickListener(ignored -> requestBackgroundRunning());
             backgroundCard.addView(allow, matchWithTop(10));
         }
-        root.addView(backgroundCard, matchWithTop(10));
+        root.addView(backgroundCard, matchWithTop(4));
+    }
 
-        root.addView(sectionTitle("Shizuku / Root 权限与 PCM 桥"), matchWithTop(22));
+    private void addBridgeSettings(LinearLayout root) {
         LinearLayout shizukuCard = card(SURFACE);
         shizukuCard.setOrientation(LinearLayout.VERTICAL);
         shizukuCard.setPadding(dp(16), dp(16), dp(16), dp(16));
@@ -819,9 +862,11 @@ public final class MainActivity extends Activity {
         rootActions.addView(rootAuth, weightedWithEnd(5));
         rootActions.addView(refreshChannel, weightedWithStart(5));
         shizukuCard.addView(rootActions, matchWithTop(10));
-        root.addView(shizukuCard, matchWithTop(10));
+        root.addView(shizukuCard, matchWithTop(4));
+        refreshShizukuStatus();
+    }
 
-        root.addView(sectionTitle("远端通话音量与本机声音"), matchWithTop(22));
+    private void addAudioSettings(LinearLayout root) {
         LinearLayout volumeCard = card(SURFACE);
         volumeCard.setOrientation(LinearLayout.VERTICAL);
         volumeCard.setPadding(dp(16), dp(16), dp(16), dp(16));
@@ -900,9 +945,10 @@ public final class MainActivity extends Activity {
             volumeCard.addView(probe, matchWithTop(4));
             volumeCard.addView(outcome, matchWithTop(2));
         }
-        root.addView(volumeCard, matchWithTop(10));
+        root.addView(volumeCard, matchWithTop(4));
+    }
 
-        root.addView(sectionTitle("连接与诊断"), matchWithTop(22));
+    private void addDiagnosticSettings(LinearLayout root) {
         TextView heartbeat = secondaryButton("检查服务器连接");
         TextView heartbeatResult = description("仅检查绑定和连接，不拨号、不发送短信。");
         heartbeat.setOnClickListener(ignored -> {
@@ -934,7 +980,7 @@ public final class MainActivity extends Activity {
                             "TeleSIMManualHeartbeat")
                     .start();
         });
-        root.addView(heartbeat, matchWithTop(10));
+        root.addView(heartbeat, matchWithTop(4));
         root.addView(heartbeatResult, matchWithTop(6));
 
         CheckBox debugEnabled = new CheckBox(this);
@@ -947,7 +993,9 @@ public final class MainActivity extends Activity {
             toast(enabled ? "Debug 日志已开启" : "Debug 日志已关闭");
         });
         root.addView(debugEnabled, matchWithTop(14));
-        root.addView(sectionTitle("关于"), matchWithTop(22));
+    }
+
+    private void addAboutSettings(LinearLayout root) {
         LinearLayout aboutCard = card(SURFACE);
         aboutCard.setOrientation(LinearLayout.VERTICAL);
         aboutCard.setPadding(dp(16), dp(16), dp(16), dp(16));
@@ -966,10 +1014,7 @@ public final class MainActivity extends Activity {
         TextView iconCredit = secondaryButton("图标来自 Icons8");
         iconCredit.setOnClickListener(ignored -> openProjectURL("https://icons8.com"));
         aboutCard.addView(iconCredit, matchWithTop(10));
-        root.addView(aboutCard, matchWithTop(10));
-
-        refreshShizukuStatus();
-        return scroll(root);
+        root.addView(aboutCard, matchWithTop(4));
     }
 
     private void showMMSLicense() {
@@ -1006,42 +1051,15 @@ public final class MainActivity extends Activity {
         if (!text.contentEquals(view.getText())) view.setText(text);
     }
 
-    private void renderLinkStatus() {
-        if (linkTitle == null) return;
-        TelegramLinkStatus link = StandaloneAgentService.linkStatus(this);
-        showText(
-                bindButton,
-                link.phase() == TelegramLinkStatus.Phase.UNBOUND ? "绑定 Telegram 机器人" : "管理绑定");
-        if (link.equals(linkTitle.getTag())) return;
-        linkTitle.setTag(link);
-        int color =
-                switch (link.phase()) {
-                    case CONNECTED -> PRIMARY;
-                    case CONNECTING -> MUTED;
-                    case UNBOUND, DISCONNECTED -> WARNING;
-                };
-        linkTitle.setText(link.title());
-        linkTitle.setTextColor(color);
-        linkDetail.setText(link.detail());
-        linkIcon.setImageTintList(ColorStateList.valueOf(color));
-        linkIcon.setBackground(
-                rounded(
-                        link.phase() == TelegramLinkStatus.Phase.CONNECTED
-                                ? Color.rgb(20, 80, 73)
-                                : Color.rgb(76, 58, 25),
-                        28,
-                        Color.TRANSPARENT,
-                        0));
-    }
-
     /**
      * @param form show the form even when the phone is already bound
      */
     private void openBindPage(boolean form, String server, String code) {
-        showPage(Page.STATUS);
-        handler.removeCallbacks(debugRefresh);
+        // Leaving the bind page leads back to the page below it.
+        if (currentPage == Page.SETTINGS) openSettings(null);
+        else showPage(Page.STATUS);
         bottomBar.setVisibility(View.GONE);
-        bindPage = pageRoot();
+        bindPage = PhoneComponents.page(this, 16);
         contentHost.removeAllViews();
         contentHost.addView(
                 scroll(bindPage),
@@ -1064,19 +1082,11 @@ public final class MainActivity extends Activity {
         bindServer = bindCode = null;
         bindSubmit = null;
         bindPage.removeAllViews();
-        TextView back = label("‹", 40, TEXT, Gravity.START);
-        back.setContentDescription("返回");
-        back.setOnClickListener(ignored -> showPage(Page.STATUS));
-        bindPage.addView(back, new LinearLayout.LayoutParams(dp(56), dp(52)));
-        TextView title =
-                label(
+        bindPage.addView(
+                PhoneComponents.header(
+                        this,
                         registration == null || form ? "绑定 Telegram 机器人" : "管理绑定",
-                        30,
-                        TEXT,
-                        Gravity.START);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setAccessibilityHeading(true);
-        bindPage.addView(title, matchWithTop(8));
+                        () -> showPage(currentPage)));
 
         bindResult = label("", 15, TEXT, Gravity.CENTER);
         bindResult.setVisibility(View.GONE);
@@ -1318,7 +1328,7 @@ public final class MainActivity extends Activity {
             chip.setTypeface(Typeface.DEFAULT, selected ? Typeface.BOLD : Typeface.NORMAL);
             chip.setPadding(dp(16), dp(9), dp(16), dp(9));
             chip.setBackground(
-                    rounded(selected ? PRIMARY : SURFACE, 18, selected ? PRIMARY : BORDER, 1));
+                    rounded(selected ? PRIMARY : RAISED, 18, selected ? PRIMARY : BORDER, 1));
             LinearLayout.LayoutParams chipParams =
                     new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -1337,316 +1347,6 @@ public final class MainActivity extends Activity {
                 new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return holder;
-    }
-
-    private static final class HealthTile {
-        final LinearLayout view;
-        final ImageView icon;
-        final TextView state;
-
-        HealthTile(LinearLayout view, ImageView icon, TextView state) {
-            this.view = view;
-            this.icon = icon;
-            this.state = state;
-        }
-    }
-
-    private HealthTile healthTile(String title, String value, int iconResource, boolean healthy) {
-        LinearLayout tile = card(SURFACE);
-        tile.setOrientation(LinearLayout.HORIZONTAL);
-        tile.setGravity(Gravity.CENTER_VERTICAL);
-        tile.setPadding(dp(12), dp(15), dp(12), dp(15));
-        ImageView icon = icon(iconResource, healthy ? PRIMARY : WARNING, 42);
-        icon.setBackground(
-                rounded(
-                        healthy ? Color.rgb(17, 66, 57) : Color.rgb(76, 58, 25),
-                        21,
-                        Color.TRANSPARENT,
-                        0));
-        icon.setPadding(dp(10), dp(10), dp(10), dp(10));
-        tile.addView(icon, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        LinearLayout copy = column(dp(10));
-        TextView heading = label(title, 13, TEXT, Gravity.START);
-        heading.setSingleLine(true);
-        heading.setEllipsize(TextUtils.TruncateAt.END);
-        copy.addView(heading);
-        TextView state = label(value, 13, healthy ? PRIMARY : WARNING, Gravity.START);
-        state.setTypeface(Typeface.DEFAULT_BOLD);
-        state.setSingleLine(true);
-        state.setEllipsize(TextUtils.TruncateAt.END);
-        copy.addView(state, matchWithTop(4));
-        tile.addView(copy, weighted());
-        return new HealthTile(tile, icon, state);
-    }
-
-    private void renderPCMStatus(boolean running) {
-        HealthTile tile = pcmHealthTile;
-        if (tile == null || currentPage != Page.STATUS) return;
-        int color = running ? PRIMARY : WARNING;
-        showText(tile.state, running ? "进程运行" : "待启动");
-        tile.state.setTextColor(color);
-        tile.icon.setImageTintList(ColorStateList.valueOf(color));
-        tile.icon.setBackground(
-                rounded(
-                        running ? Color.rgb(17, 66, 57) : Color.rgb(76, 58, 25),
-                        21,
-                        Color.TRANSPARENT,
-                        0));
-    }
-
-    private View audioCompatibilityCard() {
-        LinearLayout panel = card(SURFACE);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(16), dp(14), dp(16), dp(14));
-        panel.addView(overline("Agent 自动检测 · 通话流程"));
-        LinearLayout modes = row();
-        modes.setPadding(dp(3), dp(3), dp(3), dp(3));
-        modes.setBackground(rounded(SURFACE, 24, BORDER, 1));
-        flowCurrent =
-                flowAction(
-                        "当前通话",
-                        () -> {
-                            showPreviousFlow = false;
-                            selectedFlowNode = -1;
-                            renderAudioCompatibility();
-                        });
-        flowPrevious =
-                flowAction(
-                        "上一通",
-                        () -> {
-                            showPreviousFlow = true;
-                            selectedFlowNode = -1;
-                            renderAudioCompatibility();
-                        });
-        modes.addView(flowCurrent, weighted());
-        modes.addView(flowPrevious, weighted());
-        panel.addView(modes, matchWithTop(10));
-        audioCompatibilityTitle = label("等待通话", 16, TEXT, Gravity.START);
-        audioCompatibilityTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        panel.addView(audioCompatibilityTitle, matchWithTop(10));
-        audioCompatibilityDetails = label("", 12, MUTED, Gravity.START);
-        panel.addView(audioCompatibilityDetails, matchWithTop(4));
-        flowGrid = column(0);
-        // Preparation, handshake, parallel down/up paths, then terminal state.
-        flowGrid.addView(flowRow(new int[] {0, 1, 2}), matchWithTop(8));
-        flowGrid.addView(label("↓", 12, MUTED, Gravity.CENTER));
-        flowGrid.addView(flowRow(new int[] {3}));
-        LinearLayout branches = row();
-        for (int side = 0; side < 2; side++) {
-            LinearLayout branch = column(0);
-            branch.addView(
-                    label(
-                            side == 0 ? "↙ 下行 · 安卓 → 远端" : "↘ 上行 · 远端 → 安卓",
-                            11,
-                            MUTED,
-                            Gravity.CENTER),
-                    matchWithTop(6));
-            branch.addView(flowRow(new int[] {4 + side * 2}), matchWithTop(4));
-            branch.addView(label("↓", 12, MUTED, Gravity.CENTER));
-            branch.addView(flowRow(new int[] {5 + side * 2}));
-            branches.addView(branch, weighted());
-        }
-        flowGrid.addView(branches);
-        flowGrid.addView(label("↘ 汇合 ↙", 12, MUTED, Gravity.CENTER));
-        flowGrid.addView(flowRow(new int[] {8}));
-        panel.addView(flowGrid);
-        flowEvidence = label("点击节点查看证据", 12, MUTED, Gravity.START);
-        flowEvidence.setTextIsSelectable(true);
-        panel.addView(flowEvidence, matchWithTop(10));
-        LinearLayout actions = row();
-        flowRefresh =
-                flowAction(
-                        "刷新检测",
-                        () -> {
-                            TextView button = flowRefresh;
-                            button.setEnabled(false);
-                            button.setText("检测中…");
-                            CallDiagnostics.refresh(
-                                    this,
-                                    () -> {
-                                        if (isDestroyed()) return;
-                                        button.setEnabled(true);
-                                        button.setText("刷新检测");
-                                        renderAudioCompatibility();
-                                    });
-                        });
-        actions.addView(flowRefresh, weighted());
-        actions.addView(flowAction("导出流程与日志", this::exportDebugLog), weighted());
-        panel.addView(actions, matchWithTop(6));
-        CallDiagnostics.load(
-                this,
-                () -> {
-                    if (!isDestroyed()) renderAudioCompatibility();
-                });
-        renderAudioCompatibility();
-        return panel;
-    }
-
-    private TextView flowAction(String title, Runnable action) {
-        TextView view = label(title, 14, PRIMARY, Gravity.CENTER);
-        view.setMinHeight(dp(48));
-        view.setPadding(dp(6), dp(6), dp(6), dp(6));
-        view.setFocusable(true);
-        view.setOnClickListener(ignored -> action.run());
-        return view;
-    }
-
-    private LinearLayout flowRow(int[] indices) {
-        String[] names = {"权限", "PCM 桥", "运营商", "媒体握手", "音频采集", "中转发送", "远端接收", "音频注入", "结束留档"};
-        LinearLayout row = row();
-        for (int index : indices) {
-            TextView node =
-                    flowAction(
-                            "N" + (index + 1) + " " + names[index] + "\n○ 待检测",
-                            () -> {
-                                selectedFlowNode = index;
-                                renderAudioCompatibility();
-                            });
-            node.setTextSize(12);
-            node.setBackground(rounded(SURFACE, 12, BORDER, 1));
-            LinearLayout.LayoutParams params = weighted();
-            params.setMargins(dp(2), 0, dp(2), 0);
-            flowHeadings[index] = node;
-            row.addView(node, params);
-        }
-        return row;
-    }
-
-    private void renderAudioCompatibility() {
-        if (audioCompatibilityTitle == null
-                || audioCompatibilityDetails == null
-                || flowGrid == null) return;
-        flowCurrent.setSelected(!showPreviousFlow);
-        flowPrevious.setSelected(showPreviousFlow);
-        if (!Boolean.valueOf(showPreviousFlow).equals(flowGrid.getTag())) {
-            flowGrid.setTag(showPreviousFlow);
-            flowCurrent.setBackground(
-                    rounded(
-                            showPreviousFlow ? Color.TRANSPARENT : Color.rgb(17, 66, 57),
-                            22,
-                            Color.TRANSPARENT,
-                            0));
-            flowPrevious.setBackground(
-                    rounded(
-                            showPreviousFlow ? Color.rgb(17, 66, 57) : Color.TRANSPARENT,
-                            22,
-                            Color.TRANSPARENT,
-                            0));
-        }
-        var selected = CallDiagnosticFlow.select(CallDiagnostics.snapshots(), showPreviousFlow);
-        flowGrid.setVisibility(selected == null ? View.GONE : View.VISIBLE);
-        flowEvidence.setVisibility(selected == null ? View.GONE : View.VISIBLE);
-        if (selected != null) {
-            int issues = 0, firstIssue = -1;
-            for (int i = 0; i < selected.nodes().size(); i++) {
-                var n = selected.nodes().get(i);
-                if (n.state() == CallDiagnosticFlow.State.WARNING
-                        || n.state() == CallDiagnosticFlow.State.ERROR) {
-                    issues++;
-                    if (firstIssue < 0) firstIssue = i;
-                }
-            }
-            if (renderedFlowSequence != selected.sequence() || selectedFlowNode < 0) {
-                selectedFlowNode = firstIssue >= 0 ? firstIssue : 3;
-                renderedFlowSequence = selected.sequence();
-            }
-            String[] names = {"权限", "PCM 桥", "运营商", "媒体握手", "音频采集", "中转发送", "远端接收", "音频注入", "结束留档"};
-            for (int i = 0; i < selected.nodes().size(); i++) {
-                var n = selected.nodes().get(i);
-                int color =
-                        switch (n.state()) {
-                            case OK, RUNNING -> PRIMARY;
-                            case WARNING -> WARNING;
-                            case ERROR -> DANGER;
-                            default -> MUTED;
-                        };
-                String state =
-                        switch (n.state()) {
-                            case OK -> "✓ 已观察";
-                            case WARNING -> "! 注意";
-                            case ERROR -> "× 异常";
-                            case RUNNING -> "◉ 检测中";
-                            case SKIPPED -> "— 未执行";
-                            default -> "○ 待检测";
-                        };
-                showText(flowHeadings[i], n.id() + " " + names[i] + "\n" + state);
-                flowHeadings[i].setContentDescription(
-                        n.id() + " " + n.title() + " " + state + "，点击查看证据");
-                flowHeadings[i].setTextColor(color);
-                flowHeadings[i].setSelected(i == selectedFlowNode);
-                flowHeadings[i].setBackground(
-                        rounded(
-                                SURFACE,
-                                12,
-                                i == selectedFlowNode ? PRIMARY : BORDER,
-                                i == selectedFlowNode ? 2 : 1));
-            }
-            var n = selected.nodes().get(selectedFlowNode);
-            String detail =
-                    n.id()
-                            + " · "
-                            + n.title()
-                            + " · +"
-                            + n.changedAt() / 1000
-                            + " 秒\n"
-                            + n.evidence();
-            if (!n.previousIssue().isEmpty()
-                    && n.state() != CallDiagnosticFlow.State.WARNING
-                    && n.state() != CallDiagnosticFlow.State.ERROR)
-                detail += "\n曾异常：" + n.previousIssue();
-            if (!detail.contentEquals(flowEvidence.getText())) flowEvidence.setText(detail);
-            showText(
-                    audioCompatibilityTitle,
-                    selected.transport()
-                            + " · "
-                            + selected.direction()
-                            + " · "
-                            + (selected.ended() ? "已结束" : "实时检测"));
-            audioCompatibilityTitle.setTextColor(issues > 0 ? WARNING : TEXT);
-            showText(
-                    audioCompatibilityDetails,
-                    "#"
-                            + selected.sequence()
-                            + " · "
-                            + selected.elapsed() / 1000
-                            + " 秒 · "
-                            + issues
-                            + " 个节点需关注 · 点节点看证据");
-            return;
-        }
-        if (showPreviousFlow) {
-            showText(audioCompatibilityTitle, "暂无上一通流程");
-            audioCompatibilityTitle.setTextColor(MUTED);
-            showText(audioCompatibilityDetails, "通话结束后会自动留档；刷新不会改写上一通结果。");
-        } else {
-            var result =
-                    AgentAudioCompatibility.evaluate(
-                            ShizukuBridgeManager.get(this).freshAudioHealthReport(), false);
-            showText(audioCompatibilityTitle, "当前无通话 · " + result.title());
-            audioCompatibilityTitle.setTextColor(MUTED);
-            showText(audioCompatibilityDetails, "来电和呼出自动检测\n" + result.details());
-        }
-    }
-
-    private LinearLayout pageTitle(String title, String badge) {
-        LinearLayout block = column(0);
-        TextView heading = label(title, 32, TEXT, Gravity.START);
-        heading.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        heading.setAccessibilityHeading(true);
-        block.addView(heading);
-        if (badge != null) {
-            TextView chip = label(badge, 13, PRIMARY, Gravity.CENTER);
-            chip.setTypeface(Typeface.DEFAULT_BOLD);
-            chip.setPadding(dp(12), dp(5), dp(12), dp(5));
-            chip.setBackground(rounded(Color.rgb(15, 66, 56), 16, Color.TRANSPARENT, 0));
-            LinearLayout.LayoutParams params =
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT);
-            params.topMargin = dp(6);
-            block.addView(chip, params);
-        }
-        return block;
     }
 
     @Override
@@ -2003,7 +1703,7 @@ public final class MainActivity extends Activity {
     private String featureTitle(Feature feature) {
         return switch (feature) {
             case LINK -> "Telegram 连接详情";
-            case PCM -> "PCM 音频桥详情";
+            case PCM -> "音频桥详情";
             case SHIZUKU -> "权限通道详情";
         };
     }
@@ -2277,7 +1977,7 @@ public final class MainActivity extends Activity {
                 .setTitle("检测到上次闪退")
                 .setMessage("TeleSIM 已在本机保存脱敏报告。不会自动上传，是否现在分享？")
                 .setPositiveButton("分享", (ignored, which) -> shareCrashReport())
-                .setNeutralButton("查看", (ignored, which) -> showPage(Page.DEBUG))
+                .setNeutralButton("查看", (ignored, which) -> openDebugTools(true))
                 .setNegativeButton("稍后", null)
                 .show();
     }
@@ -2287,33 +1987,6 @@ public final class MainActivity extends Activity {
         return manager != null
                 && manager.isRoleAvailable(RoleManager.ROLE_DIALER)
                 && manager.isRoleHeld(RoleManager.ROLE_DIALER);
-    }
-
-    private void refreshCloudSMSStatus() {
-        if (cloudSMSStatus == null) return;
-        var summary = StandaloneAgentService.smsSummary();
-        if (summary.equals(cloudSMSStatus.getTag())) return;
-        cloudSMSStatus.setTag(summary);
-        boolean visible = summary.result() != CloudSMSStatus.Result.NONE;
-        cloudSMSStatus.setVisibility(visible ? View.VISIBLE : View.GONE);
-        cloudSMSStatus.setText(visible ? "短信 · " + summary.description() : "");
-        if (visible) {
-            cloudSMSStatus.setTextColor(
-                    summary.retrying() > 0 || summary.result() == CloudSMSStatus.Result.REJECTED
-                            ? WARNING
-                            : MUTED);
-        }
-    }
-
-    private void refreshPrivilegeTile() {
-        if (privilegeHealthTile == null) return;
-        ShizukuBridgeManager manager = ShizukuBridgeManager.get(this);
-        boolean ready = manager.privilegeConnected();
-        showText(
-                privilegeHealthTile.state, ready ? manager.activePrivilegeLabel() + " 已连接" : "待连接");
-        privilegeHealthTile.state.setTextColor(ready ? PRIMARY : WARNING);
-        privilegeHealthTile.icon.setImageTintList(
-                ColorStateList.valueOf(ready ? PRIMARY : WARNING));
     }
 
     private boolean privilegeReady() {
@@ -2326,17 +1999,7 @@ public final class MainActivity extends Activity {
 
     private String latestActivity() {
         String line = MainScreenPresentation.recentLogLines(BridgeLog.read(), "", 1);
-        return "暂无 Debug 日志".equals(line)
-                ? "等待连接活动"
-                : "刚刚 · " + MainScreenPresentation.activitySummary(line);
-    }
-
-    private LinearLayout pageRoot() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(20), dp(18), dp(30));
-        root.setBackgroundColor(BG);
-        return root;
+        return "暂无 Debug 日志".equals(line) ? "等待连接活动" : MainScreenPresentation.activitySummary(line);
     }
 
     private ScrollView scroll(View content) {
@@ -2370,12 +2033,6 @@ public final class MainActivity extends Activity {
         return column;
     }
 
-    private TextView sectionTitle(String value) {
-        TextView title = label(value, 18, TEXT, Gravity.START);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        return title;
-    }
-
     private TextView overline(String value) {
         TextView text = label(value, 12, MUTED, Gravity.START);
         text.setLetterSpacing(0.04f);
@@ -2407,7 +2064,7 @@ public final class MainActivity extends Activity {
         view.setInputType(type);
         view.setSingleLine(true);
         view.setPadding(dp(14), dp(11), dp(14), dp(11));
-        view.setBackground(rounded(SURFACE, 15, BORDER, 1));
+        view.setBackground(rounded(RAISED, 15, BORDER, 1));
         return view;
     }
 
@@ -2427,30 +2084,16 @@ public final class MainActivity extends Activity {
         button.setTypeface(Typeface.DEFAULT_BOLD);
         button.setMinHeight(dp(50));
         button.setPadding(dp(12), dp(12), dp(12), dp(12));
-        button.setBackground(LocalPhoneUI.ripple(this, SURFACE, 24));
+        // Outlined, because it is used both on cards and directly on the page.
+        button.setBackground(rounded(RAISED, 24, BORDER, 1));
+        button.setForeground(LocalPhoneUI.ripple(this, Color.TRANSPARENT, 24));
         button.setClickable(true);
         button.setFocusable(true);
         return button;
     }
 
-    private ImageView icon(int resource, int tint, int contentSize) {
-        ImageView view = new ImageView(this);
-        view.setImageResource(resource);
-        view.setImageTintList(ColorStateList.valueOf(tint));
-        view.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        view.setMinimumWidth(dp(contentSize));
-        view.setMinimumHeight(dp(contentSize));
-        return view;
-    }
-
     private GradientDrawable rounded(int color, int radius, int strokeColor, int strokeWidth) {
         GradientDrawable drawable = new GradientDrawable();
-        if (!LocalPhoneUI.dark(this)
-                && (color == Color.rgb(20, 80, 73)
-                        || color == Color.rgb(17, 66, 57)
-                        || color == Color.rgb(15, 66, 56)
-                        || color == Color.rgb(76, 58, 25)
-                        || color == Color.rgb(57, 31, 36))) color = LocalPhoneUI.container(this);
         drawable.setColor(color);
         drawable.setCornerRadius(dp(radius));
         if (strokeWidth > 0 && strokeColor != Color.TRANSPARENT) {
@@ -2541,9 +2184,11 @@ public final class MainActivity extends Activity {
         StandaloneAgentService.start(this);
         if (localPhonePanel != null) localPhonePanel.resume();
         if (startupSetupPending) scheduleStartupSetup();
-        if (currentPage == Page.SETTINGS) showPage(Page.SETTINGS);
-        if ((currentPage == Page.STATUS || currentPage == Page.SETTINGS) && pcmStatusPoller != null)
-            pcmStatusPoller.start();
+        reloadSettings();
+        handler.post(flowTick);
+        handler.post(debugRefresh);
+        if ((currentPage == Page.STATUS || currentPage == Page.SETTINGS) && statusPoller != null)
+            statusPoller.start();
         refreshShizukuStatus();
         startSMSInboxBaselineIfAuthorized();
         if (startupSetupCompleted && !startupSetupPending && !startupSetupInFlight) {
@@ -2554,15 +2199,25 @@ public final class MainActivity extends Activity {
     @Override
     protected void onPause() {
         resumed = false;
+        handler.removeCallbacks(flowTick);
+        handler.removeCallbacks(debugRefresh);
         if (localPhonePanel != null) localPhonePanel.pause();
-        if (pcmStatusPoller != null) pcmStatusPoller.stop();
+        if (statusPoller != null) statusPoller.stop();
         super.onPause();
     }
 
     @Override
     public void onBackPressed() {
-        if (bottomBar != null && bottomBar.getVisibility() == View.GONE) {
-            showPage(Page.STATUS);
+        if (bindPage != null) {
+            showPage(currentPage);
+            return;
+        }
+        if (settingsGroup != null) {
+            openSettings(null);
+            return;
+        }
+        if (debugTools) {
+            openDebugTools(false);
             return;
         }
         if (currentPage != Page.STATUS) {
@@ -2575,12 +2230,13 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (localPhonePanel != null) localPhonePanel.close();
+        if (callFlow != null) callFlow.close();
         handler.removeCallbacks(startupSetup);
         if (shizukuStartupDialog != null) {
             shizukuStartupDialog.setOnDismissListener(null);
             shizukuStartupDialog.dismiss();
         }
-        if (pcmStatusPoller != null) pcmStatusPoller.stop();
+        if (statusPoller != null) statusPoller.stop();
         handler.removeCallbacks(debugRefresh);
         closeBindPage();
         super.onDestroy();
@@ -2589,6 +2245,8 @@ public final class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         outState.putString("local_page", currentPage.name());
+        outState.putBoolean("debug_tools", debugTools);
+        if (settingsGroup != null) outState.putString("settings_group", settingsGroup.name());
         outState.putString(
                 "local_dial_draft", number == null ? localDialDraft : number.getText().toString());
         outState.putBoolean(SHIZUKU_STARTUP_CHECKED, shizukuStartupPolicy.checked());

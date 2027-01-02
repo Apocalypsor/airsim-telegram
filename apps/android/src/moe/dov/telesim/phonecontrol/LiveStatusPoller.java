@@ -1,9 +1,6 @@
 package moe.dov.telesim.phonecontrol;
 
-import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
-
-/** Refreshes one visible status value without rebuilding its page. */
+/** Refreshes the visible page's live values without rebuilding it. */
 final class LiveStatusPoller {
     interface Scheduler {
         void postDelayed(Runnable task, long delayMillis);
@@ -11,38 +8,27 @@ final class LiveStatusPoller {
         void removeCallbacks(Runnable task);
     }
 
-    private final BooleanSupplier source;
-    private final Consumer<Boolean> render;
+    private final Runnable refresh;
     private final Scheduler scheduler;
     private final long intervalMillis;
     private boolean running;
-    private Boolean lastRendered;
     private final Runnable tick =
             new Runnable() {
                 @Override
                 public void run() {
                     if (!running) return;
                     try {
-                        boolean value = source.getAsBoolean();
-                        if (lastRendered == null || lastRendered != value) {
-                            render.accept(value);
-                            lastRendered = value;
-                        }
+                        refresh.run();
                     } catch (RuntimeException error) {
-                        BridgeLog.error("pcm_status_poll_failed", error);
+                        BridgeLog.error("status_poll_failed", error);
                     } finally {
                         if (running) scheduler.postDelayed(this, intervalMillis);
                     }
                 }
             };
 
-    LiveStatusPoller(
-            BooleanSupplier source,
-            Consumer<Boolean> render,
-            Scheduler scheduler,
-            long intervalMillis) {
-        this.source = source;
-        this.render = render;
+    LiveStatusPoller(Runnable refresh, Scheduler scheduler, long intervalMillis) {
+        this.refresh = refresh;
         this.scheduler = scheduler;
         this.intervalMillis = intervalMillis;
     }
@@ -56,6 +42,5 @@ final class LiveStatusPoller {
     void stop() {
         running = false;
         scheduler.removeCallbacks(tick);
-        lastRendered = null;
     }
 }

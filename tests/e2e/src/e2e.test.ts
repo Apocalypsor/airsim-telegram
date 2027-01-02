@@ -172,6 +172,7 @@ step("在手机上改 SIM 卡名称和号码，小程序马上跟着变", async 
   await android.open();
   await android.tap("稍后");
   await android.tap("设置");
+  await android.tap("SIM 卡名称和号码");
   await android.scrollTo("SIM 1 · ");
   await android.fill("SIM 卡名称", "Main");
   await android.fill("SIM 卡号码", "+1 212 555 0188");

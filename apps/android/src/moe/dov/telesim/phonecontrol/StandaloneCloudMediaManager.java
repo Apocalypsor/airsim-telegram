@@ -766,7 +766,10 @@ final class StandaloneCloudMediaManager implements Closeable {
                         var diagnosticDown = new AtomicLong();
                         var telemetry =
                                 PCMRelayTelemetry.begin(
-                                        descriptor.androidID, diagnosticUp, diagnosticDown, "云端");
+                                        descriptor.androidID,
+                                        diagnosticUp,
+                                        diagnosticDown,
+                                        CallDiagnosticFlow.TELEGRAM);
                         PCMRelayTelemetry.observeCloud(
                                 telemetry,
                                 counters.received,

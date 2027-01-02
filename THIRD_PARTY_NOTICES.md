@@ -8,6 +8,10 @@
 
 `apps/android/src/com/google/android/mms`，按公开 SDK 做过修改。Copyright 2007–2010 Esmertec AG、The Android Open Source Project，[Apache License 2.0](apps/android/res/raw/aosp_mms_license.txt)。许可证全文随 APK 一起发布。
 
+### Material Design 图标
+
+`apps/android/res/drawable/local_*.xml`，取自 Google 的 [Material Symbols 和 Material Icons](https://github.com/google/material-design-icons)，转成了安卓矢量图。[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)。
+
 ### AndroidX Annotation 1.3.0
 
 Copyright The Android Open Source Project，[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)。

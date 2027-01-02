@@ -149,19 +149,12 @@ public final class CoreTests {
 
     private static void statusPollerSurvivesFailures() {
         Runnable[] scheduled = new Runnable[1];
-        AtomicInteger reads = new AtomicInteger(), renders = new AtomicInteger();
-        List<Boolean> shown = new ArrayList<>();
+        AtomicInteger refreshes = new AtomicInteger();
         LiveStatusPoller poller =
                 new LiveStatusPoller(
                         () -> {
-                            if (reads.incrementAndGet() == 1)
+                            if (refreshes.incrementAndGet() == 1)
                                 throw new IllegalStateException("status unavailable");
-                            return reads.get() > 3;
-                        },
-                        value -> {
-                            if (renders.incrementAndGet() == 1)
-                                throw new IllegalStateException("view unavailable");
-                            shown.add(value);
                         },
                         new LiveStatusPoller.Scheduler() {
                             @Override
@@ -175,16 +168,14 @@ public final class CoreTests {
                             }
                         },
                         1_000);
-        poller.start(); // failed read
-        scheduled[0].run(); // failed render
+        poller.start(); // failed refresh
         scheduled[0].run();
-        scheduled[0].run();
-        equal(List.of(false, true), shown);
+        equal(2, refreshes.get());
         Runnable late = scheduled[0];
         poller.stop();
         check(scheduled[0] == null, "a hidden page must not poll");
         late.run();
-        equal(List.of(false, true), shown);
+        equal(2, refreshes.get());
     }
 
     private static final class FakeTransport implements PrivilegedBridgeCoordinator.Transport {
@@ -502,6 +493,10 @@ public final class CoreTests {
         equal(
                 "unrecognized",
                 MainScreenPresentation.activitySummary("unrecognized internal entry"));
+        equal(
+                "audio_watchdog",
+                MainScreenPresentation.activitySummary(
+                        "2026-10-07T10:11:12Z VERBOSE [pool-1] audio_watchdog muted=true"));
         String line =
                 "2026-10-07T10:11:12Z ERROR [pool-1] call_event_failed"
                         + " error=SocketTimeoutException";

@@ -14,6 +14,9 @@ final class CallDiagnosticFlow {
         SKIPPED
     }
 
+    static final String NO_REMOTE_MEDIA = "未建立远端媒体";
+    static final String TELEGRAM = "Telegram";
+
     record Node(
             String id,
             String title,
@@ -80,7 +83,7 @@ final class CallDiagnosticFlow {
         boolean hadMedia, hadStats;
         boolean ended;
         String direction, carrier;
-        String transport = "未建立远端媒体";
+        String transport = NO_REMOTE_MEDIA;
         CloudUplink cloud;
         Node[] nodes = new Node[TITLES.length];
     }
@@ -114,7 +117,11 @@ final class CallDiagnosticFlow {
 
         String evidence(PCMRelayTelemetry.CloudIngress ingress, long now) {
             String summary =
-                    "云端连续 " + (now - receivedAt) / 1000 + " 秒无有效上行 PCM，累计 " + receivedBytes + " B";
+                    "Telegram 连续 "
+                            + (now - receivedAt) / 1000
+                            + " 秒无有效上行 PCM，累计 "
+                            + receivedBytes
+                            + " B";
             if (ingress == null || baseline == null) return summary + "；缺少 WebSocket 收包计数";
             String detail =
                     "；当前连接收包 "
@@ -396,7 +403,7 @@ final class CallDiagnosticFlow {
 
     private void sampleRelay(Session s, PCMRelayTelemetry.Sample relay, long now) {
         if (s.forwardAt < 0 || relay.downBytes() < s.relayDown || relay.upBytes() < s.relayUp) {
-            s.cloud = "云端".equals(relay.transport()) ? new CloudUplink() : null;
+            s.cloud = TELEGRAM.equals(relay.transport()) ? new CloudUplink() : null;
             s.forwardAt = now;
             s.relayDown = relay.downBytes();
             s.relayUp = relay.upBytes();
@@ -455,7 +462,7 @@ final class CallDiagnosticFlow {
         String issue = old.previousIssue;
         // A later throughput / teardown warning should not erase the cloud failure evidence.
         boolean preserve =
-                (index == 6 || index == 7) && "云端".equals(s.transport) && !issue.isEmpty();
+                (index == 6 || index == 7) && TELEGRAM.equals(s.transport) && !issue.isEmpty();
         if (state == State.ERROR || (state == State.WARNING && !preserve)) issue = evidence;
         boolean changed = old.state != state;
         s.nodes[index] =

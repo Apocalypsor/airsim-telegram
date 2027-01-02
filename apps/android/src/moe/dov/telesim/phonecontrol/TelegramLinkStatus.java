@@ -36,6 +36,11 @@ record TelegramLinkStatus(Phase phase, String title, String detail) {
                 : new TelegramLinkStatus(Phase.DISCONNECTED, "已断开", failure + "。会自动重试");
     }
 
+    /** Only binding again helps; every other interruption ends by itself. */
+    boolean revoked() {
+        return detail.equals(REVOKED);
+    }
+
     static String host(JSONObject registration) {
         return URI.create(registration.optString("relay_url")).getRawAuthority();
     }

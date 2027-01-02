@@ -97,6 +97,9 @@ public final class MainScreenPresentation {
     }
 
     private static boolean isLogLevel(String value) {
-        return "DEBUG".equals(value) || "INFO".equals(value) || "ERROR".equals(value);
+        return switch (value) {
+            case "VERBOSE", "DEBUG", "INFO", "ERROR" -> true;
+            default -> false;
+        };
     }
 }
