@@ -18,6 +18,15 @@
   <img src="docs/images/screenshots-light.webp" alt="Telegram 小程序的短信列表、短信会话、来电和通话界面">
 </picture>
 
+<sub>随身带的 iPhone：Telegram 小程序</sub>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/android-dark.webp">
+  <img src="docs/images/android-light.webp" alt="安卓端的连接状态、短信列表、短信会话和通话界面">
+</picture>
+
+<sub>放在家里的安卓手机：TeleSIM App</sub>
+
 </div>
 
 安卓手机插着 SIM 卡放在家里，人在外面只带 iPhone，用 Telegram 就能收发短信、接打电话。iPhone 上不用装别的 App，服务端跑在你自己的机器上。
@@ -31,6 +40,7 @@
 - 🧵 **按联系人分话题**：把机器人加进一个群，每个联系人一个话题，短信和通话记录放在一起，直接写字就是回短信。
 - 📶 **掉线提醒**：手机 10 分钟连不上就发消息告诉你，恢复后再说一声。
 - 🗂️ **多台手机、双卡**：都在一个面板里，卡名和号码可以自己改。
+- 📱 **安卓手机照常用**：App 自带拨号、通话记录和短信界面，在这台手机上也能直接接打电话、收发短信。
 - 🔒 **只认你一个人**：只有你的 Telegram 账号能用，别人发消息会被忽略。
 
 ## 工作原理

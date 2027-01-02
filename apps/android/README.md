@@ -2,6 +2,11 @@
 
 装在插着 SIM 卡的安卓手机上，把电话和短信接到你自己的 Telegram 机器人。需要 Android 10 或更新版本，以及已[部署好的服务端](../../docs/deploy.md)。
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../docs/images/android-dark.webp">
+  <img src="../../docs/images/android-light.webp" alt="连接状态、短信列表、短信会话和通话界面">
+</picture>
+
 这是 [AirSIM](https://github.com/kai-wu-cortex/AirSIM) 的非官方修改版，源码来自上游提交 `018ef09`，只保留了接 Telegram 用得上的功能，与 AirSIM 项目无关联。沿用 [PolyForm Noncommercial 1.0.0](../../LICENSE)，仅限非商业使用。
 
 ## 安装和设置
