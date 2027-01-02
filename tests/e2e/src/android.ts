@@ -4,7 +4,6 @@ import { $, type Subprocess } from "bun";
 import { until } from "./until";
 
 const PACKAGE = "moe.dov.telesim";
-const ACTIVITY = `${PACKAGE}/moe.dov.telesim.phonecontrol.MainActivity`;
 const IMAGE = `system-images;android-35;google_apis;${process.arch === "arm64" ? "arm64-v8a" : "x86_64"}`;
 const PORT = 5584;
 
@@ -130,11 +129,10 @@ export class Android {
     await this.adb("reverse", "--remove", `tcp:${device}`);
   }
 
-  async open(url?: string) {
-    const target = url
-      ? `-a android.intent.action.VIEW -d '${url}' ${PACKAGE}`
-      : `-n ${ACTIVITY}`;
-    await this.shell(`am start -W ${target}`);
+  async open(url: string) {
+    await this.shell(
+      `am start -W -a android.intent.action.VIEW -d '${url}' ${PACKAGE}`,
+    );
   }
 
   // The carrier
@@ -171,11 +169,6 @@ export class Android {
   }
 
   // The screen
-
-  async back(times: number) {
-    for (let press = 0; press < times; press++)
-      await this.shell("input keyevent KEYCODE_BACK");
-  }
 
   /** Taps the element with exactly this text or description. */
   async tap(label: string) {
@@ -220,14 +213,21 @@ export class Android {
     await Bun.write(path, image);
   }
 
+  /** What Android logged lately, and everything the app itself did. */
   async log() {
-    return this.adb("logcat", "-d", "-t", "4000");
+    const android = await this.adb("logcat", "-d", "-t", "4000");
+    const app = await this.shell(
+      `cat /data/data/${PACKAGE}/files/telesim-debug*.log`,
+    );
+    return `${android}\n\n${app}`;
   }
 
   private async nodes(): Promise<Node[]> {
-    // The dump fails while the screen is still changing.
-    await this.shell("uiautomator dump /data/local/tmp/ui.xml").catch(() => "");
-    const xml = await this.shell("cat /data/local/tmp/ui.xml").catch(() => "");
+    // The dump fails while the screen is still changing, and then leaves no file behind.
+    const file = "/data/local/tmp/ui.xml";
+    const xml = await this.shell(
+      `rm -f ${file}; uiautomator dump ${file} >/dev/null; cat ${file}`,
+    ).catch(() => "");
 
     return [...xml.matchAll(/<node [^>]*>/g)].map(([tag]) => {
       const read = (name: string) =>

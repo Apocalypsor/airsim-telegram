@@ -169,7 +169,8 @@ step("小程序显示手机在线，陌生人进不来", async () => {
 });
 
 step("在手机上改 SIM 卡名称和号码，小程序马上跟着变", async () => {
-  await android.open();
+  await android.tap("返回");
+  // The emulator has no Shizuku, and the app reminds its owner about that.
   await android.tap("稍后");
   await android.tap("设置");
   await android.tap("SIM 卡名称和号码");
@@ -216,7 +217,7 @@ step("直接回复 Telegram 消息也能回短信", async () => {
 });
 
 step("在手机上打开会话，写一条短信发出去", async () => {
-  await android.back(2);
+  await android.tap("返回");
   await android.tap("短信");
   await android.tap(PERSON);
   await android.fill("短信内容", "On my way");
@@ -375,9 +376,8 @@ step("解除绑定后手机立刻断开", async () => {
     .getByRole("button", { name: "解除绑定" })
     .click();
   await appears(/还没有绑定|绑定手机/);
-  await android.open();
-  // The emulator has no Shizuku, and the app reminds its owner about that.
-  await android.tap("稍后");
+  await android.tap("返回");
+  await android.tap("状态");
   await until(
     "手机显示已被解除绑定",
     () => android.find("已在 Telegram 端解除绑定"),
