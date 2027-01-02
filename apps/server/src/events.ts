@@ -4,6 +4,10 @@ interface EventMap {
   phone: [phone: Phone];
   phonePaired: [phone: Phone];
   phoneRemoved: [id: string];
+  /** Out of reach for so long that it will probably not recover by itself. */
+  phoneLost: [phone: Phone, awayMs: number];
+  /** Only after `phoneLost`. */
+  phoneBack: [phone: Phone, awayMs: number];
   message: [message: Message];
   call: [call: Call];
   /** The phone never confirmed a hang-up; it may still be in the call. */

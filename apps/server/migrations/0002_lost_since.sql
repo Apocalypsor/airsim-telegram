@@ -1,0 +1,1 @@
+ALTER TABLE `phones` ADD `lost_since` integer;

@@ -9,7 +9,7 @@ import { pageHandler } from "@server/http/page";
 import { createSockets, type defaultLiveness } from "@server/http/sockets";
 import { MessageService } from "@server/messages/service";
 import { CommandQueue } from "@server/phones/commands";
-import { PhoneService } from "@server/phones/service";
+import { type defaultPresence, PhoneService } from "@server/phones/service";
 import { TelegramBot } from "@server/telegram/bot";
 import { verifyInitData } from "@server/telegram/init-data";
 import { Elysia } from "elysia";
@@ -21,6 +21,7 @@ export const startServer = (
   config: Config,
   timing?: CallTiming,
   liveness?: typeof defaultLiveness,
+  presence?: typeof defaultPresence,
 ) => {
   const database = openDatabase(
     config.dataDirectory === ":memory:"
@@ -29,7 +30,7 @@ export const startServer = (
   );
   const events = new Events();
   const commands = new CommandQueue();
-  const phones = new PhoneService(database.orm, commands, events);
+  const phones = new PhoneService(database.orm, commands, events, presence);
   const messages = new MessageService(database.orm, phones, commands, events);
   const calls = new CallService(
     database.orm,

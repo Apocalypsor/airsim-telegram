@@ -25,6 +25,24 @@ export const messageText = (message: Message, phone: Phone | undefined) => {
   return text.length > MAX_LENGTH ? `${text.slice(0, MAX_LENGTH - 1)}…` : text;
 };
 
+export const lostText = (phone: Phone, awayMs: number) => {
+  const { battery } = phone;
+  return [
+    `⚠️ ${phone.name} 掉线了`,
+    simsOf(phone),
+    `已经 ${formatAway(awayMs)}没连上，收不到来电提醒，也打不了电话。新短信等它连上后补发。`,
+    battery &&
+      `掉线前电量 ${battery.percent}%${battery.charging ? "，正在充电" : ""}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+};
+
+export const backText = (phone: Phone, awayMs: number) =>
+  [`✅ ${phone.name} 又连上了`, simsOf(phone), `这次掉线 ${formatAway(awayMs)}`]
+    .filter(Boolean)
+    .join("\n");
+
 export const formatDuration = (milliseconds: number) => {
   const seconds = Math.max(0, Math.round(milliseconds / 1000));
   const parts = [Math.floor(seconds / 60) % 60, seconds % 60];
@@ -53,6 +71,22 @@ const ownLine = (
     card?.carrier || card?.label,
     card?.number || simNumber,
   ]
+    .filter(Boolean)
+    .join(" ");
+};
+
+/** Tells two phones of the same model apart. */
+const simsOf = ({ sims }: Phone) =>
+  sims
+    .map(({ slot, carrier, label }) =>
+      [simLabel(slot), carrier || label].filter(Boolean).join(" "),
+    )
+    .join("、");
+
+const formatAway = (milliseconds: number) => {
+  const minutes = Math.max(1, Math.round(milliseconds / 60_000));
+  const hours = Math.floor(minutes / 60);
+  return [hours && `${hours} 小时`, minutes % 60 && `${minutes % 60} 分钟`]
     .filter(Boolean)
     .join(" ");
 };

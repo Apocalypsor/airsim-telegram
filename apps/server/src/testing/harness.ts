@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CallTiming, defaultTiming } from "@server/calls/service";
 import type { defaultLiveness } from "@server/http/sockets";
+import type { defaultPresence } from "@server/phones/service";
 import { startServer } from "@server/server";
 import { FakePage } from "@server/testing/page";
 import { FakePhone } from "@server/testing/phone";
@@ -40,6 +41,7 @@ export const startHarness = async (
     dataDirectory?: string;
     timing?: CallTiming;
     liveness?: typeof defaultLiveness;
+    presence?: typeof defaultPresence;
     botToken?: string;
   } = {},
 ) => {
@@ -57,6 +59,7 @@ export const startHarness = async (
     },
     options.timing ?? fastTiming,
     options.liveness,
+    options.presence,
   );
   void server.bot.start();
   const origin = `http://127.0.0.1:${server.port}`;

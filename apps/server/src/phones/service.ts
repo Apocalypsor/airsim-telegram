@@ -18,22 +18,28 @@ interface PairingClaim {
   model: string;
 }
 
-/** The phone sends a heartbeat every 120 s, plus some slack. */
-const ONLINE_WINDOW_MS = 150_000;
-const PRESENCE_CHECK_MS = 10_000;
+export const defaultPresence = {
+  checkMs: 10_000,
+  /** The phone sends a heartbeat every 120 s, plus some slack. */
+  onlineMs: 150_000,
+  /** A sleeping phone can take six minutes to notice a broken connection. */
+  lostMs: 10 * 60_000,
+};
 
 export class PhoneService {
   readonly codes = new PairingCodes();
   /** Last presence sent to clients, so that only changes are broadcast. */
   private readonly presence = new Map<string, boolean>();
   private readonly timer: Timer;
+  private readonly startedAt = performance.now();
 
   constructor(
     private readonly db: AppDatabase["orm"],
     private readonly commands: CommandQueue,
     private readonly events: Events,
+    private readonly timing = defaultPresence,
   ) {
-    this.timer = setInterval(() => this.checkPresence(), PRESENCE_CHECK_MS);
+    this.timer = setInterval(() => this.checkPresence(), timing.checkMs);
     this.timer.unref();
   }
 
@@ -73,6 +79,7 @@ export class PhoneService {
       name: claim.name,
       model: claim.model,
       lastSeenAt: Date.now(),
+      lostSince: null,
       pairedAt: Date.now(),
       removedAt: null,
     };
@@ -157,13 +164,36 @@ export class PhoneService {
   private isOnline(row: PhoneRow) {
     return (
       this.commands.isConnected(row.id) ||
-      Date.now() - (row.lastSeenAt ?? 0) < ONLINE_WINDOW_MS
+      Date.now() - (row.lastSeenAt ?? 0) < this.timing.onlineMs
     );
   }
 
   private checkPresence() {
-    for (const row of this.rows())
-      if (this.presence.get(row.id) !== this.isOnline(row)) this.broadcast(row);
+    for (const row of this.rows()) {
+      const online = this.isOnline(row);
+      if (this.presence.get(row.id) !== online) this.broadcast(row);
+
+      if (online && row.lostSince !== null) {
+        this.setLostSince(row.id, null);
+        this.events.emit(
+          "phoneBack",
+          this.toPhone(row),
+          Date.now() - row.lostSince,
+        );
+      } else if (!online && row.lostSince === null) {
+        const seenAt = row.lastSeenAt ?? row.pairedAt;
+        const awayMs = Date.now() - seenAt;
+        // While the server itself was down, no phone could reach it.
+        const upMs = performance.now() - this.startedAt;
+        if (Math.min(awayMs, upMs) < this.timing.lostMs) continue;
+        this.setLostSince(row.id, seenAt);
+        this.events.emit("phoneLost", this.toPhone(row), awayMs);
+      }
+    }
+  }
+
+  private setLostSince(id: string, lostSince: number | null) {
+    this.db.update(phones).set({ lostSince }).where(eq(phones.id, id)).run();
   }
 
   private broadcast(row: PhoneRow) {

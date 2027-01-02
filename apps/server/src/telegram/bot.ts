@@ -5,7 +5,13 @@ import { extractCode } from "@server/messages/code";
 import type { MessageService } from "@server/messages/service";
 import type { PhoneService } from "@server/phones/service";
 import { persist } from "@server/telegram/persist";
-import { callerOf, callText, messageText } from "@server/telegram/text";
+import {
+  backText,
+  callerOf,
+  callText,
+  lostText,
+  messageText,
+} from "@server/telegram/text";
 import type { Call, Message } from "@server/types";
 import { AppError } from "@server/utils/errors";
 import { log } from "@server/utils/log";
@@ -34,8 +40,11 @@ export class TelegramBot {
   private readonly owner: number;
   private readonly stopped = new AbortController();
   private announcing = false;
-  /** Updates of one call run in order, so an edit never overtakes the send. */
-  private readonly callQueues = new Map<string, Promise<void>>();
+  /**
+   * What concerns one call or phone goes out in order, so that an edit never
+   * overtakes the send.
+   */
+  private readonly queues = new Map<string, Promise<void>>();
   /** SMS sent by replying in the chat, by message ID. */
   private readonly replies = new Map<string, number>();
 
@@ -61,6 +70,16 @@ export class TelegramBot {
       this.say(
         `✅ 已绑定 ${phone.name}\n这台手机的来电和短信会发到这里。`,
       ).catch(reportFailure("paired"));
+    });
+    events.on("phoneLost", (phone, awayMs) => {
+      this.enqueue(phone.id, "lost", () => this.say(lostText(phone, awayMs)));
+    });
+    events.on("phoneBack", (phone, awayMs) => {
+      this.enqueue(phone.id, "back", () =>
+        this.bot.api.sendMessage(this.owner, backText(phone, awayMs), {
+          disable_notification: true,
+        }),
+      );
     });
     events.on("hangupUnconfirmed", (call) => {
       this.say(
@@ -275,13 +294,17 @@ export class TelegramBot {
   }
 
   private queueCall(id: string) {
-    const task = (this.callQueues.get(id) ?? Promise.resolve())
-      .then(() => this.syncCall(id))
-      .catch(reportFailure("call"))
+    this.enqueue(id, "call", () => this.syncCall(id));
+  }
+
+  private enqueue(id: string, what: string, run: () => Promise<unknown>) {
+    const task = (this.queues.get(id) ?? Promise.resolve())
+      .then(async () => void (await run()))
+      .catch(reportFailure(what))
       .finally(() => {
-        if (this.callQueues.get(id) === task) this.callQueues.delete(id);
+        if (this.queues.get(id) === task) this.queues.delete(id);
       });
-    this.callQueues.set(id, task);
+    this.queues.set(id, task);
   }
 
   /** Makes the chat message show the call as it is now. */

@@ -15,6 +15,13 @@
       "when": 1798842988155,
       "tag": "0001_sim_number",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798858338895,
+      "tag": "0002_lost_since",
+      "breakpoints": true
     }
   ]
 }
