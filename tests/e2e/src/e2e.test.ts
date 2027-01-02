@@ -215,6 +215,18 @@ step("直接回复 Telegram 消息也能回短信", async () => {
   await appears("马上到");
 });
 
+step("在手机上打开会话，写一条短信发出去", async () => {
+  await android.back(2);
+  await android.tap("短信");
+  await android.tap(PERSON);
+  await android.fill("短信内容", "On my way");
+  await android.tap("发送");
+  await until("手机发出短信", async () =>
+    (await android.sentSms()).includes("On my way"),
+  );
+  await until("会话里显示已发送", () => android.find("已发送"));
+});
+
 step("拨出：双向有声音，静音、按键、挂断都有效", async () => {
   await page.goBack().catch(() => {});
   await dial(COMPANY);
@@ -286,7 +298,7 @@ step("来电：在聊天里直接拒接", async () => {
 step("在手机上接起来的电话，远程挂不断", async () => {
   const { message } = await ring();
   const data = message.reply_markup?.inline_keyboard[0]?.[1]?.callback_data;
-  await android.pressAnswer();
+  await android.tap("接听");
   await until("消息显示已在手机上接听", () =>
     message.text.startsWith("📞 已在手机上接听"),
   );
@@ -298,7 +310,7 @@ step("在手机上接起来的电话，远程挂不断", async () => {
   await Bun.sleep(3_000);
   expect(await android.callState()).toBe("busy");
 
-  await android.carrierHangsUp(PERSON);
+  await android.tap("挂断");
   await idle();
 });
 

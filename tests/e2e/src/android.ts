@@ -149,10 +149,6 @@ export class Android {
 
   // The person holding the phone
 
-  async pressAnswer() {
-    await this.shell("input keyevent KEYCODE_CALL");
-  }
-
   async pressEndCall() {
     await this.shell("input keyevent KEYCODE_ENDCALL");
   }
@@ -171,6 +167,11 @@ export class Android {
   }
 
   // The screen
+
+  async back(times: number) {
+    for (let press = 0; press < times; press++)
+      await this.shell("input keyevent KEYCODE_BACK");
+  }
 
   /** Taps the element with exactly this text or description. */
   async tap(label: string) {
