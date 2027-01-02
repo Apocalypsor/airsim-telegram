@@ -6,19 +6,22 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")" && pwd)
-SDK=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}}
+export ANDROID_HOME=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}}
 if [ -n "${JAVA_HOME:-}" ]; then export PATH="$JAVA_HOME/bin:$PATH"; fi
 JSON="$ROOT/build/dependencies/json.jar"
-CLASSES="$ROOT/build/apk/classes"
 OUT="$ROOT/build/test"
-APP=src/moe/dov/telesim/phonecontrol
 SELECTED=" $* "
 
+GRADLE=(writeTestClasspath)
+# Calls that are missing on the oldest supported Android.
+if [ "$SELECTED" = "  " ]; then GRADLE+=(lintDebug); fi
 "$ROOT/build.sh" >/dev/null
+"$ROOT/gradlew" --project-dir "$ROOT" --quiet "${GRADLE[@]}"
 rm -rf "$OUT"
-mkdir -p "$OUT"
+mkdir -p "$OUT" "$(dirname "$JSON")"
 [ -f "$JSON" ] || curl -fsSL https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar -o "$JSON"
 echo "3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed  $JSON" | shasum -a 256 -c - >/dev/null
+CLASSPATH_ALL="$JSON:$(cat "$ROOT/build/test-classpath.txt"):$ANDROID_HOME/platforms/android-37.2/android.jar"
 
 # suite <name> [source file or directory...]: later files replace earlier ones, the suite's own win.
 suite() {
@@ -33,13 +36,12 @@ suite() {
   find "$out/src" -name '*Tests.java' -delete
   cp -R "$ROOT/test/$name/." "$out/src"
   find "$out/src" -name '*.java' > "$out/sources.txt"
-  local classpath="$CLASSES:$JSON:$ROOT/build/dependencies/shizuku-api.jar:$SDK/platforms/android-35/android.jar"
-  javac -encoding UTF-8 --release 17 -nowarn -cp "$classpath" -d "$out/classes" @"$out/sources.txt" 2> "$out/javac.log" \
+  javac -encoding UTF-8 --release 17 -nowarn -cp "$CLASSPATH_ALL" -d "$out/classes" @"$out/sources.txt" 2> "$out/javac.log" \
     || { cat "$out/javac.log" >&2; exit 1; }
   for test in "$ROOT/test/$name"/*Tests.java; do
     package=$(sed -n 's/^package \(.*\);.*/\1/p' "$test")
     test=$(basename "$test" .java)
-    java -ea:moe.dov.telesim... -Xmx256m -cp "$out/classes:$classpath" "$package.$test" > "$out/$test.log" 2>&1 \
+    java -ea:moe.dov.telesim... -Xmx256m -cp "$out/classes:$CLASSPATH_ALL" "$package.$test" > "$out/$test.log" 2>&1 \
       || { cat "$out/$test.log" >&2; echo "FAIL $name/$test" >&2; exit 1; }
     echo "ok $name/$test"
   done
@@ -61,12 +63,6 @@ suite privileged test/stubs/android/os/Build.java test/stubs/android/util/Log.ja
 suite bridge
 
 if [ "$SELECTED" = "  " ]; then
-  # Java calls that compile here but are missing on Android 10 to 13.
-  find "$CLASSES" -name '*.class' -print0 | xargs -0 javap -c -p > "$OUT/calls.txt"
-  if grep -E 'java/io/[^ ]+\.(toString:\(Ljava/nio/charset/Charset;|readAllBytes:|readNBytes:|writeBytes:\(\[B\)|nullInputStream:)|java/util/[^ ]+\.toArray:\(Ljava/util/function/IntFunction;|java/util/stream/Stream\.toList:|java/lang/(CharSequence|StringBuilder|StringBuffer)\.isEmpty:|java/net/(URLEncoder|URLDecoder)\.(encode|decode):\(Ljava/lang/String;Ljava/nio/charset/Charset;' "$OUT/calls.txt"; then
-    echo "FAIL: these calls need a newer Android than the app supports" >&2
-    exit 1
-  fi
   python3 "$ROOT/test/check_manifest.py"
   echo "All Android tests passed"
 fi

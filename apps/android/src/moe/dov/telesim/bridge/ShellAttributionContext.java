@@ -4,6 +4,8 @@ import android.content.AttributionSource;
 import android.content.ContextWrapper;
 import android.os.Process;
 
+import androidx.annotation.RequiresApi;
+
 /** UID-owned attribution for the root/Shizuku app_process, which has no application Context. */
 final class ShellAttributionContext extends ContextWrapper {
     private final int uid;
@@ -37,6 +39,7 @@ final class ShellAttributionContext extends ContextWrapper {
     }
 
     @Override
+    @RequiresApi(31)
     public AttributionSource getAttributionSource() {
         return new AttributionSource.Builder(uid).setPackageName(packageName).build();
     }

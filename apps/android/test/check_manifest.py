@@ -31,7 +31,7 @@ def schemes(node):
     return {x.get(ANDROID + "scheme") for x in node.findall("intent-filter/data")}
 
 
-check(manifest.get("package") == PACKAGE, "unexpected package id")
+check(f'applicationId = "{PACKAGE}"' in (ROOT / "build.gradle.kts").read_text(), "unexpected package id")
 for provider in app.findall("provider"):
     check(provider.get(ANDROID + "authorities").startswith(PACKAGE + "."), "a provider would clash with another app")
 

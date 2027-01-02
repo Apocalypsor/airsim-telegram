@@ -1,13 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="moe.dov.telesim"
-    android:versionCode="1"
-    android:versionName="0.6.1">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
     </queries>
 
-    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
@@ -36,7 +32,6 @@
     <application
         android:name="moe.dov.telesim.phonecontrol.StandaloneBridgeApplication"
         android:allowBackup="false"
-        android:debuggable="true"
         android:icon="@mipmap/ic_launcher"
         android:label="TeleSIM"
         android:networkSecurityConfig="@xml/network_security_config"
