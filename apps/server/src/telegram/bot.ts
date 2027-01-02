@@ -2,6 +2,7 @@ import type { Trouble } from "@server/caller/protocol";
 import type { CallerService } from "@server/caller/service";
 import type { CallService } from "@server/calls/service";
 import type { Config } from "@server/config";
+import type { AppDatabase } from "@server/db/client";
 import type { Events } from "@server/events";
 import { extractCode } from "@server/messages/code";
 import type { MessageService } from "@server/messages/service";
@@ -13,7 +14,13 @@ import {
   callText,
   lostText,
   messageText,
+  sentText,
 } from "@server/telegram/text";
+import {
+  type Conversation,
+  type TopicProblem,
+  Topics,
+} from "@server/telegram/topics";
 import type { Call, Message } from "@server/types";
 import { AppError } from "@server/utils/errors";
 import { log } from "@server/utils/log";
@@ -22,12 +29,26 @@ import { Bot, GrammyError, InlineKeyboard } from "grammy";
 
 interface Services {
   config: Config;
+  db: AppDatabase["orm"];
   events: Events;
   phones: PhoneService;
   messages: MessageService;
   calls: CallService;
   /** Null without a second account. */
   caller: CallerService | null;
+}
+
+interface Place {
+  chat: number;
+  /** The topic, in a group. */
+  thread?: number | undefined;
+}
+
+interface Extras {
+  quiet?: boolean;
+  /** Buttons that open the Mini App depend on the chat they are in. */
+  buttons?: (chat: number) => InlineKeyboard;
+  replyTo?: number;
 }
 
 const REJECT = "reject:";
@@ -40,14 +61,27 @@ const TROUBLES: Record<Trouble, string> = {
   privacy:
     "你的隐私设置不让小号打过来。在“隐私与安全 → 通话”里把小号加到“始终允许”",
 };
+const TOPIC_PROBLEMS: Record<TopicProblem, string> = {
+  forum: "群里还没有打开“话题”。在群的编辑页里打开它",
+  rights: "我在群里还没有“管理话题”权限。把我设为管理员，并打开这一项",
+  members: "群里只能有你和我，别人能看到你的短信和验证码",
+  app: "群里的按钮还打不开小程序。在 @BotFather 里给我启用 Main Mini App，地址填",
+};
 /** Any fixed UUID; it only keeps our IDs apart from other uses of UUIDv5. */
 const REPLY_IDS = "6f0d8c1e-52a4-4f0b-9a53-0c6e1f7d2b48";
 
-/** The owner's private chat: notifications out, quick actions in. */
+/**
+ * The owner's private chat, and the group with a topic for every conversation
+ * if there is one: notifications out, quick actions in.
+ */
 export class TelegramBot {
   username = "";
   private readonly bot: Bot;
   private readonly owner: number;
+  private readonly botId: string;
+  private readonly topics: Topics;
+  /** Resolved once it is known who the bot is and whether the group works. */
+  private readonly ready = Promise.withResolvers<void>();
   private readonly stopped = new AbortController();
   private announcing = false;
   /**
@@ -55,22 +89,38 @@ export class TelegramBot {
    * overtakes the send.
    */
   private readonly queues = new Map<string, Promise<void>>();
-  /** SMS sent by replying in the chat, by message ID. */
-  private readonly replies = new Map<string, number>();
+  /** Where the SMS that were written in Telegram came from, by their ID. */
+  private readonly replies = new Map<string, Place & { message: number }>();
 
   constructor(private readonly services: Services) {
     const { config, events } = services;
     this.owner = config.ownerId;
+    // The token begins with it.
+    this.botId = config.botToken.split(":")[0] ?? "";
     this.bot = new Bot(config.botToken, {
       client: { apiRoot: config.telegramApiUrl },
     });
     this.bot.api.config.use(persist(this.stopped.signal));
+    this.topics = new Topics(
+      services.db,
+      services.phones,
+      this.bot.api,
+      this.owner,
+    );
 
     this.handleUpdates();
 
-    events.on("call", ({ id, direction }) => {
-      // Outgoing calls start on screen; the chat has nothing to add.
-      if (direction === "in") this.queueCall(id);
+    events.on("call", (call) => {
+      if (call.direction === "in") this.queueCall(call.id);
+      // It started on screen, so only a topic has use for a record of it.
+      else if (call.phase === "ended")
+        this.enqueue(call.id, "call", () =>
+          this.sendToTopic(
+            conversationOf(call),
+            callText(call, this.phoneOf(call)),
+            { quiet: true, buttons: (chat) => this.callKeyboard(chat, call) },
+          ),
+        );
     });
     events.on("message", (message) => {
       if (message.direction === "in") void this.announceMessages();
@@ -78,7 +128,7 @@ export class TelegramBot {
     });
     events.on("phonePaired", (phone) => {
       this.say(
-        `✅ 已绑定 ${phone.name}\n这台手机的来电和短信会发到这里。`,
+        `✅ 已绑定 ${phone.name}\n这台手机的来电和短信会发到${this.topics.usable ? "群里" : "这里"}。`,
       ).catch(reportFailure("paired"));
     });
     events.on("phoneLost", (phone, awayMs) => {
@@ -86,25 +136,26 @@ export class TelegramBot {
     });
     events.on("phoneBack", (phone, awayMs) => {
       this.enqueue(phone.id, "back", () =>
-        this.bot.api.sendMessage(this.owner, backText(phone, awayMs), {
-          disable_notification: true,
+        this.send({ chat: this.owner }, backText(phone, awayMs), {
+          quiet: true,
         }),
       );
     });
     events.on("hangupUnconfirmed", (call) => {
-      this.say(
+      this.post(
+        conversationOf(call),
         `⚠️ 手机没有确认挂断\n${callerOf(call)}\n请看一下手机，电话可能还没断。`,
       ).catch(reportFailure("hangup"));
     });
     events.on("callerFailed", (call, message) => {
-      this.bot.api
-        .sendMessage(this.owner, `⚠️ ${message}\n${callerOf(call)}`, {
-          reply_markup: this.openButton(
+      this.post(conversationOf(call), `⚠️ ${message}\n${callerOf(call)}`, {
+        buttons: (chat) =>
+          this.openButton(
+            chat,
             call.phase === "ringing" ? "打开来电" : "回到通话",
             { call: call.id },
           ),
-        })
-        .catch(reportFailure("caller"));
+      }).catch(reportFailure("caller"));
     });
     events.on("callerTrouble", (trouble) => {
       this.say(
@@ -127,12 +178,16 @@ export class TelegramBot {
     await this.bot.init();
     this.username = this.bot.botInfo.username ?? "";
     log("telegram_started", { bot: this.username });
+    await this.checkTopics().catch(reportFailure("topics"));
+    this.ready.resolve();
 
     this.setUp().catch(reportFailure("setup"));
     // What a restart kept from reaching the chat.
     void this.announceMessages();
     for (const id of this.services.calls.unannounced()) this.queueCall(id);
-    await this.bot.start({ allowed_updates: ["message", "callback_query"] });
+    await this.bot.start({
+      allowed_updates: ["message", "callback_query", "my_chat_member"],
+    });
   }
 
   async stop() {
@@ -144,6 +199,7 @@ export class TelegramBot {
     await this.bot.api.setMyCommands([
       { command: "start", description: "打开面板" },
       { command: "pair", description: "绑定一台安卓手机" },
+      { command: "topics", description: "按联系人分话题" },
     ]);
     await this.bot.api.setChatMenuButton({
       chat_id: this.owner,
@@ -157,22 +213,66 @@ export class TelegramBot {
 
   private handleUpdates() {
     const { calls, messages, phones, config } = this.services;
+    const { topics } = this;
+
+    // Whoever joins can read along, no matter who let them in.
+    this.bot.on(
+      ["message:new_chat_members", "message:left_chat_member"],
+      async ({ chat }) => {
+        if (chat.id === topics.group?.id) await this.checkTopics();
+      },
+    );
+    // Turning on topics gives a small group another ID.
+    this.bot.on("message:migrate_to_chat_id", async ({ chat, message }) => {
+      if (chat.id === topics.group?.id)
+        await this.checkTopics(message.migrate_to_chat_id);
+    });
 
     this.bot.use(async (context, next) => {
-      if (context.from?.id === this.owner && context.chat?.type === "private")
+      if (context.from?.id === this.owner) await next();
+    });
+
+    this.bot.on("my_chat_member", async ({ chat }) => {
+      if (chat.type === "group" || chat.type === "supergroup")
+        await this.checkTopics(chat.id);
+    });
+
+    // Telegram does not tell when topics or the Mini App are turned on.
+    this.bot.command("topics", async (context) => {
+      const { chat } = context;
+      await topics.check(chat.type === "private" ? undefined : chat.id);
+      await context.reply(this.topicsText(), {
+        link_preview_options: { is_disabled: true },
+        ...(topics.group
+          ? {}
+          : {
+              reply_markup: new InlineKeyboard().url(
+                "把我加进群",
+                `https://t.me/${this.username}?startgroup&admin=manage_topics`,
+              ),
+            }),
+      });
+    });
+
+    this.bot.use(async ({ chat }, next) => {
+      if (chat && (chat.type === "private" || chat.id === topics.group?.id))
         await next();
     });
 
-    this.bot.command("start", async (context) => {
+    const privately = this.bot.chatType("private");
+
+    privately.command("start", async (context) => {
       await context.reply(
-        phones.list().length > 0
-          ? "新短信和来电会发到这里。回复某条短信，就能直接回信。"
-          : "还没有绑定手机，先发送 /pair 绑定一台。",
-        { reply_markup: this.openButton("打开") },
+        phones.list().length === 0
+          ? "还没有绑定手机，先发送 /pair 绑定一台。"
+          : topics.usable
+            ? "新短信和来电会发到群里，每个联系人一个话题。"
+            : "新短信和来电会发到这里。回复某条短信，就能直接回信。",
+        { reply_markup: this.openButton(this.owner, "打开") },
       );
     });
 
-    this.bot.command("pair", async (context) => {
+    privately.command("pair", async (context) => {
       const { code } = phones.codes.create();
       const { host } = new URL(config.publicUrl);
       const text = [
@@ -198,34 +298,56 @@ export class TelegramBot {
     });
 
     this.bot.on("message:text", async (context) => {
-      const { message_id, date, text } = context.message;
-      const target = context.message.reply_to_message?.message_id;
-      const original = target
-        ? messages.byTelegramMessage(this.reference(target))
-        : null;
+      const { message_id, message_thread_id, date, text } = context.message;
+      const { chat } = context;
+      const inGroup = chat.type !== "private";
 
-      if (!original) {
-        await context.reply("要回短信，请直接回复那条短信通知。", {
-          reply_markup: this.openButton("写新短信", { tab: "messages" }),
+      if (inGroup && context.entities("bot_command")[0]?.offset === 0) {
+        await context.reply("命令请发到和我的私聊里，这条没有当短信发出。", {
+          reply_parameters: { message_id },
         });
+        return;
+      }
+
+      const target = context.message.reply_to_message?.message_id;
+      const recipient =
+        (target &&
+          messages.byTelegramMessage(this.reference(chat.id, target))) ||
+        topics.at(chat.id, message_thread_id);
+
+      if (!recipient) {
+        await context.reply(
+          inGroup
+            ? "要发短信，请写在对方的话题里。"
+            : "要回短信，请直接回复那条短信通知。",
+          {
+            reply_markup: this.openButton(chat.id, "写新短信", {
+              tab: "messages",
+            }),
+          },
+        );
         return;
       }
 
       // Telegram repeats an update it got no confirmation for. The same
       // message must then lead to the same SMS.
       const id = Bun.randomUUIDv5(
-        `${this.reference(message_id)}:${date}`,
+        `${this.reference(chat.id, message_id)}:${date}`,
         REPLY_IDS,
       );
-      this.replies.set(id, message_id);
+      this.replies.set(id, {
+        chat: chat.id,
+        thread: message_thread_id,
+        message: message_id,
+      });
 
       try {
         messages.send({
           id,
-          phoneId: original.phoneId,
-          to: original.peer,
+          phoneId: recipient.phoneId,
+          to: recipient.peer,
           body: text,
-          sim: original.sim,
+          sim: recipient.sim,
         });
       } catch (error) {
         this.replies.delete(id);
@@ -236,15 +358,69 @@ export class TelegramBot {
       }
     });
 
+    // A topic looks like any other chat, where a picture would arrive.
+    this.bot.on("message:file", async (context) => {
+      const { message_id, message_thread_id } = context.message;
+      if (topics.at(context.chat.id, message_thread_id))
+        await context.reply("⚠️ 没有发出：短信只能发文字", {
+          reply_parameters: { message_id },
+        });
+    });
+
     this.bot.catch(({ error }) => reportFailure("update")(error));
   }
 
+  /** Tells the owner when the group starts or stops being used. */
+  private async checkTopics(id?: number) {
+    const before = this.topics.group;
+    await this.topics.check(id);
+    const { group } = this.topics;
+    if (group?.id === before?.id && group?.problem === before?.problem) return;
+
+    await this.say(
+      group
+        ? this.topicsText()
+        : "我已经不在群里了。短信和来电恢复发到这里，不再分话题。",
+    );
+  }
+
+  private topicsText() {
+    const { group } = this.topics;
+    const { publicUrl } = this.services.config;
+    if (!group)
+      return [
+        "可以给每个联系人一个话题，短信和通话记录都放在一起：",
+        "",
+        `1. 在 @BotFather 里给我启用 Main Mini App，地址填 ${publicUrl}`,
+        "2. 建一个只有你自己的群，在群的编辑页里打开“话题”",
+        "3. 点下面的按钮把我加进去，保留“管理话题”权限",
+      ].join("\n");
+
+    const { problem } = group;
+    if (!problem)
+      return "✅ 短信和来电会发到群里，每个联系人一个话题。在话题里直接写字，就是给对方发短信。\n把我移出群，就恢复发到私聊。";
+
+    const fix = `${TOPIC_PROBLEMS[problem]}${problem === "app" ? ` ${publicUrl}` : ""}`;
+    return `⚠️ 还不能按联系人分话题：${fix}。\n改好后发 /topics 让我再看一次。在那之前，短信和来电照旧发到私聊。`;
+  }
+
   /**
-   * Message IDs start over with another bot, and a reply must never reach
-   * whoever had the same number before. The token begins with the bot's ID.
+   * Message IDs start over in another chat and with another bot, and a reply
+   * must never reach whoever had the same number before. The private chat is
+   * the one without an ID of its own.
    */
-  private reference(messageId: number) {
-    return `${this.services.config.botToken.split(":")[0]}:${messageId}`;
+  private reference(chat: number, message: number) {
+    return [this.botId, ...(chat === this.owner ? [] : [chat]), message].join(
+      ":",
+    );
+  }
+
+  /** The opposite of `reference`. Null for messages of another bot. */
+  private locate(reference: string | null) {
+    const [bot, ...ids] = reference?.split(":") ?? [];
+    if (bot !== this.botId) return null;
+    const [message = 0, chat = this.owner] = ids.map(Number).reverse();
+    return { chat, message };
   }
 
   /**
@@ -272,50 +448,45 @@ export class TelegramBot {
   }
 
   private async announceMessage(message: Message) {
-    const keyboard = new InlineKeyboard();
     const code = extractCode(message.body);
+    const buttons = (chat: number) => {
+      const keyboard = new InlineKeyboard();
+      if (code) keyboard.copyText(`复制 ${code}`, code);
+      if (normalizeNumber(message.peer))
+        this.addLink(keyboard, chat, "查看会话", {
+          phone: message.phoneId,
+          peer: message.peer,
+        });
+      return keyboard;
+    };
 
-    if (code) keyboard.copyText(`复制 ${code}`, code);
-    if (normalizeNumber(message.peer))
-      keyboard.webApp(
-        "查看会话",
-        this.pageUrl({ phone: message.phoneId, peer: message.peer }),
-      );
-
-    const phone = this.services.phones
-      .list()
-      .find(({ id }) => id === message.phoneId);
-    const sent = await this.bot.api.sendMessage(
-      this.owner,
-      messageText(message, phone),
-      {
-        disable_notification: Date.now() - message.at > RECENT_MS,
-        link_preview_options: { is_disabled: true },
-        reply_markup: keyboard,
-      },
+    const sent = await this.post(
+      message,
+      messageText(message, this.phoneOf(message)),
+      { quiet: Date.now() - message.at > RECENT_MS, buttons },
     );
-    this.services.messages.setTelegramMessage(
-      message.id,
-      this.reference(sent.message_id),
-    );
+    this.services.messages.setTelegramMessage(message.id, sent);
   }
 
-  /** Failures always reach the chat; success only matters for a chat reply. */
+  /**
+   * Failures always reach the owner. Success shows on the message when it was
+   * written in Telegram; otherwise only a topic has use for a record of it.
+   */
   private async reportOutgoing(message: Message) {
     if (message.status === "sending") return;
 
     const reply = this.replies.get(message.id);
     this.replies.delete(message.id);
 
-    if (message.status === "failed")
-      await this.say(
-        `⚠️ 短信没有发出\n${message.name || message.peer}\n${message.error ?? ""}`,
-        reply,
-      );
-    else if (reply)
-      await this.bot.api.setMessageReaction(this.owner, reply, [
+    if (message.status === "failed") {
+      const text = `⚠️ 短信没有发出\n${message.name || message.peer}\n${message.error ?? ""}`;
+      if (reply) await this.send(reply, text, { replyTo: reply.message });
+      else await this.post(message, text);
+    } else if (reply)
+      await this.bot.api.setMessageReaction(reply.chat, reply.message, [
         { type: "emoji", emoji: "👍" },
       ]);
+    else await this.sendToTopic(message, sentText(message), { quiet: true });
   }
 
   private queueCall(id: string) {
@@ -334,30 +505,27 @@ export class TelegramBot {
 
   /** Makes the chat message show the call as it is now. */
   private async syncCall(id: string) {
-    const { calls, phones, caller } = this.services;
-    const shown = calls.telegramMessage(id);
+    const { calls, caller } = this.services;
+    const shown = this.locate(calls.telegramMessage(id));
     // No need to hear of it twice. Ends early when the call does.
     const quiet = !shown && ((await caller?.rings(id)) ?? false);
     const call = calls.get(id);
-    const messageId = Number(shown?.split(":")[1]);
-    const phone = phones.list().find(({ id }) => id === call.phoneId);
-    const text = callText(call, phone);
-    const keyboard = this.callKeyboard(call);
+    const text = callText(call, this.phoneOf(call));
 
-    if (shown !== this.reference(messageId)) {
+    if (!shown) {
       // Telegram was unreachable while it rang; only a missed call is still news.
       if (call.phase === "ended" && call.outcome !== "missed") return;
-      const sent = await this.bot.api.sendMessage(this.owner, text, {
-        disable_notification: quiet,
-        reply_markup: keyboard,
+      const sent = await this.post(conversationOf(call), text, {
+        quiet,
+        buttons: (chat) => this.callKeyboard(chat, call),
       });
-      calls.setTelegramMessage(id, this.reference(sent.message_id));
+      calls.setTelegramMessage(id, sent);
       return;
     }
 
     try {
-      await this.bot.api.editMessageText(this.owner, messageId, text, {
-        reply_markup: keyboard,
+      await this.bot.api.editMessageText(shown.chat, shown.message, text, {
+        reply_markup: this.callKeyboard(shown.chat, call),
       });
     } catch (error) {
       if (
@@ -367,33 +535,49 @@ export class TelegramBot {
     }
   }
 
-  private callKeyboard(call: Call) {
+  private callKeyboard(chat: number, call: Call) {
+    const { id, phase, phoneId, number } = call;
     const keyboard = new InlineKeyboard();
 
-    if (call.phase === "ringing")
-      return keyboard
-        .webApp("接听", this.pageUrl({ call: call.id }))
-        .text("拒接", `${REJECT}${call.id}`);
-
-    if (call.phase === "active" && call.answeredOn === "app")
-      return keyboard.webApp("回到通话", this.pageUrl({ call: call.id }));
-
-    if (call.phase === "ended" && normalizeNumber(call.number))
-      return keyboard
-        .webApp(
-          "回拨",
-          this.pageUrl({ phone: call.phoneId, dial: call.number }),
-        )
-        .webApp(
-          "发短信",
-          this.pageUrl({ phone: call.phoneId, peer: call.number }),
-        );
+    if (phase === "ringing") {
+      this.addLink(keyboard, chat, "接听", { call: id });
+      keyboard.text("拒接", `${REJECT}${id}`);
+    } else if (phase === "active" && call.answeredOn === "app")
+      this.addLink(keyboard, chat, "回到通话", { call: id });
+    else if (phase === "ended" && normalizeNumber(number)) {
+      const again = call.direction === "in" ? "回拨" : "重拨";
+      this.addLink(keyboard, chat, again, { phone: phoneId, dial: number });
+      this.addLink(keyboard, chat, "发短信", { phone: phoneId, peer: number });
+    }
 
     return keyboard;
   }
 
-  private openButton(text: string, query: Record<string, string> = {}) {
-    return new InlineKeyboard().webApp(text, this.pageUrl(query));
+  private openButton(
+    chat: number,
+    text: string,
+    query: Record<string, string> = {},
+  ) {
+    return this.addLink(new InlineKeyboard(), chat, text, query);
+  }
+
+  /**
+   * Telegram only opens the Mini App straight from a button in the private
+   * chat. In a group it takes a link, which has room for a single word.
+   */
+  private addLink(
+    keyboard: InlineKeyboard,
+    chat: number,
+    text: string,
+    query: Record<string, string>,
+  ) {
+    if (chat === this.owner) return keyboard.webApp(text, this.pageUrl(query));
+
+    const word = Buffer.from(String(new URLSearchParams(query)));
+    return keyboard.url(
+      text,
+      `https://t.me/${this.username}?startapp=${word.toString("base64url")}`,
+    );
   }
 
   private pageUrl(query: Record<string, string> = {}) {
@@ -403,12 +587,64 @@ export class TelegramBot {
     return url.toString();
   }
 
-  private say(text: string, replyTo?: number) {
-    return this.bot.api.sendMessage(this.owner, text, {
+  private phoneOf({ phoneId }: { phoneId: string }) {
+    return this.services.phones.list().find(({ id }) => id === phoneId);
+  }
+
+  /** What is not about a conversation stays in the private chat. */
+  private say(text: string) {
+    return this.send({ chat: this.owner }, text);
+  }
+
+  /** Better in the private chat than not at all. */
+  private async post(
+    conversation: Conversation,
+    text: string,
+    extras: Extras = {},
+  ) {
+    const sent = await this.sendToTopic(conversation, text, extras).catch(
+      (error) => {
+        if (!(error instanceof GrammyError)) throw error;
+        reportFailure("topic")(error);
+        return null;
+      },
+    );
+    return sent ?? this.send({ chat: this.owner }, text, extras);
+  }
+
+  /** Null without a group that can be used. */
+  private async sendToTopic(
+    conversation: Conversation,
+    text: string,
+    extras: Extras,
+  ) {
+    await this.ready.promise;
+    return this.topics.use(conversation, (topic) =>
+      this.send(topic, text, extras),
+    );
+  }
+
+  /** Returns the reference to the new message. */
+  private async send(
+    { chat, thread }: Place,
+    text: string,
+    { quiet, buttons, replyTo }: Extras = {},
+  ) {
+    const { message_id } = await this.bot.api.sendMessage(chat, text, {
+      link_preview_options: { is_disabled: true },
+      ...(thread === undefined ? {} : { message_thread_id: thread }),
+      ...(quiet === undefined ? {} : { disable_notification: quiet }),
+      ...(buttons ? { reply_markup: buttons(chat) } : {}),
       ...(replyTo ? { reply_parameters: { message_id: replyTo } } : {}),
     });
+    return this.reference(chat, message_id);
   }
 }
+
+const conversationOf = (call: Call): Conversation => ({
+  ...call,
+  peer: call.number,
+});
 
 const reportFailure = (what: string) => (error: unknown) =>
   log("telegram_failed", { what, reason: describe(error) });

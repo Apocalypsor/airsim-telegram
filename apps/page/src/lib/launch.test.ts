@@ -50,9 +50,21 @@ test("the messages button opens the messages", () => {
   expect(launchPath("?tab=messages")).toBe("/messages");
 });
 
-test.each(["", "?", "?tab=unknown", "?phone=p1", "?peer=10086"])(
-  "%p is an ordinary start",
-  (query) => {
-    expect(launchPath(query)).toBeNull();
-  },
-);
+test("a button in a group opens the same conversation", () => {
+  const query = new URLSearchParams({ phone: "p1", peer: "+12125550100" });
+  const word = Buffer.from(query.toString()).toString("base64url");
+  expect(launchPath(`?tgWebAppStartParam=${word}`)).toBe(
+    launchPath(`?${query}`),
+  );
+});
+
+test.each([
+  "",
+  "?",
+  "?tab=unknown",
+  "?phone=p1",
+  "?peer=10086",
+  "?tgWebAppStartParam=*",
+])("%p is an ordinary start", (query) => {
+  expect(launchPath(query)).toBeNull();
+});

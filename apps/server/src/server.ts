@@ -69,6 +69,7 @@ export const startServer = (config: Config, overrides: Overrides = {}) => {
     );
   const bot = new TelegramBot({
     config,
+    db: database.orm,
     events,
     phones,
     messages,

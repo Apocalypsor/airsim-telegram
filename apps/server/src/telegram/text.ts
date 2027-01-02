@@ -8,10 +8,19 @@ export const callerOf = ({ name, number }: Pick<Call, "name" | "number">) =>
 
 export const callText = (call: Call, phone: Phone | undefined) => {
   const line = [phone?.name, call.sim].filter(Boolean).join(" · ");
-  return [callTitle(call), callerOf(call), ownLine(call, phone) || line]
+  return [
+    callTitle(call),
+    callerOf(call),
+    ownLine(call, phone) || line,
+    call.outcome === "failed" && call.error,
+  ]
     .filter(Boolean)
     .join("\n");
 };
+
+/** An SMS written in the Mini App, for the topic that misses it otherwise. */
+export const sentText = ({ body }: Message) =>
+  `📤 已发短信\n\n${body}`.slice(0, MAX_LENGTH);
 
 export const messageText = (message: Message, phone: Phone | undefined) => {
   const sender = message.name
@@ -112,6 +121,10 @@ const callTitle = (call: Call) => {
   if (call.phase === "active")
     return call.answeredOn === "phone" ? "📞 已在手机上接听" : "📞 通话中";
 
+  const { answeredAt, endedAt } = call;
+  const duration =
+    answeredAt && endedAt && ` · ${formatDuration(endedAt - answeredAt)}`;
+
   switch (call.outcome) {
     case "missed":
       return "📵 未接来电";
@@ -119,9 +132,11 @@ const callTitle = (call: Call) => {
       return "🚫 已拒接";
     case "lost":
       return "⚠️ 手机断开，通话已结束";
+    case "failed":
+      return "⚠️ 电话没有拨出";
+    case "unanswered":
+      return "📤 拨出，没有接通";
     default:
-      return call.answeredAt && call.endedAt
-        ? `☎️ 通话结束 · ${formatDuration(call.endedAt - call.answeredAt)}`
-        : "☎️ 通话结束";
+      return `${call.direction === "in" ? "☎️ 通话结束" : "📤 拨出"}${duration || ""}`;
   }
 };

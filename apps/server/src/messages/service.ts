@@ -16,7 +16,7 @@ import type { PhoneService } from "@server/phones/service";
 import { simLabel, simNumber } from "@server/phones/telemetry";
 import type { Message, Thread } from "@server/types";
 import { AppError } from "@server/utils/errors";
-import { normalizeNumber, sameNumber } from "@server/utils/number";
+import { matchPeer, normalizeNumber } from "@server/utils/number";
 import {
   and,
   asc,
@@ -306,17 +306,16 @@ export class MessageService {
 
   /** Reuses an existing thread when the number only differs in its prefix. */
   private resolvePeer(phoneId: string, value: string) {
-    const peer = normalizeNumber(value) || value.trim();
     const known = this.db
       .selectDistinct({ peer: messages.peer })
       .from(messages)
       .where(eq(messages.phoneId, phoneId))
       .all();
 
-    if (known.some((row) => row.peer === peer)) return peer;
-    const similar = known.filter((row) => sameNumber(row.peer, peer));
-    // With two candidates there is no telling whom the short form means.
-    return similar.length === 1 && similar[0] ? similar[0].peer : peer;
+    return matchPeer(
+      value,
+      known.map(({ peer }) => peer),
+    );
   }
 }
 

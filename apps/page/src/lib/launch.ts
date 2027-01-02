@@ -2,10 +2,13 @@ import { defaultStringifySearch } from "@tanstack/react-router";
 
 /**
  * Where a link from the chat leads. The bot can only open the root address, so
- * it passes the destination as a query string.
+ * it passes the destination as a query string. A link in a group has room for a
+ * single word, so there the query string comes packed as base64url.
  */
 export const launchPath = (query: string): string | null => {
-  const params = new URLSearchParams(query);
+  const outer = new URLSearchParams(query);
+  const packed = outer.get("tgWebAppStartParam");
+  const params = packed ? new URLSearchParams(unpack(packed)) : outer;
   const call = params.get("call");
   const phone = params.get("phone") ?? undefined;
   const peer = params.get("peer");
@@ -19,6 +22,15 @@ export const launchPath = (query: string): string | null => {
   if (params.get("tab") === "messages") return "/messages";
 
   return null;
+};
+
+const unpack = (word: string) => {
+  try {
+    return atob(word.replaceAll("-", "+").replaceAll("_", "/"));
+  } catch {
+    // Anybody can write such a link.
+    return "";
+  }
 };
 
 /** The dial pad with everything filled in, ready for a tap on 拨号. */

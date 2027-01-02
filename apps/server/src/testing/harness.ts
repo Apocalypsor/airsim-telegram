@@ -6,7 +6,11 @@ import { type CallTiming, defaultTiming } from "@server/calls/service";
 import { type Overrides, startServer } from "@server/server";
 import { FakePage } from "@server/testing/page";
 import { FakePhone } from "@server/testing/phone";
-import { signInitData, startFakeTelegram } from "@server/testing/telegram";
+import {
+  type FakeGroup,
+  signInitData,
+  startFakeTelegram,
+} from "@server/testing/telegram";
 
 // Structured logs would bury the test report.
 spyOn(console, "info").mockImplementation(() => {});
@@ -37,9 +41,15 @@ export type Harness = Awaited<ReturnType<typeof startHarness>>;
 export const startHarness = async ({
   dataDirectory = ":memory:",
   botToken = BOT_TOKEN,
+  group,
   ...overrides
-}: Overrides & { dataDirectory?: string; botToken?: string } = {}) => {
-  const telegram = startFakeTelegram(OWNER);
+}: Overrides & {
+  dataDirectory?: string;
+  botToken?: string;
+  /** From an earlier server, which the bot is still a member of. */
+  group?: FakeGroup;
+} = {}) => {
+  const telegram = startFakeTelegram(OWNER, 0, group);
   const server = startServer(
     {
       botToken,

@@ -2,6 +2,7 @@ import type { Battery, CallOutcome, CallPhase, Sim } from "@server/types";
 import {
   index,
   integer,
+  primaryKey,
   sqliteTable,
   text,
   uniqueIndex,
@@ -47,7 +48,10 @@ export const messages = sqliteTable(
     error: text("error"),
     unread: integer("unread", { mode: "boolean" }).notNull(),
     at: integer("at").notNull(),
-    /** Where the chat shows it: `<bot ID>:<message ID>`. */
+    /**
+     * Where Telegram shows it: `<bot ID>:<message ID>` in the private chat,
+     * `<bot ID>:<group ID>:<message ID>` in a group.
+     */
     telegramMessage: text("telegram_message"),
   },
   (table) => [
@@ -90,6 +94,36 @@ export const calls = sqliteTable(
   (table) => [index("calls_at").on(table.at)],
 );
 
+/** The Telegram group with a topic for every conversation; at most one. */
+export const groups = sqliteTable("groups", {
+  id: integer("id").primaryKey(),
+});
+
+/** Rows of an earlier group stay, in case the owner goes back to it. */
+export const topics = sqliteTable(
+  "topics",
+  {
+    groupId: integer("group_id").notNull(),
+    threadId: integer("thread_id").notNull(),
+    phoneId: text("phone_id")
+      .notNull()
+      .references(() => phones.id),
+    peer: text("peer").notNull(),
+    title: text("title").notNull(),
+    /** The SIM the conversation last went through; SMS written here use it. */
+    sim: text("sim").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.groupId, table.threadId] }),
+    uniqueIndex("topics_conversation").on(
+      table.groupId,
+      table.phoneId,
+      table.peer,
+    ),
+  ],
+);
+
 export type PhoneRow = typeof phones.$inferSelect;
 export type MessageRow = typeof messages.$inferSelect;
 export type CallRow = typeof calls.$inferSelect;
+export type TopicRow = typeof topics.$inferSelect;
