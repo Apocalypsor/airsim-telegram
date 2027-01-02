@@ -109,6 +109,8 @@ export const topics = sqliteTable(
       .notNull()
       .references(() => phones.id),
     peer: text("peer").notNull(),
+    /** Contact name on the phone, or an empty string. */
+    name: text("name").notNull().default(""),
     title: text("title").notNull(),
     /** The SIM the conversation last went through; SMS written here use it. */
     sim: text("sim").notNull(),

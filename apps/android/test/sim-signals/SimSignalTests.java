@@ -40,6 +40,16 @@ public final class SimSignalTests {
                             <= System.currentTimeMillis(),
                     "timestamp");
         }
+        String unnamed = SimSlotJson.identity(SimSlotJson.slots(context));
+        new CustomSIM("Carrier", "").save(context, "B");
+        JSONArray named = SimSlotJson.slots(context);
+        check(
+                named.getJSONObject(0).getString("custom_name").isEmpty()
+                        && named.getJSONObject(1).getString("custom_name").equals("Carrier"),
+                "only the name the user gave is reported as such");
+        check(
+                !SimSlotJson.identity(named).equals(unnamed),
+                "a name equal to the carrier's is still news");
         a.level = 0;
         a.componentLevel = 4;
         check(

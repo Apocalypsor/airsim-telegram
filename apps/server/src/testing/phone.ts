@@ -68,7 +68,8 @@ export class FakePhone {
     return response;
   }
 
-  heartbeat() {
+  /** Takes the owner's names for the SIMs; an older app does not send any. */
+  heartbeat(...names: string[]) {
     return this.post("/v1/events/heartbeat", {
       device_name: "测试手机",
       battery: { percent: 81, charging: true },
@@ -77,12 +78,19 @@ export class FakePhone {
           id: "sim-a",
           slot_index: 0,
           label: "卡一",
+          custom_name: names[0],
           number: "+12125550100",
           carrier_name: "T-Mobile",
           signal: { level: 3 },
           is_default_voice: true,
         },
-        { id: "sim-b", slot_index: 1, label: "卡二", is_default_sms: true },
+        {
+          id: "sim-b",
+          slot_index: 1,
+          label: "卡二",
+          custom_name: names[1],
+          is_default_sms: true,
+        },
       ],
     });
   }

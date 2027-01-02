@@ -1,6 +1,8 @@
 import type { AppDatabase } from "@server/db/client";
 import { groups, type TopicRow, topics } from "@server/db/schema";
 import type { PhoneService } from "@server/phones/service";
+import { findSim } from "@server/phones/telemetry";
+import type { Phone } from "@server/types";
 import { log } from "@server/utils/log";
 import { matchPeer } from "@server/utils/number";
 import { and, eq } from "drizzle-orm";
@@ -90,6 +92,22 @@ export class Topics {
     return null;
   }
 
+  /** Retitles the topics of a phone after a SIM was given another name. */
+  async refresh(phone: Phone) {
+    const { linked } = this;
+    if (!linked || linked.problem) return;
+
+    const rows = this.db
+      .select()
+      .from(topics)
+      .where(and(eq(topics.groupId, linked.id), eq(topics.phoneId, phone.id)))
+      .all()
+      // A SIM the phone does not report right now may come back.
+      .filter(({ sim }) => findSim(phone.sims, sim));
+    // All at once, so that no message changes a row that is still to come.
+    await Promise.all(rows.map((row) => this.follow(row)));
+  }
+
   /** Whose topic this is, and the SIM it last went through. */
   at(chat: number, thread: number | undefined) {
     if (thread === undefined) return undefined;
@@ -129,8 +147,9 @@ export class Topics {
   }
 
   private async make(groupId: number, conversation: Conversation) {
-    const { phoneId, peer, sim } = conversation;
-    const title = this.titleOf(conversation);
+    const { phoneId, name, sim } = conversation;
+    const peer = matchPeer(conversation.peer, []);
+    const title = this.titleOf({ phoneId, peer, name, sim });
     const made = await this.api.createForumTopic(groupId, title);
     return this.db
       .insert(topics)
@@ -138,7 +157,8 @@ export class Topics {
         groupId,
         threadId: made.message_thread_id,
         phoneId,
-        peer: matchPeer(peer, []),
+        peer,
+        name,
         title,
         sim,
       })
@@ -146,16 +166,17 @@ export class Topics {
       .get();
   }
 
-  /** Keeps up with a contact that got a name and with the SIM in use. */
-  private async follow(row: TopicRow, conversation: Conversation) {
+  /** Keeps up with a contact that got a name, the SIM in use and its name. */
+  private async follow(row: TopicRow, latest?: Conversation) {
     const { groupId, threadId } = row;
-    const title = conversation.name ? this.titleOf(conversation) : row.title;
-    const sim = conversation.sim || row.sim;
-    if (title === row.title && sim === row.sim) return;
+    const name = latest?.name || row.name;
+    const sim = latest?.sim || row.sim;
+    const title = this.titleOf({ ...row, name, sim });
+    if (title === row.title && name === row.name && sim === row.sim) return;
 
     this.db
       .update(topics)
-      .set({ title, sim })
+      .set({ title, name, sim })
       .where(isTopic(groupId, threadId))
       .run();
     if (title === row.title) return;
@@ -165,14 +186,12 @@ export class Topics {
       .catch(() => log("topic_rename_failed"));
   }
 
-  /** With several phones the same person can have a topic for each. */
-  private titleOf({ phoneId, peer, name }: Conversation) {
-    const phones = this.phones.list();
-    const phone = phones.find(({ id }) => id === phoneId);
-    return [name || peer || "未知号码", phones.length > 1 && phone?.name]
-      .filter(Boolean)
-      .join(" · ")
-      .slice(0, MAX_TITLE);
+  /** Like `[Tello] +12125550199`: the SIM it goes through, then the sender. */
+  private titleOf({ phoneId, peer, name, sim }: Conversation) {
+    const sender = name || peer || "未知号码";
+    const phone = this.phones.list().find(({ id }) => id === phoneId);
+    const title = phone ? `[${lineOf(phone, sim)}] ${sender}` : sender;
+    return title.slice(0, MAX_TITLE);
   }
 
   private link(linked: Topics["linked"]) {
@@ -215,6 +234,13 @@ export class Topics {
     }
   }
 }
+
+/** What the owner calls the SIM, or else its number. */
+const lineOf = (phone: Phone, label: string) => {
+  const sim = findSim(phone.sims, label);
+  // An older app sends the owner's name as the carrier's, and does not say so.
+  return (sim?.customName ?? sim?.carrier) || sim?.number || phone.name;
+};
 
 const isTopic = (groupId: number, threadId: number) =>
   and(eq(topics.groupId, groupId), eq(topics.threadId, threadId));

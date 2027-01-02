@@ -6,6 +6,11 @@ export interface Sim {
   /** Zero-based slot, or -1 when the phone does not report one. */
   slot: number;
   label: string;
+  /**
+   * What the owner calls it, or an empty string. Older apps leave it out and
+   * only put that name in `label` and `carrier`.
+   */
+  customName?: string;
   number: string;
   carrier: string;
   /** 0 to 4 bars. */

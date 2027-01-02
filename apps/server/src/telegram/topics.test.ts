@@ -33,10 +33,11 @@ afterEach(() => app.stop());
 const sent = () => phone.executed.filter(({ type }) => type === "send_sms");
 const privately = (at = app) =>
   at.telegram.messages.filter(({ chat_id }) => chat_id === OWNER);
-/** The thread of the only topic with this name. */
+const titles = () => [...app.telegram.group.topics.values()];
+/** The thread of the only topic of this sender. */
 const threadOf = (name: string, at = app) => {
-  const found = [...at.telegram.group.topics].filter(
-    ([, title]) => title === name,
+  const found = [...at.telegram.group.topics].filter(([, title]) =>
+    title.endsWith(`] ${name}`),
   );
   return found.length === 1 ? found[0]?.[0] : undefined;
 };
@@ -152,6 +153,33 @@ describe("a conversation", () => {
     const [again] = record.reply_markup?.inline_keyboard[0] ?? [];
     expect(destination(again?.url)).toEqual({ phone: phone.id, dial: BANK });
     expect(inTopic(BANK)).toHaveLength(2);
+  });
+
+  test("is titled with its SIM and the sender", async () => {
+    await join();
+    await phone.heartbeat("工作", "");
+    await phone.receiveSms({ content: "一" });
+    await shown(BANK, "一");
+    expect(titles()).toEqual([`[工作] ${BANK}`]);
+
+    await phone.receiveSms({ content: "二", sim_slot: "SIM 2" });
+    await shown(BANK, "二");
+    // That SIM has neither a name nor a number.
+    expect(titles()).toEqual([`[测试手机] ${BANK}`]);
+  });
+
+  test("is retitled as soon as its SIM gets another name", async () => {
+    await join();
+    await phone.receiveSms({ content: "一", sender_name: "银行" });
+    await shown("银行", "一");
+    // What an older app sends as the carrier can be the owner's name.
+    expect(titles()).toEqual(["[T-Mobile] 银行"]);
+
+    await phone.heartbeat("工作");
+    await eventually(() => titles()[0] === "[工作] 银行");
+    await phone.heartbeat("");
+    await eventually(() => titles()[0] === "[+12125550100] 银行");
+    expect(inTopic("银行")).toHaveLength(1);
   });
 
   test("takes the name of the contact once it is known", async () => {

@@ -121,6 +121,7 @@ public final class SimSlotJson {
                         new JSONObject()
                                 .put("id", account.key())
                                 .put("label", account.label())
+                                .put("custom_name", CustomSIM.of(context, account.key()).name())
                                 .put("number", account.number())
                                 .put("slot_index", account.slotIndex())
                                 .put("carrier_name", account.carrierName())
@@ -150,6 +151,7 @@ public final class SimSlotJson {
                     new String[] {
                         "id",
                         "label",
+                        "custom_name",
                         "number",
                         "slot_index",
                         "carrier_name",

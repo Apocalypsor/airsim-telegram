@@ -126,6 +126,12 @@ export class TelegramBot {
       if (message.direction === "in") void this.announceMessages();
       else this.reportOutgoing(message).catch(reportFailure("message"));
     });
+    // Comes with every heartbeat, and for every phone soon after a start.
+    events.on("phone", (phone) => {
+      this.ready.promise
+        .then(() => this.topics.refresh(phone))
+        .catch(reportFailure("topics"));
+    });
     events.on("phonePaired", (phone) => {
       this.say(
         `✅ 已绑定 ${phone.name}\n这台手机的来电和短信会发到${this.topics.usable ? "群里" : "这里"}。`,

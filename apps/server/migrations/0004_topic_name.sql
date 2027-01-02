@@ -1,0 +1,1 @@
+ALTER TABLE `topics` ADD `name` text DEFAULT '' NOT NULL;

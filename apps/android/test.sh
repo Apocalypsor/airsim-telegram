@@ -57,7 +57,7 @@ suite sms-store test/stubs
 suite sms-send test/stubs
 suite sms-confirmation test/stubs
 suite sim-mapping test/privileged test/stubs
-suite sim-signals
+suite sim-signals test/stubs/android/content/MemoryPreferences.java
 suite mms test/stubs
 suite privileged test/stubs/android/os/Build.java test/stubs/android/util/Log.java
 suite bridge
