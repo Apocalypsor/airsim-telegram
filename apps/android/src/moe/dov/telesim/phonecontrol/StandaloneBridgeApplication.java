@@ -13,6 +13,7 @@ public final class StandaloneBridgeApplication extends Application {
         BridgeLog.info("standalone_application_started sdk=" + android.os.Build.VERSION.SDK_INT);
         ShizukuBridgeManager.initialize(this);
         RootSmsSender.install(this);
+        AgentWatchdogReceiver.schedule(this);
         StandaloneAgentService.start(this);
     }
 }

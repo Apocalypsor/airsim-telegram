@@ -18,6 +18,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.telecom.TelecomManager;
 import android.text.InputType;
@@ -711,6 +712,29 @@ public final class MainActivity extends Activity {
             smsCard.addView(permissionAction, matchWithTop(10));
         }
         root.addView(smsCard, matchWithTop(10));
+
+        root.addView(sectionTitle("后台运行"), matchWithTop(22));
+        LinearLayout backgroundCard = card(SURFACE);
+        backgroundCard.setOrientation(LinearLayout.VERTICAL);
+        backgroundCard.setPadding(dp(16), dp(16), dp(16), dp(16));
+        boolean unrestricted =
+                getSystemService(PowerManager.class)
+                        .isIgnoringBatteryOptimizations(getPackageName());
+        backgroundCard.addView(
+                label(
+                        unrestricted ? "已允许 · 停止后会自动恢复" : "未允许 · 停止后可能要手动恢复",
+                        14,
+                        unrestricted ? TEXT : WARNING,
+                        Gravity.START));
+        backgroundCard.addView(
+                description("每 15 分钟检查一次，后台服务被系统关掉就重新启动。没有允许时，系统可能拦下重启，这时会发通知提醒你。"),
+                matchWithTop(6));
+        if (!unrestricted) {
+            TextView allow = secondaryButton("允许后台运行");
+            allow.setOnClickListener(ignored -> requestBackgroundRunning());
+            backgroundCard.addView(allow, matchWithTop(10));
+        }
+        root.addView(backgroundCard, matchWithTop(10));
 
         root.addView(sectionTitle("Shizuku / Root 权限与 PCM 桥"), matchWithTop(22));
         LinearLayout shizukuCard = card(SURFACE);
@@ -1972,6 +1996,15 @@ public final class MainActivity extends Activity {
         completeStartupSetup();
     }
 
+    private void requestBackgroundRunning() {
+        Uri self = Uri.parse("package:" + getPackageName());
+        try {
+            startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, self));
+        } catch (android.content.ActivityNotFoundException missing) {
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, self));
+        }
+    }
+
     private Runnable addMixedUplinkSetting(
             LinearLayout card, RadioGroup volumeChoices, TextView explanation) {
         if (!AppConfig.supportsMixedUplink(this)) return () -> {};
@@ -2426,6 +2459,8 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        // Android may have refused to start it while the app was in the background.
+        StandaloneAgentService.start(this);
         if (localPhonePanel != null) localPhonePanel.resume();
         if (startupSetupPending) scheduleStartupSetup();
         if (currentPage == Page.SETTINGS) showPage(Page.SETTINGS);

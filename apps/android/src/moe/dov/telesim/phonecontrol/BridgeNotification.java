@@ -12,8 +12,10 @@ public final class BridgeNotification {
     public static final String CHANNEL = "telesim_bridge_status";
     public static final String GROUP = "telesim_services";
     private static final String CALL_CHANNEL = "telesim_incoming_calls_v2";
+    private static final String STOPPED_CHANNEL = "telesim_agent_stopped";
     public static final int WATCHDOG_ID = 5071;
     private static final int CALL_ID = 5072;
+    private static final int STOPPED_ID = 5073;
 
     private BridgeNotification() {}
 
@@ -77,6 +79,33 @@ public final class BridgeNotification {
         createChannel(context);
         context.getSystemService(NotificationManager.class)
                 .notify(WATCHDOG_ID, status(context, detail));
+    }
+
+    /** The agent is down and Android lets only the user start it: opening the app does. */
+    static void showAgentStopped(Context context) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        manager.createNotificationChannel(
+                new NotificationChannel(
+                        STOPPED_CHANNEL, "TeleSIM 停止运行提醒", NotificationManager.IMPORTANCE_DEFAULT));
+        PendingIntent open =
+                PendingIntent.getActivity(
+                        context,
+                        0,
+                        new Intent(context, MainActivity.class),
+                        PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        manager.notify(
+                STOPPED_ID,
+                new Notification.Builder(context, STOPPED_CHANNEL)
+                        .setSmallIcon(android.R.drawable.stat_notify_error)
+                        .setContentTitle("TeleSIM 已停止运行")
+                        .setContentText("电话和短信到不了 Telegram，点这里恢复")
+                        .setContentIntent(open)
+                        .setOnlyAlertOnce(true)
+                        .build());
+    }
+
+    static void clearAgentStopped(Context context) {
+        context.getSystemService(NotificationManager.class).cancel(STOPPED_ID);
     }
 
     public static void showCall(

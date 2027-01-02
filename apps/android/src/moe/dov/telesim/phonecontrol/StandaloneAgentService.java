@@ -67,14 +67,17 @@ public final class StandaloneAgentService extends Service {
     private final android.content.SharedPreferences.OnSharedPreferenceChangeListener
             commandPreferences = (preferences, key) -> smsSnapshot();
 
-    public static void start(Context context) {
+    /** False when Android refused, as it may while the app is in the background. */
+    public static boolean start(Context context) {
         try {
-            START_GATE.request(() ->
+            return START_GATE.request(() ->
                     context.startForegroundService(
                                     new Intent(context, StandaloneAgentService.class))
-                            != null);
+                            != null)
+                    != ServiceStartGate.Result.REJECTED;
         } catch (RuntimeException error) {
             BridgeLog.error("standalone_agent_start_failed", error);
+            return false;
         }
     }
 
@@ -130,6 +133,7 @@ public final class StandaloneAgentService extends Service {
                 BridgeNotification.WATCHDOG_ID,
                 BridgeNotification.startup(this, "正在启动"),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING);
+        BridgeNotification.clearAgentStopped(this);
         store = new StandaloneAgentStore(this);
         relay = new StandaloneRelayClient();
         running = true;
