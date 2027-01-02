@@ -174,12 +174,12 @@ step("在手机上改 SIM 卡名称和号码，小程序马上跟着变", async 
   await android.tap("设置");
   await android.scrollTo("SIM 1 · ");
   await android.fill("SIM 卡名称", "Main");
-  await android.fill("SIM 卡号码", "+12125550188");
+  await android.fill("SIM 卡号码", "+1 212 555 0188");
   await android.tap("保存");
 
   // Less than the two minutes between heartbeats.
   await appears(/^SIM 1 Main$/);
-  await appears(/^\+12125550188$/);
+  await appears(/^\+1 212 555 0188$/);
 });
 
 step("收短信：推送到 Telegram，也出现在小程序", async () => {

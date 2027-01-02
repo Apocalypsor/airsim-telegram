@@ -474,8 +474,10 @@ public final class DefaultCallAccountTests {
     }
 
     private static void customNumbersAreCleaned() {
-        assertEquals("+12125550100", CustomSIM.cleanNumber(" +1 (212) 555-0100 "));
+        assertEquals("+12125550100", CustomSIM.cleanNumber("+12125550100"));
+        assertEquals("+1 (212) 555-0100", CustomSIM.cleanNumber(" +1  (212)\u00a0555-0100 "));
         assertEquals("", CustomSIM.cleanNumber("  "));
+        assertEquals("", CustomSIM.cleanNumber(" - "));
         for (String wrong : new String[] {"12", "1+2125550100", "555*0100", "call me"})
             assertEquals(null, CustomSIM.cleanNumber(wrong));
     }

@@ -45,10 +45,13 @@ record CustomSIM(String name, String number) {
                 account.defaultSms());
     }
 
-    /** The number without the separators people type, or null when it is not a phone number. */
+    /** The number grouped the way the user typed it, or null when it is not a phone number. */
     static String cleanNumber(String typed) {
-        String number = typed.replaceAll("[\\s\\u00a0().-]", "");
-        return number.isEmpty() || number.matches("\\+?[0-9]{3,20}") ? number : null;
+        String digits = typed.replaceAll("[\\s\\u00a0().-]", "");
+        if (digits.isEmpty()) return "";
+        return digits.matches("\\+?[0-9]{3,20}")
+                ? typed.replaceAll("[\\s\\u00a0]+", " ").trim()
+                : null;
     }
 
     private static SharedPreferences preferences(Context context) {
