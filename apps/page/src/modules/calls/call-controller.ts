@@ -235,10 +235,10 @@ export class CallController {
     this.patch({ speaker: output.speaker });
   }
 
-  pressKey(digit: string) {
-    if (!this.session) return;
-    this.session.audio.playKey(digit);
-    if (!this.socket.send({ type: "call.dtmf", id: this.session.id, digit }))
+  /** Also works for a call whose sound is somewhere else. */
+  pressKey(id: string, digit: string) {
+    if (this.session?.id === id) this.session.audio.playKey(digit);
+    if (!this.socket.send({ type: "call.dtmf", id, digit }))
       toast.error("正在重新连接，按键没有发送");
   }
 

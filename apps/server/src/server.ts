@@ -1,4 +1,10 @@
 import { resolve } from "node:path";
+import { callerProcess } from "@server/caller/process";
+import type { StartCaller } from "@server/caller/protocol";
+import {
+  CallerService,
+  type defaultCallerTiming,
+} from "@server/caller/service";
 import { CallService, type CallTiming } from "@server/calls/service";
 import type { Config } from "@server/config";
 import { openDatabase } from "@server/db/client";
@@ -14,15 +20,19 @@ import { TelegramBot } from "@server/telegram/bot";
 import { verifyInitData } from "@server/telegram/init-data";
 import { Elysia } from "elysia";
 
+/** What tests replace. */
+export interface Overrides {
+  timing?: CallTiming;
+  liveness?: typeof defaultLiveness;
+  presence?: typeof defaultPresence;
+  callerTiming?: typeof defaultCallerTiming;
+  startCaller?: StartCaller;
+}
+
 const MAX_BODY_BYTES = 64 * 1024;
 
 /** Wires everything together and starts listening. */
-export const startServer = (
-  config: Config,
-  timing?: CallTiming,
-  liveness?: typeof defaultLiveness,
-  presence?: typeof defaultPresence,
-) => {
+export const startServer = (config: Config, overrides: Overrides = {}) => {
   const database = openDatabase(
     config.dataDirectory === ":memory:"
       ? ":memory:"
@@ -30,7 +40,12 @@ export const startServer = (
   );
   const events = new Events();
   const commands = new CommandQueue();
-  const phones = new PhoneService(database.orm, commands, events, presence);
+  const phones = new PhoneService(
+    database.orm,
+    commands,
+    events,
+    overrides.presence,
+  );
   const messages = new MessageService(database.orm, phones, commands, events);
   const calls = new CallService(
     database.orm,
@@ -38,9 +53,28 @@ export const startServer = (
     commands,
     events,
     config.publicUrl,
-    timing,
+    overrides.timing,
   );
-  const bot = new TelegramBot({ config, events, phones, messages, calls });
+  const startCaller =
+    overrides.startCaller ??
+    (config.caller && callerProcess(config, config.caller));
+  const caller =
+    startCaller &&
+    new CallerService(
+      calls,
+      phones,
+      events,
+      startCaller,
+      overrides.callerTiming,
+    );
+  const bot = new TelegramBot({
+    config,
+    events,
+    phones,
+    messages,
+    calls,
+    caller,
+  });
   const authorize = (initData: string) =>
     verifyInitData(initData, config.botToken) === config.ownerId;
   const botUsername = () => bot.username;
@@ -60,7 +94,7 @@ export const startServer = (
     );
   const sockets = createSockets(
     { events, phones, calls, commands, authorize },
-    liveness,
+    overrides.liveness,
   );
   const page = pageHandler(config.pageDirectory);
 
@@ -91,7 +125,7 @@ export const startServer = (
       sockets.stop();
       commands.stop();
       phones.stop();
-      await Promise.allSettled([bot.stop(), server.stop(true)]);
+      await Promise.allSettled([bot.stop(), server.stop(true), caller?.stop()]);
       database.close();
     },
   };

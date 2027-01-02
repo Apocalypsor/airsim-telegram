@@ -49,6 +49,7 @@ export const CallScreen = ({ id }: { id: string }) => {
   // A dial that failed this way never left the page. Every other call goes on.
   const notDialled = Boolean(state?.problem) && state?.action === "dial";
   const armed = useArmed();
+  const keys = useKeypad(call);
   useRinging(waiting || (call?.phase === "ringing" && !ended && !own));
   useSurface(
     ended
@@ -166,9 +167,11 @@ export const CallScreen = ({ id }: { id: string }) => {
   return (
     <CallFrame
       call={call}
+      compact={keys.typing}
       status={<Progress call={call} />}
+      panel={keys.panel}
       detail={
-        state?.problem ? (
+        keys.typing ? null : state?.problem ? (
           <MicrophoneHelp problem={state.problem} action={state.action} />
         ) : (
           <Notice>
@@ -183,6 +186,8 @@ export const CallScreen = ({ id }: { id: string }) => {
     >
       <div className="flex w-full max-w-72 justify-between">
         <RoundButton tone="end" icon={Phone} label="挂断" onClick={hangUp} />
+        {/* A call answered in Telegram itself has no keys there. */}
+        {!waiting && keys.toggle}
         <RoundButton
           tone="answer"
           icon={Phone}
@@ -197,10 +202,8 @@ export const CallScreen = ({ id }: { id: string }) => {
 /** A call whose sound is, or is about to be, on this page. */
 const OwnCall = ({ call, state }: { call: Call; state: CallState }) => {
   const connected = useLiveStatus() === "open";
-  const [keypad, setKeypad] = useState(false);
-  const [digits, setDigits] = useState("");
+  const { typing, toggle: toggleKeypad, panel } = useKeypad(call);
   const active = call.phase === "active";
-  const typing = keypad && active;
 
   const status = () => {
     if (state.step === "microphone") return "正在打开麦克风";
@@ -216,15 +219,6 @@ const OwnCall = ({ call, state }: { call: Call; state: CallState }) => {
       label={state.muted ? "取消静音" : "静音"}
       pressed={state.muted}
       onClick={() => calls.toggleMute()}
-    />
-  );
-  const toggleKeypad = (
-    <RoundButton
-      icon={Grip}
-      label="键盘"
-      pressed={typing}
-      disabled={!active}
-      onClick={() => setKeypad((shown) => !shown)}
     />
   );
   const end = (
@@ -257,25 +251,7 @@ const OwnCall = ({ call, state }: { call: Call; state: CallState }) => {
           )
         )
       }
-      panel={
-        typing && (
-          <div className="flex flex-col items-center gap-3">
-            <output
-              aria-label="已按的键"
-              className="h-9 max-w-64 truncate text-[28px] leading-9 tabular-nums [direction:rtl]"
-            >
-              <bdi>{digits}</bdi>
-            </output>
-            <Keypad
-              className="gap-y-2"
-              onPress={(digit) => {
-                setDigits((all) => all + digit);
-                calls.pressKey(digit);
-              }}
-            />
-          </div>
-        )
-      }
+      panel={panel}
     >
       {typing ? (
         // One row, so that the keypad fits on small phones too.
@@ -303,6 +279,44 @@ const OwnCall = ({ call, state }: { call: Call; state: CallState }) => {
       )}
     </CallFrame>
   );
+};
+
+/** The keys for voice menus, with the button that shows and hides them. */
+const useKeypad = (call: Call | undefined) => {
+  const [shown, setShown] = useState(false);
+  const [digits, setDigits] = useState("");
+  const active = call?.phase === "active";
+  const typing = shown && active;
+
+  return {
+    typing,
+    toggle: (
+      <RoundButton
+        icon={Grip}
+        label="键盘"
+        pressed={typing}
+        disabled={!active}
+        onClick={() => setShown((shown) => !shown)}
+      />
+    ),
+    panel: call && typing && (
+      <div className="flex flex-col items-center gap-3">
+        <output
+          aria-label="已按的键"
+          className="h-9 max-w-64 truncate text-[28px] leading-9 tabular-nums [direction:rtl]"
+        >
+          <bdi>{digits}</bdi>
+        </output>
+        <Keypad
+          className="gap-y-2"
+          onPress={(digit) => {
+            setDigits((all) => all + digit);
+            calls.pressKey(call.id, digit);
+          }}
+        />
+      </div>
+    ),
+  };
 };
 
 const Progress = ({ call }: { call: Call }) =>

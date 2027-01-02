@@ -1,3 +1,5 @@
+import type { Trouble } from "@server/caller/protocol";
+import type { CallerService } from "@server/caller/service";
 import type { CallService } from "@server/calls/service";
 import type { Config } from "@server/config";
 import type { Events } from "@server/events";
@@ -24,12 +26,20 @@ interface Services {
   phones: PhoneService;
   messages: MessageService;
   calls: CallService;
+  /** Null without a second account. */
+  caller: CallerService | null;
 }
 
 const REJECT = "reject:";
 const UNCHANGED = "message is not modified";
 /** An SMS older than this is being caught up on, which is no reason to ring. */
 const RECENT_MS = 15 * 60_000;
+const TROUBLES: Record<Trouble, string> = {
+  login: "小号没有登录，或者登录失效了。请重新登录小号",
+  owner: "小号还不认识你。请重新运行小号的登录命令，按提示给它发一条消息",
+  privacy:
+    "你的隐私设置不让小号打过来。在“隐私与安全 → 通话”里把小号加到“始终允许”",
+};
 /** Any fixed UUID; it only keeps our IDs apart from other uses of UUIDv5. */
 const REPLY_IDS = "6f0d8c1e-52a4-4f0b-9a53-0c6e1f7d2b48";
 
@@ -85,6 +95,21 @@ export class TelegramBot {
       this.say(
         `⚠️ 手机没有确认挂断\n${callerOf(call)}\n请看一下手机，电话可能还没断。`,
       ).catch(reportFailure("hangup"));
+    });
+    events.on("callerFailed", (call, message) => {
+      this.bot.api
+        .sendMessage(this.owner, `⚠️ ${message}\n${callerOf(call)}`, {
+          reply_markup: this.openButton(
+            call.phase === "ringing" ? "打开来电" : "回到通话",
+            { call: call.id },
+          ),
+        })
+        .catch(reportFailure("caller"));
+    });
+    events.on("callerTrouble", (trouble) => {
+      this.say(
+        `⚠️ ${TROUBLES[trouble]}\n在那之前，来电只发消息，不会打到你的 iPhone。`,
+      ).catch(reportFailure("caller"));
     });
   }
 
@@ -309,9 +334,11 @@ export class TelegramBot {
 
   /** Makes the chat message show the call as it is now. */
   private async syncCall(id: string) {
-    const { calls, phones } = this.services;
-    const call = calls.get(id);
+    const { calls, phones, caller } = this.services;
     const shown = calls.telegramMessage(id);
+    // No need to hear of it twice. Ends early when the call does.
+    const quiet = !shown && ((await caller?.rings(id)) ?? false);
+    const call = calls.get(id);
     const messageId = Number(shown?.split(":")[1]);
     const phone = phones.list().find(({ id }) => id === call.phoneId);
     const text = callText(call, phone);
@@ -321,6 +348,7 @@ export class TelegramBot {
       // Telegram was unreachable while it rang; only a missed call is still news.
       if (call.phase === "ended" && call.outcome !== "missed") return;
       const sent = await this.bot.api.sendMessage(this.owner, text, {
+        disable_notification: quiet,
         reply_markup: keyboard,
       });
       calls.setTelegramMessage(id, this.reference(sent.message_id));

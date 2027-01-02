@@ -15,7 +15,7 @@
 
 ```sh
 cp .env.example .env
-chmod 600 .env          # 填好三个变量
+chmod 600 .env          # 填好前三个变量
 mkdir -p data && sudo chown 1000:1000 data
 docker compose up -d
 curl http://127.0.0.1:8787/healthz
@@ -63,6 +63,25 @@ ingress:
 
 启动后机器人左下角会出现“面板”按钮。发 `/pair` 绑定手机，安卓端步骤见 [安卓说明](../apps/android/README.md)。
 
+## 锁屏来电（可选）
+
+机器人不能打电话，要再用一个 Telegram 账号（小号）呼叫你。有电话打进来时，iPhone 会弹出系统来电界面，锁屏也能接。
+
+小号可能被 Telegram 限制或封号，新注册的号风险更高。不要用主号，也不要用丢不起的号。
+
+1. 用小号登录 [my.telegram.org](https://my.telegram.org)，在 “API development tools” 里申请，把 `TELEGRAM_API_ID` 和 `TELEGRAM_API_HASH` 填进 `.env`，再运行 `docker compose up -d`。
+2. 登录小号，按提示输入手机号和验证码，再用主号给它发一条消息：
+
+   ```sh
+   docker exec -it telesim bun apps/server/src/caller/login.ts
+   docker restart telesim
+   ```
+
+3. 在 iPhone 上用主号打开“隐私与安全 → 通话”，把小号加到“始终允许”，并打开“iOS 通话集成”。
+4. 不要把小号存进通讯录，否则来电界面只显示你存的名字，看不出是谁打的。
+
+小号响铃时会临时改名为来电人，通话结束后改回来。登录状态在 `data/caller.session`，拿到它就等于登录了小号，备份时也要当密码保管。不想用了，在小号的“设备”里注销这次登录，再清空那两个变量。
+
 ## 环境变量
 
 | 变量 | 必填 | 说明 |
@@ -70,6 +89,7 @@ ingress:
 | `TELEGRAM_BOT_TOKEN` | 是 | 机器人 token |
 | `TELEGRAM_OWNER_ID` | 是 | 唯一能使用的 Telegram 账号 |
 | `PUBLIC_URL` | 是 | 手机和小程序访问的地址，`https://` 开头，不带路径 |
+| `TELEGRAM_API_ID`、`TELEGRAM_API_HASH` | 否 | 小号的密钥，见[锁屏来电](#锁屏来电可选)。要么都填，要么都不填 |
 | `TELEGRAM_API_URL` | 否 | 自建 Bot API 服务器时填写 |
 | `PORT` | 否 | 默认 `8787` |
 | `DATA_DIR` | 否 | 镜像内默认 `/data` |
@@ -87,6 +107,7 @@ ingress:
 | 容器反复重启 | `docker compose logs`，多半是 token 不对，或同一个 token 有另一个程序在用 |
 | 手机提示连不上 | 手机浏览器打开 `https://域名/healthz`，应显示 `{"ok":true}` |
 | 小程序提示登录失效 | `TELEGRAM_OWNER_ID` 不是当前账号，或页面开了超过 24 小时 |
+| 来电只有消息，iPhone 不响 | 机器人会说明原因；也可以在日志里找 `caller_trouble` 和 `caller_refused` |
 | 能打通但没声音 | 见 [真机验收](device-checklist.md) 里的声音部分 |
 
 日志不包含号码、正文和密钥，可以直接发出来排查。

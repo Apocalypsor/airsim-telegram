@@ -126,7 +126,7 @@ POST /v1/pair
 | `call.join` | 接管这通电话的声音 |
 | `call.answer` | 接听。**先拿到麦克风权限再发**，避免接起来没声音 |
 | `call.hangup` | 拒接或挂断 |
-| `call.dtmf` | 按键音，带 `digit` |
+| `call.dtmf` | 按键音，带 `digit`。声音不在这个页面时也能发 |
 | 二进制帧 | 麦克风声音，格式同上；静音时发全零，不要停发 |
 
 服务端发送：
@@ -136,7 +136,7 @@ POST /v1/pair
 | `phone`、`phone.removed`、`message`、`call` | 数据变化，带完整对象 |
 | `call.media` | 声音通道状态：`waiting`、`early`、`live` |
 | `call.error` | 操作失败，带 `message` |
-| `call.taken` | 声音被另一个页面接管 |
+| `call.taken` | 声音被另一个页面或小号的 Telegram 通话接管 |
 | 二进制帧 | 对方的声音 |
 
 重连后页面自己重发 `call.join` 或 `call.answer` 时要带 `"resume":true`。期间用户已经换到别的页面接听的话，会收到 `call.taken`，不会把声音抢回来。

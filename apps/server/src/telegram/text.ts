@@ -62,18 +62,34 @@ const ownLine = (
 ) => {
   if (!simNumber) return "";
 
-  const digits = simNumber.replace(/\D/g, "");
-  const card = phone?.sims.find(
-    ({ number }) => number.replace(/\D/g, "") === digits,
-  );
-  return [
-    sim || (card && simLabel(card.slot)) || "SIM",
-    card?.carrier || card?.label,
-    card?.number || simNumber,
-  ]
+  const name = simOf({ sim, simNumber }, phone) || "SIM";
+  return `${name} ${cardOf(simNumber, phone)?.number || simNumber}`;
+};
+
+const simOf = (
+  { sim, simNumber }: Pick<Call, "sim" | "simNumber">,
+  phone: Phone | undefined,
+) => {
+  const card = cardOf(simNumber, phone);
+  return [sim || (card && simLabel(card.slot)), card?.carrier || card?.label]
     .filter(Boolean)
     .join(" ");
 };
+
+const cardOf = (simNumber: string, phone: Phone | undefined) => {
+  const digits = simNumber.replace(/\D/g, "");
+  if (!digits) return undefined;
+  return phone?.sims.find(({ number }) => number.replace(/\D/g, "") === digits);
+};
+
+/**
+ * What the iPhone shows while the second account calls: who it is, and which
+ * SIM they called.
+ */
+export const callerTitle = (call: Call, phone: Phone | undefined) => ({
+  firstName: call.name || call.number || "未知号码",
+  lastName: simOf(call, phone) && `· ${simOf(call, phone)}`,
+});
 
 /** Tells two phones of the same model apart. */
 const simsOf = ({ sims }: Phone) =>

@@ -16,9 +16,11 @@ COPY tsconfig.json ./
 COPY apps apps
 RUN bun run build
 
-# The server has no native dependencies, so one install fits every platform.
+# Runs on the build platform; only the library for Telegram calls is native.
 FROM manifests AS dependencies
-RUN bun install --frozen-lockfile --ignore-scripts --production --filter @telesim/server
+ARG TARGETARCH
+RUN bun install --frozen-lockfile --ignore-scripts --production --filter @telesim/server \
+  --os linux --cpu "$([ "$TARGETARCH" = amd64 ] && echo x64 || echo "$TARGETARCH")"
 
 FROM oven/bun:${BUN_VERSION}-alpine
 LABEL org.opencontainers.image.licenses="PolyForm-Noncommercial-1.0.0"

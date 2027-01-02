@@ -1,3 +1,4 @@
+import type { Trouble } from "@server/caller/protocol";
 import type { Call, Message, Phone } from "@server/types";
 
 interface EventMap {
@@ -12,6 +13,9 @@ interface EventMap {
   call: [call: Call];
   /** The phone never confirmed a hang-up; it may still be in the call. */
   hangupUnconfirmed: [call: Call];
+  /** The call goes on, but the owner has to come back for it. */
+  callerFailed: [call: Call, message: string];
+  callerTrouble: [trouble: Trouble];
 }
 
 type Listener<K extends keyof EventMap> = (...args: EventMap[K]) => void;

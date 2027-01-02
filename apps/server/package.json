@@ -3,8 +3,10 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@mtcute/bun": "^0.32.9",
     "drizzle-orm": "^0.45.4",
     "elysia": "^1.4.34",
-    "grammy": "^1.48.1"
+    "grammy": "^1.48.1",
+    "ntgcalls": "3.0.7"
   }
 }

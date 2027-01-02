@@ -47,3 +47,5 @@ App 和网页的图标是 [Icons8](https://icons8.com) 的 Phone Message（Liqui
 ## 服务端和小程序
 
 npm 依赖列在 `apps/server/package.json` 和 `apps/page/package.json`，版本固定在 `bun.lock`，许可证在各自的包里。
+
+小号来电用的 [NTgCalls](https://github.com/pytgcalls/ntgcalls) 是 [LGPL-3.0](https://www.gnu.org/licenses/lgpl-3.0.html)，以独立的动态库随 Docker 镜像发布，没有修改，可以自行替换 `node_modules` 里的 `ntgcalls.node`。

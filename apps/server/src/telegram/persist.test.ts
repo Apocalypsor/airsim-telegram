@@ -56,6 +56,7 @@ test("being stopped while still connecting is not a failure", async () => {
     port: 0,
     dataDirectory: ":memory:",
     pageDirectory: "/nonexistent",
+    caller: null,
   });
   const running = server.bot.start();
   await eventually(() => telegram.calls.includes("setMyCommands"));

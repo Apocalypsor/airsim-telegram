@@ -3,9 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CallTiming, defaultTiming } from "@server/calls/service";
-import type { defaultLiveness } from "@server/http/sockets";
-import type { defaultPresence } from "@server/phones/service";
-import { startServer } from "@server/server";
+import { type Overrides, startServer } from "@server/server";
 import { FakePage } from "@server/testing/page";
 import { FakePhone } from "@server/testing/phone";
 import { signInitData, startFakeTelegram } from "@server/testing/telegram";
@@ -36,16 +34,11 @@ export type Harness = Awaited<ReturnType<typeof startHarness>>;
  * The whole server on a real port, with only Telegram replaced. Its timers race
  * with real sockets, which fake timers cannot drive, so the tests use the clock.
  */
-export const startHarness = async (
-  options: {
-    dataDirectory?: string;
-    timing?: CallTiming;
-    liveness?: typeof defaultLiveness;
-    presence?: typeof defaultPresence;
-    botToken?: string;
-  } = {},
-) => {
-  const botToken = options.botToken ?? BOT_TOKEN;
+export const startHarness = async ({
+  dataDirectory = ":memory:",
+  botToken = BOT_TOKEN,
+  ...overrides
+}: Overrides & { dataDirectory?: string; botToken?: string } = {}) => {
   const telegram = startFakeTelegram(OWNER);
   const server = startServer(
     {
@@ -54,12 +47,11 @@ export const startHarness = async (
       publicUrl: "https://sim.example.com",
       telegramApiUrl: telegram.url,
       port: 0,
-      dataDirectory: options.dataDirectory ?? ":memory:",
+      dataDirectory,
       pageDirectory: "/nonexistent",
+      caller: null,
     },
-    options.timing ?? fastTiming,
-    options.liveness,
-    options.presence,
+    { timing: fastTiming, ...overrides },
   );
   void server.bot.start();
   const origin = `http://127.0.0.1:${server.port}`;
