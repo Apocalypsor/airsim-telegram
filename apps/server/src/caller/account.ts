@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { MtPeerNotFoundError, TelegramClient } from "@mtcute/bun";
+import { MtPeerNotFoundError, TelegramClient, tl } from "@mtcute/bun";
+import type { Trouble } from "@server/caller/protocol";
 
 /** The second Telegram account. Bots cannot call, so an ordinary one has to. */
 export const openAccount = (env: Record<string, string | undefined>) => {
@@ -28,6 +29,14 @@ export const openAccount = (env: Record<string, string | undefined>) => {
     logLevel: 1,
   });
   return { telegram, ownerId, directory };
+};
+
+/** Null for errors that may pass by themselves. */
+export const troubleOf = (error: unknown): Trouble | null => {
+  if (!tl.RpcError.is(error)) return null;
+  // Logged out in the settings of the account, or banned.
+  if (error.code === tl.RpcError.UNAUTHORIZED) return "login";
+  return error.text === "USER_PRIVACY_RESTRICTED" ? "privacy" : null;
 };
 
 /**

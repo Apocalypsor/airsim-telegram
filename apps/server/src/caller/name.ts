@@ -14,46 +14,59 @@ const RESTORE_MS = 5_000;
 
 /**
  * The account takes the name of whoever is calling, because that is what the
- * iPhone shows while it rings. Its own name is kept in a file, so that a crash
- * does not leave somebody's number on a public profile.
+ * iPhone shows while it rings. Meanwhile its own name is kept in a file, so
+ * that a crash does not leave somebody's number on a public profile.
  */
 export class CallerName {
   private timer?: Timer;
+  /** One change at a time, so that a late one cannot undo a newer one. */
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(
     private readonly telegram: Pick<TelegramClient, "call">,
     private readonly file: string,
-    private readonly own: Name,
   ) {
-    if (!existsSync(file)) return;
-    this.own = JSON.parse(readFileSync(file, "utf8")) as Name;
-    this.restore(0);
+    if (existsSync(file)) this.restore(0);
   }
 
   async show(name: Name) {
     clearTimeout(this.timer);
-    this.timer = undefined;
-    writeFileSync(this.file, JSON.stringify(this.own));
-    await Promise.race([
-      // The call matters more than its title.
-      this.change(name).catch(() => {}),
-      Bun.sleep(PATIENCE_MS),
-    ]);
+    const shown = this.enqueue(async () => {
+      // Read each time, because the owner may have renamed the account.
+      if (!existsSync(this.file))
+        writeFileSync(this.file, JSON.stringify(await this.own()));
+      await this.change(name);
+    });
+    // The call matters more than its title.
+    await Promise.race([shown, Bun.sleep(PATIENCE_MS)]);
   }
 
   restore(delayMs = RESTORE_MS) {
     clearTimeout(this.timer);
-    const timer = setTimeout(() => {
-      this.change(this.own).then(
-        () => {
-          // Another call may have taken the name again.
-          if (this.timer === timer) rmSync(this.file, { force: true });
-        },
-        // The file stays, so the next call or start tries again.
-        () => {},
-      );
-    }, delayMs);
-    this.timer = timer;
+    this.timer = setTimeout(
+      () =>
+        this.enqueue(async () => {
+          if (!existsSync(this.file)) return;
+          await this.change(JSON.parse(readFileSync(this.file, "utf8")));
+          rmSync(this.file);
+        }),
+      delayMs,
+    );
+  }
+
+  /** After a failure the file stays, so the next call or start tries again. */
+  private enqueue(change: () => Promise<void>) {
+    this.queue = this.queue.then(change).catch(() => {});
+    return this.queue;
+  }
+
+  private async own(): Promise<Name> {
+    const [self] = await this.telegram.call({
+      _: "users.getUsers",
+      id: [{ _: "inputUserSelf" }],
+    });
+    if (self?._ !== "user") throw new Error("the account has no profile");
+    return { firstName: self.firstName ?? "", lastName: self.lastName ?? "" };
   }
 
   private change({ firstName, lastName }: Name) {

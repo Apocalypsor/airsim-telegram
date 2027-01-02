@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { tl } from "@mtcute/bun";
-import { findOwner, openAccount } from "@server/caller/account";
+import { findOwner, openAccount, troubleOf } from "@server/caller/account";
 import { TelegramCall } from "@server/caller/call";
 import { CallerName } from "@server/caller/name";
 import type {
@@ -17,22 +17,12 @@ const HANG_UP_MS = 1_500;
 const main = async () => {
   const { telegram, ownerId, directory } = openAccount(process.env);
   await telegram.connect();
-  const self = await telegram.getMe().catch((error) => {
-    if (tl.RpcError.is(error) && error.code === tl.RpcError.UNAUTHORIZED)
-      return null;
-    throw error;
-  });
-  if (!self) return quit("login");
-
+  await telegram.getMe();
   await telegram.startUpdatesLoop();
   const owner = await findOwner(telegram, ownerId);
   if (!owner) return quit("owner");
 
-  const name = new CallerName(
-    telegram,
-    resolve(directory, "caller-name.json"),
-    { firstName: self.firstName, lastName: self.lastName ?? "" },
-  );
+  const name = new CallerName(telegram, resolve(directory, "caller-name.json"));
   /** The call the server wants now; Telegram may still be setting it up. */
   let current: { id: string; call?: TelegramCall } | null = null;
 
@@ -58,8 +48,10 @@ const main = async () => {
     });
     await ringing.call.requested.catch((error) => {
       log("caller_refused", { call: tag(id), reason: codeOf(error) });
-      if (tl.RpcError.is(error, "USER_PRIVACY_RESTRICTED"))
-        report({ type: "trouble", trouble: "privacy" });
+      const trouble = troubleOf(error);
+      // Starting again is what notices a new login.
+      if (trouble === "login") quit(trouble);
+      else if (trouble) report({ type: "trouble", trouble });
     });
   };
 
@@ -101,5 +93,7 @@ const codeOf = (error: unknown) =>
 
 main().catch((error) => {
   log("caller_failed", { reason: codeOf(error) });
-  exit();
+  const trouble = troubleOf(error);
+  if (trouble) quit(trouble);
+  else exit();
 });
