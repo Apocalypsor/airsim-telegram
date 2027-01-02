@@ -42,7 +42,10 @@ public final class RegistrationValidationTests {
         JSONObject saved = store.registration();
         assert "my_sim_bot".equals(saved.getString("bot_username")) : "bot name lost";
         assert "phone-1".equals(store.deviceID()) : "device ID lost";
-        assert !saved.getString("android_agent_id").isEmpty() : "the server needs an agent ID";
+        String agent = saved.getString("android_agent_id");
+        assert !agent.isEmpty() : "the server needs an agent ID";
+        assert agent.equals(AndroidAgentIdentity.agentID(new Context("moe.dov.renamed")))
+                : "renaming the app would make the server show the same phone twice";
         store.recordHeartbeat();
         store.clearRegistration();
         assert store.registration() == null && store.lastHeartbeat() == 0

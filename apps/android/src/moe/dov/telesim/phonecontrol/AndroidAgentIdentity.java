@@ -10,13 +10,18 @@ import java.util.Locale;
 
 /** Stable, non-secret metadata used to distinguish paired Android Agent instances. */
 public final class AndroidAgentIdentity {
+    /**
+     * Not the current package name: the server takes a phone with another ID for a new one, so the
+     * ID must survive renaming the app.
+     */
+    private static final String ID_SCOPE = "moe.dov.telesim:";
+
     private AndroidAgentIdentity() {}
 
     public static String agentID(Context context) {
         String androidID =
                 Settings.Secure.getString(context.getContentResolver(), Settings.Secure.ANDROID_ID);
-        String source =
-                context.getPackageName() + ":" + (androidID == null ? "unknown" : androidID);
+        String source = ID_SCOPE + (androidID == null ? "unknown" : androidID);
         try {
             byte[] digest =
                     MessageDigest.getInstance("SHA-256")
