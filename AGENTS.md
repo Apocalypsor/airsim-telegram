@@ -9,7 +9,7 @@
 - `apps/android`：安卓端。Java，改自 AirSIM，不用 Gradle，`build.sh` 直接调 Android SDK 工具。
 - `tests/e2e`：端到端测试。
 - `deploy`：Dockerfile、Compose 配置和环境变量示例。构建镜像要在根目录运行 `docker buildx build -f deploy/Dockerfile .`。
-- `docs`：当前有效的规划、协议、部署和验收说明。不写历史过程。
+- `docs`：当前有效的规划、协议、部署和验收说明，README 用的图片在 `docs/images`。不写历史过程。
 
 根目录只放工具必须在那里找到的文件，其他配置放进用它的目录。
 
@@ -71,7 +71,11 @@
 
 用 Conventional Commits，如 `feat(server): …`、`fix(android): …`。不提交密钥、APK、数据库、录音或真实号码；测试号码用 `555` 号段或明显的假号码。
 
-发版只推送一个改版本号的提交 `chore: release vX.Y.Z`，要改的文件见 [README](README.md)。不手动打标签，CI 全部通过后会自己打。次版本号和修订号都不能超过 99，安卓的内部版本号由它们算出来。
+## 发版
+
+每次推送到 `main` 只跑一个 CI：快速检查，改到安卓代码再加安卓测试，通过后更新 `latest` 镜像。
+
+发版时改 `package.json`、`apps/android/AndroidManifest.xml` 和 `apps/android/README.md` 里的版本号，提交 `chore: release vX.Y.Z` 并推送到 `main`。CI 发现这个版本还没有 GitHub Release，会再跑端到端测试，通过后发布带版本号的镜像和签名 APK，并打上标签，不用手动打。次版本号和修订号都不能超过 99，安卓的内部版本号由它们算出来。
 
 ## 许可证
 
