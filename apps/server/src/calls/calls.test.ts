@@ -489,7 +489,9 @@ describe("incoming call", () => {
   test("is announced, answered from the page and ended by the caller", async () => {
     const call = await phone.ring();
     const notice = await callNotice();
-    expect(notice.text).toBe("📞 来电\n+12125550199\n本机 +12125550100");
+    expect(notice.text).toBe(
+      "📞 来电\n+12125550199\nSIM 1 T-Mobile +12125550100",
+    );
     const [answer, reject] = notice.reply_markup?.inline_keyboard[0] ?? [];
     expect(answer?.web_app?.url).toBe(
       `https://sim.example.com/?call=${call.call_uuid}`,

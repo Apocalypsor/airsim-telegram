@@ -238,9 +238,12 @@ export class TelegramBot {
         this.pageUrl({ phone: message.phoneId, peer: message.peer }),
       );
 
+    const phone = this.services.phones
+      .list()
+      .find(({ id }) => id === message.phoneId);
     const sent = await this.bot.api.sendMessage(
       this.owner,
-      messageText(message),
+      messageText(message, phone),
       {
         disable_notification: Date.now() - message.at > RECENT_MS,
         link_preview_options: { is_disabled: true },

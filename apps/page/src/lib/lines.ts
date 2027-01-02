@@ -51,8 +51,8 @@ export const pickLine = (
   lines[0];
 
 /**
- * The own number a call or message went through, or the phone and SIM when it
- * is unknown. Nothing when there is only one possibility.
+ * The SIM and own number a call or message went through, or the phone and SIM
+ * when the number is unknown. Nothing when there is only one possibility.
  */
 export const lineHint = (
   phones: Phone[],
@@ -60,9 +60,20 @@ export const lineHint = (
 ) => {
   const phone = phones.find(({ id }) => id === phoneId);
   const severalSims = phone !== undefined && phone.sims.length > 1;
-  // Named, because the number of the other party is often next to it.
-  if (simNumber && (phones.length > 1 || severalSims))
-    return `本机\u00a0${simNumber}`;
+  if (simNumber && (phones.length > 1 || severalSims)) {
+    // Told by its number, because another card can take over the slot.
+    const digits = simNumber.replace(/\D/g, "");
+    const card = phone?.sims.find(
+      ({ number }) => number.replace(/\D/g, "") === digits,
+    );
+    return [
+      sim || (card && simName(card)) || "SIM",
+      card?.carrier || card?.label,
+      card?.number || simNumber,
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
 
   return [phones.length > 1 && phone?.name, severalSims && sim]
     .filter(Boolean)

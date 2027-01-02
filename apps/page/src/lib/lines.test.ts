@@ -77,13 +77,29 @@ test("says where something came from only when there is a choice", () => {
   });
   expect(lineHint([single], from("a52", "SIM 1", "+12125550100"))).toBe("");
   expect(lineHint([dual], from("moto", "SIM 1", "+12125550100"))).toBe(
-    "本机\u00a0+12125550100",
+    "SIM 1 +12125550100",
   );
   expect(lineHint([single, dual], from("a52", "", "+12125550100"))).toBe(
-    "本机\u00a0+12125550100",
+    "SIM +12125550100",
   );
 
   expect(lineHint([dual], from("moto", "SIM 1"))).toBe("SIM 1");
   expect(lineHint([single, dual], from("a52", "SIM 1"))).toBe("a52");
   expect(lineHint([single, dual], from("moto", "SIM 2"))).toBe("moto · SIM 2");
+});
+
+test("names the card a record went through, not the one in its slot now", () => {
+  const moto = phone("moto", [
+    sim(0, { number: "+12125550111", carrier: "giffgaff" }),
+    sim(1, { number: "+1 212 555 0100", carrier: "Tello" }),
+  ]);
+  const hint = (sim: string, simNumber: string) =>
+    lineHint([moto], { phoneId: "moto", sim, simNumber });
+
+  expect(hint("SIM 2", "+12125550100")).toBe("SIM 2 Tello +1 212 555 0100");
+  expect(hint("", "+12125550100")).toBe("SIM 2 Tello +1 212 555 0100");
+  // It was in the other slot then.
+  expect(hint("SIM 1", "+12125550100")).toBe("SIM 1 Tello +1 212 555 0100");
+  // That card is gone.
+  expect(hint("SIM 1", "+12125550122")).toBe("SIM 1 +12125550122");
 });

@@ -1,3 +1,4 @@
+import { simLabel } from "@server/phones/telemetry";
 import type { Call, Message, Phone } from "@server/types";
 
 const MAX_LENGTH = 4096;
@@ -7,16 +8,16 @@ export const callerOf = ({ name, number }: Pick<Call, "name" | "number">) =>
 
 export const callText = (call: Call, phone: Phone | undefined) => {
   const line = [phone?.name, call.sim].filter(Boolean).join(" · ");
-  return [callTitle(call), callerOf(call), ownNumber(call) || line]
+  return [callTitle(call), callerOf(call), ownLine(call, phone) || line]
     .filter(Boolean)
     .join("\n");
 };
 
-export const messageText = (message: Message) => {
+export const messageText = (message: Message, phone: Phone | undefined) => {
   const sender = message.name
     ? `${message.name}（${message.peer}）`
     : message.peer || "未知号码";
-  const title = [`💬 ${sender}`, ownNumber(message) || message.sim]
+  const title = [`💬 ${sender}`, ownLine(message, phone) || message.sim]
     .filter(Boolean)
     .join(" · ");
   const text = `${title}\n\n${message.body}`;
@@ -33,9 +34,28 @@ export const formatDuration = (milliseconds: number) => {
   return parts.map((part) => String(part).padStart(2, "0")).join(":");
 };
 
-/** Named, because the number of the other party stands right next to it. */
-const ownNumber = ({ simNumber }: Pick<Call, "simNumber">) =>
-  simNumber && `本机 ${simNumber}`;
+/**
+ * The SIM and its number, like `SIM 2 Tello +12125550100`. The card is told by
+ * its number, because another one can take over the slot.
+ */
+const ownLine = (
+  { sim, simNumber }: Pick<Call, "sim" | "simNumber">,
+  phone: Phone | undefined,
+) => {
+  if (!simNumber) return "";
+
+  const digits = simNumber.replace(/\D/g, "");
+  const card = phone?.sims.find(
+    ({ number }) => number.replace(/\D/g, "") === digits,
+  );
+  return [
+    sim || (card && simLabel(card.slot)) || "SIM",
+    card?.carrier || card?.label,
+    card?.number || simNumber,
+  ]
+    .filter(Boolean)
+    .join(" ");
+};
 
 const callTitle = (call: Call) => {
   if (call.phase === "ringing") return "📞 来电";

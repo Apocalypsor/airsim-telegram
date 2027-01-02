@@ -55,7 +55,7 @@ describe("receiving", () => {
 
     const notice = await eventually(() => notices()[0]);
     expect(notice.text).toBe(
-      "💬 银行（+12125550199） · 本机 +12125550100\n\n验证码 482913，请勿泄露",
+      "💬 银行（+12125550199） · SIM 1 T-Mobile +12125550100\n\n验证码 482913，请勿泄露",
     );
     const [copy, open] = notice.reply_markup?.inline_keyboard[0] ?? [];
     expect(copy).toEqual({
