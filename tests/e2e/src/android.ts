@@ -94,6 +94,10 @@ export class Android {
     await this.adb("root");
     await this.adb("wait-for-device");
 
+    // On a slow machine the launcher stops responding, and the dialog about it covers our app.
+    await this.shell("settings put global hide_error_dialogs 1");
+    await this.shell("am force-stop com.google.android.apps.nexuslauncher");
+
     // Debug builds trust certificates a user installed; this is where they go.
     const hash = (
       await $`openssl x509 -subject_hash_old -noout -in ${options.ca}`.text()
