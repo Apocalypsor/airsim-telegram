@@ -213,13 +213,14 @@ export class Android {
     await Bun.write(path, image);
   }
 
-  /** What Android logged lately, and everything the app itself did. */
+  /** What Android and the app logged, and why the app's process ever ended. */
   async log() {
-    const android = await this.adb("logcat", "-d", "-t", "4000");
-    const app = await this.shell(
-      `cat /data/data/${PACKAGE}/files/telesim-debug*.log`,
-    );
-    return `${android}\n\n${app}`;
+    const files = `/data/data/${PACKAGE}/files`;
+    return Promise.all([
+      this.shell(`dumpsys activity exit-info ${PACKAGE}`),
+      this.shell(`cat ${files}/telesim-debug*.log`),
+      this.adb("logcat", "-d", "-b", "main,system,crash,events"),
+    ]).then((parts) => parts.join("\n\n"));
   }
 
   private async nodes(): Promise<Node[]> {
