@@ -74,6 +74,10 @@ internal fun ComponentActivity.show(
 
 @Composable
 internal fun App(navigator: Navigator) {
+    // Here and not in Home: a quick second press comes before Home is back on screen.
+    BackHandler(navigator.stack.size == 1 && navigator.tab != Tab.STATUS) {
+        navigator.show(Tab.STATUS)
+    }
     SharedTransitionLayout {
         CompositionLocalProvider(LocalNavigator provides navigator, LocalShared provides this) {
             NavDisplay(
@@ -101,7 +105,6 @@ internal fun App(navigator: Navigator) {
 @Composable
 private fun Home(navigator: Navigator) {
     val pages = rememberSaveableStateHolder()
-    BackHandler(navigator.tab != Tab.STATUS) { navigator.show(Tab.STATUS) }
     Floor(floating = { TabBar(navigator) }) {
         CompositionLocalProvider(LocalBottomSpace provides TabBarHeight + 12.dp) {
             AnimatedContent(
