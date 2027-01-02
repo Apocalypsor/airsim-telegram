@@ -55,14 +55,26 @@ public final class StandaloneAgentService extends Service {
     private int syncedRegistrationHash;
     private final RelayRegistrationRecovery registrationRecovery = new RelayRegistrationRecovery();
     private final CloudCallRetryPolicy callEventRetry = new CloudCallRetryPolicy();
-    private volatile long lastHeartbeat;
-    private volatile long nextHeartbeatAttempt;
+    private final RelayHeartbeatSchedule heartbeatSchedule = new RelayHeartbeatSchedule();
+
+    /** Its own thread, so a slow SMS scan or command cannot delay a heartbeat. */
+    private final java.util.concurrent.ScheduledExecutorService heartbeatWorker =
+            Executors.newSingleThreadScheduledExecutor();
+
+    private RelayStandbyMonitor standby;
+    private volatile long registeredEpoch = -1;
     private volatile long simsChangedAt = -SIM_SETTLE_MILLIS;
     private volatile String reportedSIMs = "";
     private final CloudSMSUploader smsUploader = new CloudSMSUploader();
     private long lastCommandPoll;
     private volatile StandaloneWebSocket commandSocket;
     private volatile boolean commandChannelConnected;
+    private volatile long commandEpoch = -1, commandTransport = -1, commandHeardAt;
+
+    /** Ends the pause of the command loop early. */
+    private final java.util.concurrent.Semaphore commandWake =
+            new java.util.concurrent.Semaphore(0);
+
     private final RelayCommandRetryState commandRetry = new RelayCommandRetryState();
     private RelayCommandConfiguration<JSONObject> commandConfiguration;
 
@@ -111,15 +123,7 @@ public final class StandaloneAgentService extends Service {
                 15_000);
         if (!active.commandConfiguration.isCurrent(snapshot))
             throw new IllegalStateException("连接配置已变更，请重新发送");
-        try {
-            active.sendHeartbeat(snapshot.registration());
-            active.nextHeartbeatAttempt = 0;
-        } catch (Exception error) {
-            active.nextHeartbeatAttempt =
-                    android.os.SystemClock.elapsedRealtime()
-                            + RelayHTTPException.heartbeatRetryDelay(error);
-            throw error;
-        }
+        active.sendHeartbeat(snapshot);
         BridgeLog.info("standalone_manual_heartbeat_accepted");
     }
 
@@ -154,12 +158,13 @@ public final class StandaloneAgentService extends Service {
         BridgeNotification.clearAgentStopped(this);
         store = new StandaloneAgentStore(this);
         relay = new StandaloneRelayClient();
-        running = true;
-        instance = this;
-        START_GATE.created(this);
         commandConfiguration =
                 new RelayCommandConfiguration<>(
                         store::registration, this::commandScope, commandRetry);
+        standby = new RelayStandbyMonitor(this, this::signal);
+        running = true;
+        instance = this;
+        START_GATE.created(this);
         getSharedPreferences("standalone_agent", MODE_PRIVATE)
                 .registerOnSharedPreferenceChangeListener(commandPreferences);
         ShizukuBridgeManager.get(this).ensureStarted();
@@ -170,6 +175,12 @@ public final class StandaloneAgentService extends Service {
                     SimSlotJson.startSignals(this);
                     reportSIMs();
                 });
+        standby.start();
+        heartbeatWorker.scheduleWithFixedDelay(
+                () -> heartbeatCycle(RelayStandbyMonitor.Event.TICK),
+                0,
+                2,
+                java.util.concurrent.TimeUnit.SECONDS);
         worker.execute(this::loop);
         worker.execute(this::commandLoop);
         worker.execute(this::smsLoop);
@@ -186,6 +197,90 @@ public final class StandaloneAgentService extends Service {
         return null;
     }
 
+    /** Wakes a sleeping phone for its heartbeat, and brings back a killed agent on the way. */
+    public static final class HeartbeatAlarm extends android.content.BroadcastReceiver {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            StandaloneAgentService active = instance;
+            if (active == null) start(context);
+            else active.signal(RelayStandbyMonitor.Event.ALARM);
+        }
+    }
+
+    private void signal(RelayStandbyMonitor.Event event) {
+        // The CPU may stop again before the other thread gets to run.
+        RelayPower power = RelayPower.hold(this, 30_000);
+        try {
+            heartbeatWorker.execute(() -> {
+                try (power) {
+                    heartbeatCycle(event);
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException stopped) {
+            power.close();
+        }
+    }
+
+    private void heartbeatCycle(RelayStandbyMonitor.Event event) {
+        if (!running) return;
+        try {
+            var snapshot = commandConfiguration.snapshot();
+            long epoch = snapshot.epoch();
+            if (snapshot.scope() == null || registeredEpoch != epoch) return;
+            heartbeatSchedule.screenOff(standby.screenOff());
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (recoverCommandChannel(event, epoch, now)
+                    || event == RelayStandbyMonitor.Event.RESTORED
+                    || unreportedSIMs()) heartbeatSchedule.recover(epoch, now);
+            if (heartbeatSchedule.due(epoch, now)) {
+                try (RelayPower power = RelayPower.hold(this, 30_000)) {
+                    sendHeartbeat(snapshot);
+                    registrationRecovery.onAuthenticated();
+                    commandRetry.serverAnswered(epoch, android.os.SystemClock.elapsedRealtime());
+                    if (!commandConnected(epoch)) commandWake.release();
+                } catch (Exception error) {
+                    registrationRecovery.onFailure(error, android.os.SystemClock.elapsedRealtime());
+                    BridgeLog.error("standalone_heartbeat_failed", error);
+                }
+            }
+            standby.schedule(heartbeatSchedule.deadline(epoch));
+        } catch (RuntimeException error) {
+            // Escaping would end the timer, and with it every later heartbeat.
+            BridgeLog.error("standalone_heartbeat_cycle_failed", error);
+        }
+    }
+
+    /** True when the command channel was given up for a new one. */
+    private boolean recoverCommandChannel(RelayStandbyMonitor.Event event, long epoch, long now) {
+        boolean resumed =
+                event == RelayStandbyMonitor.Event.RESUME
+                        || event == RelayStandbyMonitor.Event.RESTORED;
+        var link = commandLink(epoch, now);
+        // A pause counted by a sleeping CPU may be over by now.
+        if (link == RelayCommandRetryState.Link.DETACHED) commandWake.release();
+        if (!commandRetry.shouldRecover(
+                epoch, now, link, resumed, event == RelayStandbyMonitor.Event.HANDOVER))
+            return false;
+        commandRetry.abandonTransport(epoch, now);
+        commandWake.release();
+        BridgeLog.info("standalone_command_reconnect cause=" + event + " link=" + link);
+        return true;
+    }
+
+    private RelayCommandRetryState.Link commandLink(long epoch, long now) {
+        return RelayCommandRetryState.health(
+                commandChannelConnected
+                        && commandEpoch == epoch
+                        && commandRetry.isCurrent(epoch, commandTransport),
+                now,
+                commandHeardAt);
+    }
+
+    private boolean commandConnected(long epoch) {
+        return commandLink(epoch, android.os.SystemClock.elapsedRealtime())
+                == RelayCommandRetryState.Link.FRESH;
+    }
+
     private void loop() {
         int failures = 0;
         while (running) {
@@ -198,46 +293,29 @@ public final class StandaloneAgentService extends Service {
                     Thread.sleep(2_000);
                     continue;
                 }
-                if (!syncRegistration(registration)) {
+                if (!syncRegistration(snapshot)) {
                     CALL_EVENTS.clear();
                     update(TelegramLinkStatus.REVOKED);
                     Thread.sleep(2_000);
                     continue;
                 }
-                if (unreportedSIMs()) lastHeartbeat = 0;
+                registeredEpoch = snapshot.epoch();
                 long now = System.currentTimeMillis();
-                // 120s remains inside the 150s cloud-online window and cuts
-                // heartbeat churn on weak cellular links.
-                if (now - lastHeartbeat >= 120_000
-                        && android.os.SystemClock.elapsedRealtime() >= nextHeartbeatAttempt) {
-                    try {
-                        sendHeartbeat(registration);
-                        nextHeartbeatAttempt = 0;
-                        registrationRecovery.onAuthenticated();
-                    } catch (Exception heartbeatError) {
-                        // Do not spin the whole agent loop on a failed heartbeat.
-                        nextHeartbeatAttempt =
-                                android.os.SystemClock.elapsedRealtime()
-                                        + RelayHTTPException.heartbeatRetryDelay(heartbeatError);
-                        registrationRecovery.onFailure(
-                                heartbeatError, android.os.SystemClock.elapsedRealtime());
-                        BridgeLog.error("standalone_heartbeat_failed", heartbeatError);
-                    }
-                }
                 flushCallEvents();
                 if (commandConfiguration.isCurrent(snapshot)
                         && CommandPollingPolicy.shouldPoll(
-                                commandChannelConnected,
+                                commandConnected(snapshot.epoch()),
                                 lastCommandPoll,
                                 now,
                                 commandRetry.remainingMillis(
                                         android.os.SystemClock.elapsedRealtime()))) {
                     lastCommandPoll = now;
+                    long transport = commandRetry.transport();
                     try {
                         pollCommands(snapshot);
                     } catch (Exception error) {
                         if (commandConfiguration.isCurrent(snapshot))
-                            commandFailure(snapshot.epoch(), -1, error);
+                            commandFailure(snapshot.epoch(), transport, -1, error);
                     }
                 }
                 failures = 0;
@@ -262,7 +340,9 @@ public final class StandaloneAgentService extends Service {
     }
 
     /** False while the server refuses this binding. */
-    private boolean syncRegistration(JSONObject registration) throws Exception {
+    private boolean syncRegistration(RelayCommandConfiguration.Snapshot<JSONObject> snapshot)
+            throws Exception {
+        JSONObject registration = snapshot.registration();
         JSONObject payload = RelayRegistrationPayload.forRelay(registration);
         String key = RelayRegistrationPayload.syncKey(registration);
         int hash = key.hashCode();
@@ -287,8 +367,7 @@ public final class StandaloneAgentService extends Service {
         registrationRecovery.onRegistered();
         if (hash != syncedRegistrationHash) {
             // A new binding needs the model, battery and SIM list now, not two minutes later.
-            lastHeartbeat = 0;
-            nextHeartbeatAttempt = 0;
+            heartbeatSchedule.recover(snapshot.epoch(), android.os.SystemClock.elapsedRealtime());
         }
         syncedRegistrationHash = hash;
         BridgeLog.info("standalone_relay_registration_synced");
@@ -319,11 +398,13 @@ public final class StandaloneAgentService extends Service {
                 registration != null
                         && active.registrationRecovery.revoked(
                                 RelayRegistrationPayload.syncKey(registration)),
-                active.commandChannelConnected,
+                active.commandConnected(snapshot.epoch()),
                 failure == null || failure.epoch() != snapshot.epoch() ? "" : failure.reason());
     }
 
-    private void sendHeartbeat(JSONObject registration) throws Exception {
+    private void sendHeartbeat(RelayCommandConfiguration.Snapshot<JSONObject> snapshot)
+            throws Exception {
+        JSONObject registration = snapshot.registration();
         JSONArray sims = SimSlotJson.slots(this);
         JSONObject heartbeat =
                 RelayRegistrationPayload.forRelay(registration)
@@ -331,9 +412,15 @@ public final class StandaloneAgentService extends Service {
                         .put("model", android.os.Build.MODEL)
                         .put("battery", AndroidBatteryStatus.snapshot(this))
                         .put("sim_slots", sims);
-        relay.postJSON(registration, "/v1/events/heartbeat", heartbeat, 12_000);
+        try {
+            relay.postJSON(registration, "/v1/events/heartbeat", heartbeat, 12_000);
+        } catch (Exception error) {
+            heartbeatSchedule.failed(
+                    snapshot.epoch(), android.os.SystemClock.elapsedRealtime(), error);
+            throw error;
+        }
+        heartbeatSchedule.succeeded(snapshot.epoch(), android.os.SystemClock.elapsedRealtime());
         reportedSIMs = SimSlotJson.identity(sims);
-        lastHeartbeat = System.currentTimeMillis();
         store.recordHeartbeat();
     }
 
@@ -378,10 +465,12 @@ public final class StandaloneAgentService extends Service {
     }
 
     private void commandLoop() {
+        RelayPower outage = null;
         while (running) {
             StandaloneWebSocket socket = null;
             long connectedAt = -1;
             long epoch = -1;
+            final long transport = commandRetry.transport();
             RelayCommandConfiguration.Snapshot<JSONObject> snapshot = null;
             try {
                 snapshot = commandConfiguration.snapshot();
@@ -394,7 +483,12 @@ public final class StandaloneAgentService extends Service {
                 long cooldown =
                         commandRetry.remainingMillis(android.os.SystemClock.elapsedRealtime());
                 if (cooldown > 0) {
-                    Thread.sleep(Math.min(2_000, cooldown));
+                    // Most interruptions are over within a minute, such as a server update. After
+                    // that the phone may sleep between attempts; the heartbeat alarm wakes it.
+                    if (outage == null) outage = RelayPower.hold(this, 60_000);
+                    if (commandWake.tryAcquire(
+                            Math.min(2_000, cooldown), java.util.concurrent.TimeUnit.MILLISECONDS))
+                        commandWake.drainPermits();
                     continue;
                 }
                 URI relayURI = URI.create(registration.getString("relay_url"));
@@ -411,25 +505,42 @@ public final class StandaloneAgentService extends Service {
                                         + URLEncoder.encode(agentID(registration), "UTF-8")
                                                 .replace("+", "%20"));
                 final long connectionEpoch = epoch;
-                socket =
-                        StandaloneWebSocket.connect(
-                                endpoint,
-                                registration.getString("device_secret"),
-                                attempt -> commandRetry.attach(connectionEpoch, attempt),
-                                () ->
-                                        (javax.net.ssl.SSLSocket)
-                                                javax.net.ssl.SSLSocketFactory.getDefault()
-                                                        .createSocket());
-                if (!running || !commandRetry.attach(epoch, socket)) continue;
+                try (RelayPower power = RelayPower.hold(this, 30_000)) {
+                    socket =
+                            StandaloneWebSocket.connect(
+                                    endpoint,
+                                    registration.getString("device_secret"),
+                                    attempt ->
+                                            commandRetry.attach(
+                                                    connectionEpoch, transport, attempt),
+                                    () ->
+                                            (javax.net.ssl.SSLSocket)
+                                                    javax.net.ssl.SSLSocketFactory.getDefault()
+                                                            .createSocket());
+                }
+                if (!running || !commandRetry.attach(epoch, transport, socket)) continue;
                 commandSocket = socket;
+                connectedAt = android.os.SystemClock.elapsedRealtime();
+                commandEpoch = epoch;
+                commandTransport = transport;
+                commandHeardAt = connectedAt;
                 commandChannelConnected = true;
                 linkFailure = null;
-                connectedAt = android.os.SystemClock.elapsedRealtime();
+                if (outage != null) outage.close();
+                outage = null;
+                socket.onInbound(() -> {
+                    commandHeardAt = android.os.SystemClock.elapsedRealtime();
+                    // The ping that woke the phone is the cheapest moment for a due heartbeat.
+                    if (heartbeatSchedule.due(connectionEpoch, commandHeardAt))
+                        signal(RelayStandbyMonitor.Event.TRAFFIC);
+                });
                 socket.setReadTimeout(20_000);
                 BridgeLog.info("standalone_command_channel_connected");
                 final var commandSnapshot = snapshot;
                 final var owner = socket;
-                while (running && commandConfiguration.isCurrent(snapshot)) {
+                while (running
+                        && commandConfiguration.isCurrent(snapshot)
+                        && commandRetry.isCurrent(epoch, transport)) {
                     try {
                         StandaloneWebSocket.Message message = socket.read();
                         if (message.opcode() != 1) continue;
@@ -451,6 +562,7 @@ public final class StandaloneAgentService extends Service {
                                                                         commandSnapshot))
                                                 .toString());
                     } catch (SocketTimeoutException timeout) {
+                        if (!commandConnected(epoch)) throw timeout;
                         socket.writePing("command-keepalive".getBytes(StandardCharsets.US_ASCII));
                     }
                 }
@@ -459,7 +571,7 @@ public final class StandaloneAgentService extends Service {
                 return;
             } catch (Exception error) {
                 if (running && commandConfiguration.isCurrent(snapshot))
-                    commandFailure(epoch, connectedAt, error);
+                    commandFailure(epoch, transport, connectedAt, error);
             } finally {
                 commandChannelConnected = false;
                 commandSocket = null;
@@ -487,12 +599,13 @@ public final class StandaloneAgentService extends Service {
         return registration.optString("android_agent_id", "");
     }
 
-    private void commandFailure(long epoch, long connectedAt, Throwable error) {
+    private void commandFailure(long epoch, long transport, long connectedAt, Throwable error) {
         long now = android.os.SystemClock.elapsedRealtime();
         registrationRecovery.onFailure(error, now);
         RetryDecision decision =
                 commandRetry.failedFor(
                         epoch,
+                        transport,
                         now,
                         connectedAt < 0 ? 0 : Math.max(0, now - connectedAt),
                         error,
@@ -685,6 +798,8 @@ public final class StandaloneAgentService extends Service {
         running = false;
         if (instance == this) instance = null;
         START_GATE.destroyed(this);
+        standby.close();
+        heartbeatWorker.shutdownNow();
         eventWorker.shutdownNow();
         getSharedPreferences("standalone_agent", MODE_PRIVATE)
                 .unregisterOnSharedPreferenceChangeListener(commandPreferences);

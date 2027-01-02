@@ -28,7 +28,7 @@ POST /v1/pair
 | 接口 | 用途 | 成功 |
 | --- | --- | --- |
 | `POST /v1/devices/register` | 启动时确认凭据仍有效 | `200 {"registered":true}` |
-| `POST /v1/events/heartbeat` | 每 120 秒一次：型号、电量、SIM 卡列表 | `202` |
+| `POST /v1/events/heartbeat` | 亮屏时每 120 秒一次，息屏时每 60 秒一次：型号、电量、SIM 卡列表 | `202` |
 | `POST /v1/events/sms` | 收到短信 | `202`，重复的也是 `202` |
 | `POST /v2/events/call` | 有来电 | `202` |
 | `POST /v2/events/call-state` | 通话状态：`ringing`、`connecting`、`active`、`ended` | `202` |
@@ -37,7 +37,7 @@ POST /v1/pair
 
 手机时间不准也不丢短信：晚于服务器当前时间的按收到时算。
 
-心跳里的 SIM 卡列表 `sim_slots`：`id`（跟着卡走，换卡槽不变）、`slot_index`、`label`、`number`、`carrier_name`、`signal`、`is_default_voice`、`is_default_sms`。用户在 App 里给卡起了名称或填了号码时，`label`、`carrier_name` 和 `number` 就是用户填的。换卡或改名后几秒内会补报一次，不等下一个 120 秒。
+心跳里的 SIM 卡列表 `sim_slots`：`id`（跟着卡走，换卡槽不变）、`slot_index`、`label`、`number`、`carrier_name`、`signal`、`is_default_voice`、`is_default_sms`。用户在 App 里给卡起了名称或填了号码时，`label`、`carrier_name` 和 `number` 就是用户填的。换卡或改名后几秒内会补报一次，不等下一次心跳。
 
 来电字段：`call_id`、`call_uuid`、`generation`、`call_secret`、`number`、`caller_name`、`slot_index`。通话状态字段：`call_uuid`、`phase`。
 
@@ -47,7 +47,7 @@ POST /v1/pair
 
 服务端必须在域名根路径上，手机的命令连接不带额外路径。
 
-服务端每 10 秒 ping 一次所有 WebSocket，30 秒什么都没收到就断开。
+服务端每 10 秒 ping 一次所有 WebSocket，30 秒什么都没收到就断开。手机的命令连接 50 秒什么都没收到、换了网络，或者网络刚恢复时，会马上重连。
 
 ### 命令
 

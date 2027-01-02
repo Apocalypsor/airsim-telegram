@@ -5,7 +5,6 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.os.Build;
 import android.os.SystemClock;
 
 /**
@@ -26,15 +25,10 @@ public final class AgentWatchdogReceiver extends BroadcastReceiver {
                         0,
                         new Intent(context, AgentWatchdogReceiver.class),
                         PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        AlarmManager alarms = context.getSystemService(AlarmManager.class);
-        int type = AlarmManager.ELAPSED_REALTIME_WAKEUP;
-        long at = SystemClock.elapsedRealtime() + INTERVAL_MILLIS;
-        // Needs no permission once the user lets the app run in the background.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()) {
-            alarms.setExactAndAllowWhileIdle(type, at, check);
-        } else {
-            alarms.setAndAllowWhileIdle(type, at, check);
-        }
+        RelayStandbyMonitor.wake(
+                context.getSystemService(AlarmManager.class),
+                SystemClock.elapsedRealtime() + INTERVAL_MILLIS,
+                check);
     }
 
     @Override

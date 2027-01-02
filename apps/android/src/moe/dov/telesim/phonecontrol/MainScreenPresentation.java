@@ -59,6 +59,7 @@ public final class MainScreenPresentation {
         if (value.contains("telegram_pairing_refused")) return "服务器没有接受配对码";
         if (value.contains("standalone_command_channel_connected")) return "已连接 Telegram 服务器";
         if (value.contains("standalone_command_retry")) return "和服务器断开，稍后重连";
+        if (value.contains("standalone_command_reconnect")) return "正在重新连接服务器";
         if (value.contains("application_started")) return "应用服务已启动";
         if (value.contains("shizuku_user_service_connected")) return "Shizuku PCM 桥已连接";
         if (value.contains("shizuku_binder_received")) return "Shizuku 已连接";

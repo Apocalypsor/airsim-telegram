@@ -65,7 +65,14 @@ public final class RelayCommandRetryTests {
         retry.configure("synthetic-B");
         check(closes[0] == 1 && !retry.isCurrent(epoch), "identity change cancels old epoch");
         check(
-                retry.failedFor(epoch, 1000, 0, new RelayHTTPException(429, ""), 0) == null
+                retry.failedFor(
+                                        epoch,
+                                        retry.transport(),
+                                        1000,
+                                        0,
+                                        new RelayHTTPException(429, ""),
+                                        0)
+                                == null
                         && retry.remainingMillis(1000) == 0,
                 "stale failure changed new scope cooldown");
         check(

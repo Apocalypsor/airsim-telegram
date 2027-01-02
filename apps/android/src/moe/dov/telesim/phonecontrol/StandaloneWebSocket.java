@@ -34,6 +34,7 @@ final class StandaloneWebSocket implements Closeable {
     private final BufferedInputStream input;
     private final OutputStream output;
     private final SecureRandom random = new SecureRandom();
+    private Runnable inbound = () -> {};
 
     private StandaloneWebSocket(SSLSocket socket, BufferedInputStream input, OutputStream output) {
         this.socket = socket;
@@ -136,6 +137,11 @@ final class StandaloneWebSocket implements Closeable {
         }
     }
 
+    /** Runs on the reading thread for every frame, pings included. Set it before reading. */
+    void onInbound(Runnable listener) {
+        inbound = listener;
+    }
+
     Message read() throws Exception {
         while (true) {
             int first = input.read();
@@ -155,6 +161,7 @@ final class StandaloneWebSocket implements Closeable {
             if (mask != null)
                 for (int index = 0; index < payload.length; index++)
                     payload[index] ^= mask[index & 3];
+            inbound.run();
             if (opcode == 9) {
                 write(10, payload);
                 continue;
