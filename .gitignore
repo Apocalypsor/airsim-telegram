@@ -2,6 +2,7 @@
 node_modules/
 dist/
 data/
+!.agents/skills/**/data/
 *.log
 .env
 .env.*
@@ -9,6 +10,8 @@ data/
 
 # Android
 apps/android/build/
+apps/android/.gradle/
+apps/android/.kotlin/
 *.apk
 *.keystore
 *.jks
