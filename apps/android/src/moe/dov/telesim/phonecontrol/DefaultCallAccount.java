@@ -76,7 +76,20 @@ public final class DefaultCallAccount {
         return context.getSharedPreferences("default_call_account", Context.MODE_PRIVATE);
     }
 
+    /** Every enabled SIM, under the name and number the user gave it. */
     public static Snapshot snapshot(Context context) {
+        Snapshot system = systemSnapshot(context);
+        List<Account> accounts = new ArrayList<>();
+        for (Account account : system.accounts())
+            accounts.add(CustomSIM.of(context, account.key()).apply(account));
+        return new Snapshot(List.copyOf(accounts), system.error());
+    }
+
+    /**
+     * Every enabled SIM as Android describes it. The privileged process must use this one, because
+     * it cannot read the app's preferences.
+     */
+    static Snapshot systemSnapshot(Context context) {
         if (context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE)
                 != PackageManager.PERMISSION_GRANTED) {
             return new Snapshot(List.of(), "请授权电话状态权限后选择通话卡");
@@ -312,6 +325,17 @@ public final class DefaultCallAccount {
                 .putString("key", account.key())
                 .putString("label", account.label())
                 .apply();
+    }
+
+    /**
+     * Names a SIM. The key belongs to the card and not to the slot, so another card in the same
+     * slot keeps its own name, and this one gets its name back when it returns.
+     */
+    static void customize(Context context, String key, CustomSIM custom) {
+        custom.save(context, key);
+        if (!key.equals(selectedKey(context))) return;
+        for (Account account : snapshot(context).accounts())
+            if (key.equals(account.key())) select(context, account);
     }
 
     public static void followSystem(Context context) {

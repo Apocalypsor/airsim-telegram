@@ -28,6 +28,10 @@ import java.util.concurrent.Executors;
 public final class StandaloneAgentService extends Service {
     private static final Queue<String> CALL_EVENTS = new ConcurrentLinkedQueue<>();
     private static final ServiceStartGate START_GATE = new ServiceStartGate();
+
+    /** Android announces a swapped SIM some seconds before it can be used for calls. */
+    private static final long SIM_SETTLE_MILLIS = 30_000;
+
     private static volatile StandaloneAgentService instance;
     private static final java.util.concurrent.atomic.AtomicBoolean manualHeartbeatRunning =
             new java.util.concurrent.atomic.AtomicBoolean();
@@ -53,6 +57,8 @@ public final class StandaloneAgentService extends Service {
     private final CloudCallRetryPolicy callEventRetry = new CloudCallRetryPolicy();
     private volatile long lastHeartbeat;
     private volatile long nextHeartbeatAttempt;
+    private volatile long simsChangedAt = -SIM_SETTLE_MILLIS;
+    private volatile String reportedSIMs = "";
     private final CloudSMSUploader smsUploader = new CloudSMSUploader();
     private long lastCommandPoll;
     private volatile StandaloneWebSocket commandSocket;
@@ -117,6 +123,18 @@ public final class StandaloneAgentService extends Service {
         BridgeLog.info("standalone_manual_heartbeat_accepted");
     }
 
+    /** Call after a SIM was swapped or renamed. */
+    static void reportSIMs() {
+        StandaloneAgentService active = instance;
+        if (active != null) active.simsChangedAt = android.os.SystemClock.elapsedRealtime();
+    }
+
+    /** Waiting for the next heartbeat would show an SMS under the number of the old card. */
+    private boolean unreportedSIMs() {
+        return android.os.SystemClock.elapsedRealtime() - simsChangedAt < SIM_SETTLE_MILLIS
+                && !SimSlotJson.identity(SimSlotJson.slots(this)).equals(reportedSIMs);
+    }
+
     static void enqueueCallEvent(Context context, String json) {
         CALL_EVENTS.add(json);
         start(context);
@@ -146,7 +164,12 @@ public final class StandaloneAgentService extends Service {
                 .registerOnSharedPreferenceChangeListener(commandPreferences);
         ShizukuBridgeManager.get(this).ensureStarted();
         SimSlotJson.startSignals(this);
-        SIMSlotObserver.start(this, () -> SimSlotJson.startSignals(this));
+        SIMSlotObserver.start(
+                this,
+                () -> {
+                    SimSlotJson.startSignals(this);
+                    reportSIMs();
+                });
         worker.execute(this::loop);
         worker.execute(this::commandLoop);
         worker.execute(this::smsLoop);
@@ -181,6 +204,7 @@ public final class StandaloneAgentService extends Service {
                     Thread.sleep(2_000);
                     continue;
                 }
+                if (unreportedSIMs()) lastHeartbeat = 0;
                 long now = System.currentTimeMillis();
                 // 120s remains inside the 150s cloud-online window and cuts
                 // heartbeat churn on weak cellular links.
@@ -300,13 +324,15 @@ public final class StandaloneAgentService extends Service {
     }
 
     private void sendHeartbeat(JSONObject registration) throws Exception {
+        JSONArray sims = SimSlotJson.slots(this);
         JSONObject heartbeat =
                 RelayRegistrationPayload.forRelay(registration)
                         .put("device_name", AndroidAgentIdentity.deviceName())
                         .put("model", android.os.Build.MODEL)
                         .put("battery", AndroidBatteryStatus.snapshot(this))
-                        .put("sim_slots", SimSlotJson.slots(this));
+                        .put("sim_slots", sims);
         relay.postJSON(registration, "/v1/events/heartbeat", heartbeat, 12_000);
+        reportedSIMs = SimSlotJson.identity(sims);
         lastHeartbeat = System.currentTimeMillis();
         store.recordHeartbeat();
     }

@@ -29,6 +29,8 @@ public final class DefaultCallAccountTests {
         authorizedResolverPreservesExactKeyAndPermissionGate();
         supportsMoreThanTwoAccountsAndKeepsIdentityAcrossReordering();
         telecomNumbersSurviveSubscriptionFailureWithoutCrossingAccounts();
+        customNamesFollowTheCardAndNotTheSlot();
+        customNumbersAreCleaned();
         System.out.println("default call account tests passed");
     }
 
@@ -427,6 +429,55 @@ public final class DefaultCallAccountTests {
         } finally {
             DefaultCallAccount.setSubscriptionResolver(null);
         }
+    }
+
+    private static void customNamesFollowTheCardAndNotTheSlot() {
+        PhoneAccountHandle mine = handle("mine"), other = handle("other"), third = handle("third");
+        TelecomManager telecom = telecom(mine, other, third);
+        telecom.enabled = List.of(mine, other);
+        Context context = context(telecom);
+        var system = DefaultCallAccount.snapshot(context).accounts();
+        String key = system.get(0).key();
+        DefaultCallAccount.select(context, system.get(0));
+        DefaultCallAccount.customize(context, key, new CustomSIM("主号", "+12125550100"));
+
+        var named = DefaultCallAccount.snapshot(context.reopen()).accounts().get(0);
+        assertEquals("主号", named.label());
+        assertEquals("主号", named.carrierName());
+        assertEquals("+12125550100", named.number());
+        assertEquals("主号", DefaultCallAccount.selectedLabel(context));
+        assertEquals(system.get(1), DefaultCallAccount.snapshot(context).accounts().get(1));
+        assertEquals(system, DefaultCallAccount.systemSnapshot(context).accounts());
+        assertEquals(
+                mine,
+                DefaultCallAccount.dialExtras(context)
+                        .getParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE));
+
+        // Another card takes the slot, then the first one returns in the other slot.
+        telecom.enabled = List.of(third, other);
+        assertEquals(
+                "Carrier third", DefaultCallAccount.snapshot(context).accounts().get(0).label());
+        assertEquals("", DefaultCallAccount.snapshot(context).accounts().get(0).number());
+        telecom.enabled = List.of(third, mine);
+        assertEquals("主号", DefaultCallAccount.snapshot(context).accounts().get(1).label());
+
+        telecom.enabled = List.of(mine, other);
+        DefaultCallAccount.customize(context, key, new CustomSIM("", ""));
+        assertEquals(system, DefaultCallAccount.snapshot(context).accounts());
+        assertEquals(system.get(0).label(), DefaultCallAccount.selectedLabel(context));
+
+        var esim =
+                new DefaultCallAccount.Account(
+                        "k", "eSIM 2 · Carrier", "1", mine, 1, 5, "Carrier", true, false, false);
+        assertEquals("eSIM 2 · 主号", new CustomSIM("主号", "").apply(esim).label());
+        assertEquals("1", new CustomSIM("主号", "").apply(esim).number());
+    }
+
+    private static void customNumbersAreCleaned() {
+        assertEquals("+12125550100", CustomSIM.cleanNumber(" +1 (212) 555-0100 "));
+        assertEquals("", CustomSIM.cleanNumber("  "));
+        for (String wrong : new String[] {"12", "1+2125550100", "555*0100", "call me"})
+            assertEquals(null, CustomSIM.cleanNumber(wrong));
     }
 
     private static void supportsMoreThanTwoAccountsAndKeepsIdentityAcrossReordering() {

@@ -37,6 +37,8 @@ POST /v1/pair
 
 手机时间不准也不丢短信：晚于服务器当前时间的按收到时算。
 
+心跳里的 SIM 卡列表 `sim_slots`：`id`（跟着卡走，换卡槽不变）、`slot_index`、`label`、`number`、`carrier_name`、`signal`、`is_default_voice`、`is_default_sms`。用户在 App 里给卡起了名称或填了号码时，`label`、`carrier_name` 和 `number` 就是用户填的。换卡或改名后几秒内会补报一次，不等下一个 120 秒。
+
 来电字段：`call_id`、`call_uuid`、`generation`、`call_secret`、`number`、`caller_name`、`slot_index`。通话状态字段：`call_uuid`、`phase`。
 
 多出来的字段一律忽略，旧版安卓 App 会多发几个。

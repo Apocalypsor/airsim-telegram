@@ -103,6 +103,7 @@ public final class CallNotificationActionReceiver extends BroadcastReceiver {
                 snapshot.accounts().get((current + 1) % snapshot.accounts().size());
         DefaultCallAccount.select(context, next);
         BridgeNotification.notifyStatus(context, "默认通话卡：" + next.label());
-        BridgeLog.info("default_call_account_switched label=" + next.label());
+        // Not the label: the user may have put a phone number there.
+        BridgeLog.info("default_call_account_switched slot=" + next.slotIndex());
     }
 }

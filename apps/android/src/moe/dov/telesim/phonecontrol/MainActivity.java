@@ -688,6 +688,24 @@ public final class MainActivity extends Activity {
         }
         root.addView(callAccountCard, matchWithTop(10));
 
+        if (!accounts.accounts().isEmpty()) {
+            root.addView(sectionTitle("SIM 卡名称和号码"), matchWithTop(22));
+            LinearLayout simCard = card(SURFACE);
+            simCard.setOrientation(LinearLayout.VERTICAL);
+            simCard.setPadding(dp(16), dp(16), dp(16), dp(16));
+            simCard.addView(description("点一张卡修改。名称和号码跟着卡走，换卡槽不变，换上别的卡也不会沿用。只改显示，不影响打电话和发短信。"));
+            for (DefaultCallAccount.Account account : accounts.accounts()) {
+                TextView edit =
+                        secondaryButton(
+                                account.label()
+                                        + "\n"
+                                        + (account.number().isEmpty() ? "没有号码" : account.number()));
+                edit.setOnClickListener(ignored -> editSIM(account.key()));
+                simCard.addView(edit, matchWithTop(10));
+            }
+            root.addView(simCard, matchWithTop(10));
+        }
+
         root.addView(sectionTitle("短信收件箱兜底"), matchWithTop(22));
         LinearLayout smsCard = card(SURFACE);
         smsCard.setOrientation(LinearLayout.VERTICAL);
@@ -1715,6 +1733,66 @@ public final class MainActivity extends Activity {
                         })
                 .setNegativeButton("取消", null)
                 .show();
+    }
+
+    private void editSIM(String key) {
+        DefaultCallAccount.Account system = null;
+        for (DefaultCallAccount.Account account :
+                DefaultCallAccount.systemSnapshot(this).accounts())
+            if (key.equals(account.key())) system = account;
+        if (system == null) {
+            toast("这张卡已关闭或移除");
+            showPage(Page.SETTINGS);
+            return;
+        }
+        CustomSIM custom = CustomSIM.of(this, key);
+        EditText name =
+                input(
+                        system.carrierName().isEmpty() ? system.label() : system.carrierName(),
+                        InputType.TYPE_CLASS_TEXT);
+        name.setContentDescription("SIM 卡名称");
+        name.setFilters(
+                new android.text.InputFilter[] {
+                    new android.text.InputFilter.LengthFilter(CustomSIM.MAX_NAME_LENGTH)
+                });
+        name.setText(custom.name());
+        EditText number =
+                input(
+                        system.number().isEmpty() ? "例如 +12125550100" : system.number(),
+                        InputType.TYPE_CLASS_PHONE);
+        number.setContentDescription("SIM 卡号码");
+        number.setText(custom.number());
+
+        LinearLayout form = column(0);
+        form.setPadding(dp(24), dp(12), dp(24), 0);
+        form.addView(overline("名称"));
+        form.addView(name, matchWithTop(6));
+        form.addView(overline("号码"), matchWithTop(14));
+        form.addView(number, matchWithTop(6));
+        form.addView(description("留空就用运营商提供的。"), matchWithTop(10));
+
+        AlertDialog dialog =
+                new AlertDialog.Builder(this)
+                        .setTitle(system.label())
+                        .setView(form)
+                        .setPositiveButton("保存", null)
+                        .setNegativeButton("取消", null)
+                        .show();
+        // Set here, because a listener given to the builder would close the dialog on a mistake.
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(ignored -> {
+                    String cleaned = CustomSIM.cleanNumber(number.getText().toString());
+                    if (cleaned == null) {
+                        number.setError("请填 3 到 20 位数字，可以用 + 开头");
+                        return;
+                    }
+                    DefaultCallAccount.customize(
+                            this, key, new CustomSIM(name.getText().toString().trim(), cleaned));
+                    StandaloneAgentService.reportSIMs();
+                    dialog.dismiss();
+                    showPage(Page.SETTINGS);
+                    toast("已保存");
+                });
     }
 
     private boolean localPhonePage() {

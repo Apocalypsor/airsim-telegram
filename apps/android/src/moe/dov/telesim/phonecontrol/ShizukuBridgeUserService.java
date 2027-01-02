@@ -222,7 +222,8 @@ public final class ShizukuBridgeUserService extends Binder {
                 context = system.createPackageContext("com.android.shell", 0);
             }
             int subscription =
-                    DefaultCallAccount.smsSubscription(DefaultCallAccount.snapshot(context), key);
+                    DefaultCallAccount.smsSubscription(
+                            DefaultCallAccount.systemSnapshot(context), key);
             var subscriptions =
                     context.getSystemService(android.telephony.SubscriptionManager.class);
             if (subscriptions == null
@@ -241,7 +242,7 @@ public final class ShizukuBridgeUserService extends Binder {
         long identity = Binder.clearCallingIdentity();
         try {
             Context context = PrivilegedSmsRuntime.prepare(serviceContext);
-            var snapshot = DefaultCallAccount.snapshot(context);
+            var snapshot = DefaultCallAccount.systemSnapshot(context);
             if (!snapshot.error().isEmpty()) return "{}";
             DefaultCallAccount.Account matched = null;
             for (var account : snapshot.accounts()) {

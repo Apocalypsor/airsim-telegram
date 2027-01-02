@@ -182,6 +182,22 @@ export class Android {
     await this.shell(`input tap ${node.x} ${node.y}`);
   }
 
+  /** Scrolls down until an element contains this text, and taps it. */
+  async scrollTo(label: string) {
+    const node = await until(`翻到“${label}”`, async () => {
+      const found = await this.find(label);
+      if (!found) await this.shell("input swipe 540 1600 540 900 300");
+      return found;
+    });
+    await this.shell(`input tap ${node.x} ${node.y}`);
+  }
+
+  /** Types into the field with this description. ASCII only. */
+  async fill(field: string, text: string) {
+    await this.tap(field);
+    await this.shell(`input text '${text}'`);
+  }
+
   /** The first element that contains this text. */
   async find(label: string) {
     const nodes = await this.nodes();

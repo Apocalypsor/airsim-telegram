@@ -141,6 +141,25 @@ public final class SimSlotJson {
         return values;
     }
 
+    /** Tells two lists apart without the signal strength, which changes all the time. */
+    static String identity(JSONArray slots) {
+        StringBuilder identity = new StringBuilder();
+        for (int index = 0; index < slots.length(); index++) {
+            JSONObject slot = slots.optJSONObject(index);
+            for (String field :
+                    new String[] {
+                        "id",
+                        "label",
+                        "number",
+                        "slot_index",
+                        "carrier_name",
+                        "is_default_voice",
+                        "is_default_sms"
+                    }) identity.append(slot.opt(field)).append('\0');
+        }
+        return identity.toString();
+    }
+
     /** Read only this resolved subscription. Never use the default SIM as a fallback. */
     private static JSONObject signal(Context context, int subscriptionId) {
         if (subscriptionId < 0) return null;
