@@ -34,6 +34,8 @@ public final class RemoteCallMuteLifecycleTests {
         minimumVolumeUsesAnsweredOwnershipAndRestoresOnMediaLoss();
         decodedCallIdentityTriggersMinimumVolume();
         differentDecodedCallCannotLowerVolume();
+        endStillUnderWayAtUnbindIsReported();
+        liveCallIsNotReportedAsEndedAtUnbind();
         System.out.println("RemoteCallMuteLifecycleTests passed: " + passed + " scenarios");
     }
 
@@ -296,6 +298,33 @@ public final class RemoteCallMuteLifecycleTests {
         passed++;
     }
 
+    private static void endStillUnderWayAtUnbindIsReported() throws Exception {
+        try (Fixture f = new Fixture(Call.STATE_RINGING)) {
+            check("incoming".equals(f.nextReport()), "a ringing call is reported");
+            Runnable late = f.call.postStateForTest(Call.STATE_DISCONNECTED);
+            f.service.onUnbind(null);
+            f.destroy();
+            late.run();
+            check("ended".equals(f.nextReport()), "the end is reported although we were let go");
+            check(f.nextReport() == null, "the end is reported once");
+            check(CallRepository.ended(f.id), "the call is known to be over");
+        }
+        passed++;
+    }
+
+    private static void liveCallIsNotReportedAsEndedAtUnbind() throws Exception {
+        try (Fixture f = new Fixture(Call.STATE_ACTIVE)) {
+            check("active".equals(f.nextReport()), "an answered call is reported");
+            f.service.onUnbind(null);
+            // What Android does to every live call once we are unbound.
+            f.call.setStateForTest(Call.STATE_DISCONNECTED);
+            f.destroy();
+            check(f.nextReport() == null, "a call that goes on without us has not ended");
+            check(!CallRepository.ended(f.id), "its end was never seen");
+        }
+        passed++;
+    }
+
     private static final class Fixture implements AutoCloseable {
         final TeleSIMInCallService service = new TeleSIMInCallService();
         final ShizukuBridgeManager.Platform audio = ShizukuBridgeManager.INSTANCE.platform;
@@ -310,6 +339,17 @@ public final class RemoteCallMuteLifecycleTests {
             call = new Call(state);
             service.onCallAdded(call);
             id = CallRepository.id(call);
+        }
+
+        /** The state in this call's next report to the server, or null when none comes. */
+        String nextReport() throws InterruptedException {
+            while (true) {
+                var event =
+                        StandaloneAgentGateway.SENT.poll(
+                                300, java.util.concurrent.TimeUnit.MILLISECONDS);
+                if (event == null) return null;
+                if (id.equals(event.getString("call_id"))) return event.getString("state");
+            }
         }
 
         public void close() {

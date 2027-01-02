@@ -101,6 +101,8 @@ public final class TeleSIMInCallService extends InCallService {
     }
 
     private void emit(Call call, int state) {
+        // Android may still deliver a report that was under way when we stopped following the call.
+        if (!callbacks.containsKey(call)) return;
         String wireState = TelecomStateMapper.toWireState(state);
         CallDiagnostics.changed(this, CallRepository.id(call), direction(call), wireState);
         callStates.put(call, wireState);
@@ -284,6 +286,17 @@ public final class TeleSIMInCallService extends InCallService {
     @Override
     public boolean onUnbind(Intent intent) {
         CallRepository.stopObserving();
+        for (Call call : callbacks.keySet()) {
+            if (call.getState() == Call.STATE_DISCONNECTED) {
+                // Telecom lets go two seconds after a call. A short one in that time may have ended
+                // without the word that it is gone.
+                onCallRemoved(call);
+            } else {
+                // Android is about to report this one as over, although it goes on without us.
+                call.unregisterCallback(callbacks.remove(call));
+                BridgeNotification.clearCall(this, CallRepository.id(call));
+            }
+        }
         return super.onUnbind(intent);
     }
 
@@ -296,7 +309,8 @@ public final class TeleSIMInCallService extends InCallService {
             localAudio.update(false);
         }
         if (instance == this) instance = null;
-        network.shutdownNow();
+        // Lets the last report out.
+        network.shutdown();
         super.onDestroy();
     }
 }

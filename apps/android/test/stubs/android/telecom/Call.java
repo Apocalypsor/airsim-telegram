@@ -34,6 +34,13 @@ public class Call {
         for (Callback callback : callbacks) callback.onStateChanged(this, value);
     }
 
+    /** The state changes at once, but the callbacks hear of it only when the result is run. */
+    public Runnable postStateForTest(int value) {
+        state = value;
+        java.util.List<Callback> informed = java.util.List.copyOf(callbacks);
+        return () -> informed.forEach(callback -> callback.onStateChanged(this, value));
+    }
+
     public static final class Details {
         public static final int CAPABILITY_HOLD = 1;
         public int capabilities;
