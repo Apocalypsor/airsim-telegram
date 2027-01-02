@@ -2,6 +2,8 @@ package moe.dov.telesim.phonecontrol;
 
 import java.text.SimpleDateFormat;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Presentation-only models. Never acknowledges an Agent delivery or changes a SIM default. */
 final class LocalPhonePresentation {
@@ -17,13 +19,16 @@ final class LocalPhonePresentation {
 
     record ThreadRow(String key, String address, Message latest, int unread) {}
 
+    // Compiled once: every message of every list goes through here.
+    private static final Pattern DIALLED = Pattern.compile("[+0-9 ()-]+");
+    private static final Pattern CHINESE = Pattern.compile("(?:\\+|00)86([0-9]{11})");
+
     static String peer(String value) {
         String raw = value == null ? "" : value.trim();
-        if (!raw.matches("[+0-9 ()-]+")) return raw;
+        if (!DIALLED.matcher(raw).matches()) return raw;
         String normalized = raw.replace(" ", "").replace("-", "").replace("(", "").replace(")", "");
-        if (normalized.matches("\\+86[0-9]{11}")) return normalized.substring(3);
-        if (normalized.matches("0086[0-9]{11}")) return normalized.substring(4);
-        return normalized;
+        Matcher chinese = CHINESE.matcher(normalized);
+        return chinese.matches() ? chinese.group(1) : normalized;
     }
 
     static List<ThreadRow> threads(List<Message> messages) {

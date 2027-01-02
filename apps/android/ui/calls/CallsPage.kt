@@ -45,7 +45,7 @@ import kotlinx.coroutines.withContext
 import moe.dov.telesim.R
 
 /** @param name from the contacts, or the number itself */
-private class Recent(val call: LocalPhoneData.Recent, val name: String) {
+private data class Recent(val call: LocalPhoneData.Recent, val name: String) {
     val number = call.number().orEmpty()
 }
 

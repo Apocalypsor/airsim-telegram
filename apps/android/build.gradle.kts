@@ -39,6 +39,7 @@ android {
         java.directories.add("src")
         kotlin.directories.add("ui")
         res.directories.add("res")
+        baselineProfiles.directories.add("profiles")
     }
 
     signingConfigs.create("release") {
@@ -89,8 +90,6 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.ui)
     implementation(libs.lifecycle.runtime.compose)
-    implementation(libs.navigation3.runtime)
-    implementation(libs.navigation3.ui)
     implementation(libs.shapes)
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)

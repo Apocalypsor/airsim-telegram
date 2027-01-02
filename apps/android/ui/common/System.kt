@@ -19,6 +19,7 @@ import androidx.activity.result.contract.ActivityResultContracts.RequestPermissi
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
@@ -108,22 +110,46 @@ internal fun dialerRequest(): () -> Unit {
 
 /**
  * A value of the agent, which reports no changes by itself: read again every [interval] while this
- * part of the screen is in front.
+ * part of the screen is in front. Only the first time is on the main thread, unless [on] says so.
  */
 @Composable
-internal fun <T> polled(vararg keys: Any?, interval: Long = 1_000, read: () -> T): T {
+internal fun <T> polled(
+    vararg keys: Any?,
+    interval: Long = 1_000,
+    on: CoroutineContext = Dispatchers.IO,
+    read: () -> T,
+): T {
+    val value = remember(*keys) { mutableStateOf(read()) }
+    Poll(value, *keys, interval = interval, on = on, read = read)
+    return value.value
+}
+
+/** Like [polled], for what takes too long to wait for: null until it has been read. */
+@Composable
+internal fun <T> loaded(vararg keys: Any?, interval: Long = 1_000, read: () -> T): T? {
+    val value = remember(*keys) { mutableStateOf<T?>(null) }
+    Poll(value, *keys, interval = interval, on = Dispatchers.IO, read = read)
+    return value.value
+}
+
+@Composable
+private fun <T> Poll(
+    value: MutableState<T>,
+    vararg keys: Any?,
+    interval: Long,
+    on: CoroutineContext,
+    read: () -> T,
+) {
     val latest by rememberUpdatedState(read)
-    var value by remember(*keys) { mutableStateOf(read()) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle, *keys) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
-                value = latest()
+                value.value = withContext(on) { latest() }
                 delay(interval)
             }
         }
     }
-    return value
 }
 
 /**

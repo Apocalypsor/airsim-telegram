@@ -44,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.dov.telesim.R
@@ -91,7 +93,7 @@ private val Routes =
 @Composable
 internal fun CallPage(wanted: String, actions: CallActions, onEnded: () -> Unit) {
     val context = LocalContext.current
-    val now = polled(wanted, interval = 500) { CallView.of(wanted) }
+    val now = polled(wanted, interval = 500, on = Dispatchers.Main) { CallView.of(wanted) }
     // The last look stays on screen while the activity closes.
     var call by remember { mutableStateOf(now) }
     LaunchedEffect(now) {
@@ -256,10 +258,11 @@ private fun CallerFacts(call: CallView, caller: Caller) {
 @Composable
 private fun Rings(ringing: Boolean, height: Dp, avatar: Dp) {
     val spread by animateFloatAsState(if (ringing) 1f else 0f, Motion.move())
-    val phase = if (ringing) ringPhase() else 0f
+    val rings = if (ringing) ringPhase() else null
     val color = MaterialTheme.colorScheme.primary
     Canvas(Modifier.fillMaxWidth().height(height)) {
         if (spread < 0.01f) return@Canvas
+        val phase = rings?.value ?: 0f
         val inner = avatar.toPx() / 2
         val outer = size.height / 2
         for (ring in 0 until 3) {
@@ -275,12 +278,9 @@ private fun Rings(ringing: Boolean, height: Dp, avatar: Dp) {
 }
 
 @Composable
-private fun ringPhase(): Float {
-    val phase by
-        rememberInfiniteTransition()
-            .animateFloat(0f, 1f, infiniteRepeatable(tween(2_700, easing = LinearEasing)))
-    return phase
-}
+private fun ringPhase(): State<Float> =
+    rememberInfiniteTransition()
+        .animateFloat(0f, 1f, infiniteRepeatable(tween(2_700, easing = LinearEasing)))
 
 @Composable
 private fun CallControls(call: CallView, actions: CallActions, onKeypad: () -> Unit) {

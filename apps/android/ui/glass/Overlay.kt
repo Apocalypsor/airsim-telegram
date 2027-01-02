@@ -292,12 +292,13 @@ private fun <T : Any> Hosted(
 ) {
     val overlays = LocalOverlays.current
     val panel = remember { Panel(centered) }
+    val onTop = LocalOnTop.current
     DisposableEffect(overlays, panel) {
         overlays.panels += panel
         onDispose { overlays.panels -= panel }
     }
     SideEffect {
-        panel.open = value != null
+        panel.open = value != null && onTop
         // Keeps showing the last value while it leaves.
         if (value != null) {
             panel.title = title

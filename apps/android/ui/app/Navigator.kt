@@ -4,10 +4,10 @@ import android.os.Bundle
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.toMutableStateList
 import androidx.savedstate.serialization.decodeFromSavedState
 import androidx.savedstate.serialization.encodeToSavedState
 import kotlinx.serialization.Serializable
@@ -58,7 +58,23 @@ internal class Navigator(
 ) {
     private val restored = saved?.getBundle(KEY)?.let { decodeFromSavedState<Place>(it) }
 
-    val stack = mutableStateListOf<Route>().apply { addAll(restored?.stack ?: listOf(start)) }
+    /** From the bottom up, with those that are closed but still on their way out. */
+    val pages =
+        (restored?.stack ?: mapOf(0 to start))
+            .entries
+            .runningFold(null as Page?) { below, (id, route) -> Page(id, route, below, shown = 1f) }
+            .filterNotNull()
+            .toMutableStateList()
+    private var next = pages.last().id + 1
+    private val open
+        get() = pages.filter { !it.leaving }
+
+    val top
+        get() = open.last()
+
+    val depth
+        get() = open.size
+
     var tab by mutableStateOf(restored?.tab ?: Tab.STATUS)
         private set
 
@@ -66,13 +82,16 @@ internal class Navigator(
     val number = TextFieldState(restored?.number.orEmpty())
     var keypad by mutableStateOf(restored?.keypad ?: false)
 
+    /** What the list of messages shows. A conversation opens with it and reads its own later. */
+    var inbox: Inbox? = null
+
     /** The contact chosen on the page above. */
     var picked by mutableStateOf<String?>(null)
 
     /** Whether the setup may ask something without getting in the way. */
     val undisturbed: Boolean
         get() =
-            when (stack.last()) {
+            when (top.route) {
                 Route.Home -> tab == Tab.STATUS || tab == Tab.SETTINGS
                 is Route.Settings,
                 Route.Diagnostics,
@@ -81,15 +100,15 @@ internal class Navigator(
             }
 
     fun open(route: Route) {
-        if (stack.last() != route) stack += route
+        if (top.route != route) pages += Page(next++, route, top, shown = 0f)
     }
 
     fun back() {
-        if (stack.size > 1) stack.removeAt(stack.lastIndex) else leave()
+        if (depth > 1) top.leaving = true else leave()
     }
 
     fun show(next: Tab) {
-        while (stack.size > 1) back()
+        while (depth > 1) back()
         tab = next
     }
 
@@ -102,12 +121,14 @@ internal class Navigator(
     fun save(state: Bundle) =
         state.putBundle(
             KEY,
-            encodeToSavedState(Place(stack.toList(), tab, number.text.toString(), keypad)),
+            encodeToSavedState(
+                Place(open.associate { it.id to it.route }, tab, number.text.toString(), keypad)
+            ),
         )
 
     @Serializable
     private data class Place(
-        val stack: List<Route>,
+        val stack: Map<Int, Route>,
         val tab: Tab,
         val number: String,
         val keypad: Boolean,

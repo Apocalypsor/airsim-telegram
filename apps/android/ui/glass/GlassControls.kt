@@ -67,7 +67,7 @@ internal fun GlassButton(
                             MaterialTheme.colorScheme.surfaceContainerHighest
                         else -> MaterialTheme.colorScheme.surfaceContainerLow
                     },
-                cover = if (clear) Glass.CONTROL.cover() else 0.9f,
+                cover = if (clear) Glass.CONTROL.cover() else 1f,
                 press = press.takeIf { enabled },
             )
             .clickable(

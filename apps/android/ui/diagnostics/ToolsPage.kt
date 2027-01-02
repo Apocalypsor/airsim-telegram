@@ -48,9 +48,10 @@ internal fun ToolsPage() {
     val taps = polled { SmsConfirmationAccessibilityService.isEnabled(activity) }
     val listens = polled { SmsNotificationListenerService.isEnabled(activity) }
     val log =
-        polled(filter, interval = 2_000) {
-            MainScreenPresentation.recentLogLines(BridgeLog.read(), filter, 60)
-        }
+        loaded(filter, interval = 2_000) {
+                MainScreenPresentation.recentLogLines(BridgeLog.read(), filter, 60).lines()
+            }
+            .orEmpty()
     val save =
         rememberLauncherForActivityResult(CreateDocument("text/plain")) { file ->
             if (file != null)
@@ -146,7 +147,7 @@ internal fun ToolsPage() {
                 )
             }
         }
-        items(log.lines()) { line -> LogLine(line) }
+        items(log) { line -> LogLine(line) }
     }
 }
 

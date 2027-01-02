@@ -1,0 +1,6 @@
+# Compiled when the phone idles after an update, instead of bit by bit while the app is used. The
+# Compose libraries bring their own list; the app and the glass library do not.
+Lmoe/dov/telesim/phonecontrol/**;
+HSPLmoe/dov/telesim/phonecontrol/**->**(**)**
+Lcom/kyant/**;
+HSPLcom/kyant/**->**(**)**

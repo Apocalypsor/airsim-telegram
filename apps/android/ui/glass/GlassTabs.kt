@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -29,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -54,6 +56,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 private val Inset = 4.dp
+private const val PILL = 0.08f
 
 /**
  * A glass bar with a lens over the selected tab. The lens can be dragged, and shows the tabs below
@@ -78,6 +81,16 @@ internal fun GlassTabs(
     val lit = rememberLayerBackdrop()
     val side = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
     val dark = MaterialTheme.palette.dark
+    // Every layer of glass costs time while the page below scrolls. At rest the lens looks like a
+    // plain pill, so it is one.
+    val resting by remember(lensState) { derivedStateOf { !blurs || lensState.held == 0f } }
+    val pill =
+        when {
+            !blurs -> MaterialTheme.colorScheme.primaryContainer
+            dark -> Color.White.copy(alpha = PILL)
+            else -> Color.Black.copy(alpha = PILL)
+        }
+    val moving = Modifier.drawWithContent { if (!resting) drawContent() }
     Box(modifier.height(height), contentAlignment = Alignment.CenterStart) {
         Row(
             Modifier.glass(ControlShape, Glass.BAR)
@@ -87,16 +100,11 @@ internal fun GlassTabs(
                 .selectableGroup()
         ) {
             for (index in 0 until count) {
+                val marked = resting && index == selected
                 Cell(
                     Modifier.weight(1f)
                         .clip(ControlShape)
-                        .then(
-                            // Without blur the lens would show the page sharply, so a pill marks
-                            // it.
-                            if (!blurs && index == selected)
-                                Modifier.background(MaterialTheme.colorScheme.primaryContainer)
-                            else Modifier
-                        )
+                        .then(if (marked) Modifier.background(pill) else Modifier)
                         .selectable(
                             selected = index == selected,
                             interactionSource = null,
@@ -104,9 +112,9 @@ internal fun GlassTabs(
                             role = Role.Tab,
                             onClick = { select(index) },
                         ),
-                    !blurs && index == selected,
+                    marked,
                 ) {
-                    tab(index, !blurs && index == selected)
+                    tab(index, marked)
                 }
             }
         }
@@ -114,6 +122,7 @@ internal fun GlassTabs(
         Row(
             Modifier.clearAndSetSemantics {}
                 .alpha(0f)
+                .then(moving)
                 .layerBackdrop(lit)
                 .glass(ControlShape, Glass.BAR)
                 .fillMaxWidth()
@@ -140,6 +149,7 @@ internal fun GlassTabs(
                         select(lensState.settle())
                     }
                 }
+                .then(moving)
                 .drawBackdrop(
                     backdrop = rememberCombinedBackdrop(LocalBackdrop.current, lit),
                     shape = { ControlShape },
@@ -165,7 +175,7 @@ internal fun GlassTabs(
                     onDrawSurface = {
                         drawRect(
                             if (dark) Color.White else Color.Black,
-                            alpha = 0.08f * (1f - lensState.held),
+                            alpha = PILL * (1f - lensState.held),
                         )
                     },
                 )

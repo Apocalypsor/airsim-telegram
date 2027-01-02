@@ -1,6 +1,5 @@
 package moe.dov.telesim.phonecontrol
 
-import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,7 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -47,9 +45,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.drawPlainBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.runtimeShaderEffect
 import moe.dov.telesim.R
 
 private val BarHeight = 56.dp
@@ -180,42 +175,17 @@ internal fun BoxScope.TopBar(
 @Composable
 internal fun Modifier.topFade(strength: () -> Float): Modifier {
     val ground = MaterialTheme.colorScheme.background
-    if (Build.VERSION.SDK_INT < 33)
-        return drawBehind {
-            drawRect(
-                Brush.verticalGradient(
-                    0f to ground,
-                    0.72f to ground.copy(alpha = 0.95f),
-                    1f to ground.copy(alpha = 0f),
-                ),
-                alpha = strength(),
-            )
-        }
-    return graphicsLayer { alpha = strength() }
-        .drawPlainBackdrop(
-            LocalBackdrop.current,
-            shape = { RectangleShape },
-            effects = {
-                blur(6.dp.toPx())
-                runtimeShaderEffect("TopFade", TOP_FADE, "content") {
-                    setFloatUniform("height", size.height)
-                    setColorUniform("ground", ground)
-                }
-            },
+    return drawBehind {
+        drawRect(
+            Brush.verticalGradient(
+                0f to ground,
+                0.72f to ground.copy(alpha = 0.95f),
+                1f to ground.copy(alpha = 0f),
+            ),
+            alpha = strength(),
         )
+    }
 }
-
-private const val TOP_FADE =
-    """
-uniform shader content;
-uniform float height;
-layout(color) uniform half4 ground;
-
-half4 main(float2 at) {
-    // Covers the row with the title, then lets go of the content below it.
-    float solid = smoothstep(height, height * 0.72, at.y);
-    return mix(content.eval(at), ground, 0.86) * solid;
-}"""
 
 /** How far the bar has to cover for content that has scrolled below it. */
 internal fun LazyListState.scrolled(large: Boolean): Float =

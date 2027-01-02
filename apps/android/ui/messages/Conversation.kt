@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** @param messages newest first */
-internal class Log(
+internal data class Log(
     val messages: List<LocalPhonePresentation.Message>,
     val cards: Map<Int, String>,
     val name: String,
@@ -145,18 +145,33 @@ internal class Conversation(private val app: Context, peer: String, body: String
         return if (result.success()) null else "发送没有得到确认：${result.error()}\n\n没有自动重发，请先核对对方是否收到。"
     }
 
+    /** The part of [inbox] that belongs here, which spares the page an empty start. */
+    fun known(inbox: Inbox): Log {
+        val mine = own(inbox.messages).filter { it.type() != DRAFT }
+        val used = mine.mapTo(HashSet()) { it.subscription() }
+        return Log(mine, inbox.cards.filterKeys { it in used }, inbox.names[recipient] ?: recipient)
+    }
+
     suspend fun read(): Log =
         withContext(Dispatchers.IO) {
-            val key = LocalPhonePresentation.peer(recipient)
             val messages =
                 try {
                     LocalPhoneData.messages(app)
                 } catch (_: RuntimeException) {
                     store.outgoing().sortedByDescending { it.date() }
                 }
-            val mine = messages.filter { it.type() != DRAFT && it.isWith(key) }
+            val mine = own(messages).filter { it.type() != DRAFT }
             Log(mine, cards(app, mine), LocalContacts.name(app, recipient))
         }
+
+    private fun own(
+        messages: List<LocalPhonePresentation.Message>
+    ): List<LocalPhonePresentation.Message> {
+        val key = LocalPhonePresentation.peer(recipient)
+        val addresses = messages.mapTo(HashSet()) { it.address() }
+        addresses.retainAll { LocalPhonePresentation.peer(it) == key }
+        return messages.filter { it.address() in addresses }
+    }
 
     suspend fun markRead(messages: List<LocalPhonePresentation.Message>) =
         withContext(Dispatchers.IO) {
@@ -186,10 +201,7 @@ internal class Conversation(private val app: Context, peer: String, body: String
     }
 
     fun deleteAll() = work {
-        val key = LocalPhonePresentation.peer(recipient)
-        LocalPhoneData.messages(app)
-            .filter { it.isWith(key) }
-            .forEach { LocalSMSProvider.delete(app, it) }
+        own(LocalPhoneData.messages(app)).forEach { LocalSMSProvider.delete(app, it) }
     }
 
     private fun work(task: () -> Unit) {
@@ -213,9 +225,6 @@ internal class Conversation(private val app: Context, peer: String, body: String
 
         /** Outlives the page: leaving it must not lose track of a message on its way. */
         private val Sending = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
-
-        private fun LocalPhonePresentation.Message.isWith(key: String) =
-            LocalPhonePresentation.peer(address()) == key
 
         fun saver(app: Context) =
             listSaver<Conversation, String>(

@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,8 +54,9 @@ internal fun Line(signal: Signal, color: Color, modifier: Modifier) {
     val gap by animateFloatAsState(if (signal == Signal.BROKEN) 1f else 0f, Motion.move())
     val wave by animateFloatAsState(if (signal == Signal.VOICE) 1f else 0f, Motion.move())
     val moving = signal == Signal.CONNECTING || signal == Signal.VOICE
-    val phase = if (moving) running() else 0f
+    val running = if (moving) running() else null
     Canvas(modifier) {
+        val phase = running?.value ?: 0f
         val middle = size.height / 2
         val stroke = 3.dp.toPx()
         val dash = 7.dp.toPx()
@@ -139,9 +141,9 @@ private fun End(@DrawableRes icon: Int, name: String) {
 }
 
 @Composable
-private fun running(): Float {
-    val phase by
-        rememberInfiniteTransition()
-            .animateFloat(0f, 1f, infiniteRepeatable(tween(1_400, easing = LinearEasing)))
-    return phase
+private fun running(): State<Float>? {
+    // Goes on for hours while there is no connection, so not behind other pages as well.
+    if (!LocalOnTop.current) return null
+    return rememberInfiniteTransition()
+        .animateFloat(0f, 1f, infiniteRepeatable(tween(1_400, easing = LinearEasing)))
 }

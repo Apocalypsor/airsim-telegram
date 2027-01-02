@@ -25,6 +25,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.emptyBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
@@ -71,10 +72,13 @@ internal fun Modifier.glass(
     press: Press? = null,
 ): Modifier {
     val dark = MaterialTheme.palette.dark
+    val solid = cover == 1f
     return drawBackdrop(
-            backdrop = LocalBackdrop.current,
+            // Nothing shows through, so there is nothing to filter either.
+            backdrop = if (solid) emptyBackdrop() else LocalBackdrop.current,
             shape = { shape },
             effects = {
+                if (solid) return@drawBackdrop
                 vibrancy()
                 blur(kind.blur.toPx())
                 lens(kind.rim.toPx(), kind.bend.toPx())

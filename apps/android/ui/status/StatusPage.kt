@@ -85,7 +85,7 @@ internal fun StatusPage() {
     Sheet(detail, detail?.title.orEmpty(), { detail = null }) { shown ->
         SelectionContainer {
             Text(
-                polled(shown) { describe(context, shown) },
+                loaded(shown) { describe(context, shown) }.orEmpty(),
                 Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                 style = MaterialTheme.typography.bodyMedium,
             )

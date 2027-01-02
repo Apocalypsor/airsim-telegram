@@ -7,11 +7,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,15 +22,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.navigation3.runtime.entryProvider
-import androidx.navigation3.ui.LocalNavAnimatedContentScope
-import androidx.navigation3.ui.NavDisplay
+import kotlin.math.sign
 import moe.dov.telesim.R
 
 private class TabLook(
@@ -75,44 +77,64 @@ internal fun ComponentActivity.show(
 @Composable
 internal fun App(navigator: Navigator) {
     // Here and not in Home: a quick second press comes before Home is back on screen.
-    BackHandler(navigator.stack.size == 1 && navigator.tab != Tab.STATUS) {
+    BackHandler(navigator.depth == 1 && navigator.tab != Tab.STATUS) {
         navigator.show(Tab.STATUS)
     }
-    SharedTransitionLayout {
-        CompositionLocalProvider(LocalNavigator provides navigator, LocalShared provides this) {
-            NavDisplay(
-                navigator.stack,
-                onBack = navigator::back,
-                transitionSpec = { Motion.deeper() },
-                popTransitionSpec = { Motion.back() },
-                predictivePopTransitionSpec = { Motion.peek() },
-                entryProvider =
-                    entryProvider {
-                        entry<Route.Home> { Home(navigator) }
-                        entry<Route.Bind> { BindPage(it) }
-                        entry<Route.Settings> { SettingsGroupPage(it.group) }
-                        entry<Route.Diagnostics> { DiagnosticsPage() }
-                        entry<Route.Tools> { ToolsPage() }
-                        entry<Route.Thread> { ThreadPage(it) }
-                        entry<Route.Mms> { MmsPage(it.id) }
-                        entry<Route.Contacts> { ContactsPage(it.pick) }
-                    },
-            )
+    Box {
+        CompositionLocalProvider(LocalNavigator provides navigator) {
+            Pages(navigator) { route ->
+                when (route) {
+                    Route.Home -> Home(navigator)
+                    is Route.Bind -> BindPage(route)
+                    is Route.Settings -> SettingsGroupPage(route.group)
+                    Route.Diagnostics -> DiagnosticsPage()
+                    Route.Tools -> ToolsPage()
+                    is Route.Thread -> ThreadPage(route)
+                    is Route.Mms -> MmsPage(route.id)
+                    is Route.Contacts -> ContactsPage(route.pick)
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun Home(navigator: Navigator) {
-    val pages = rememberSaveableStateHolder()
+    // Holds what a tab had saved until it is looked at again after a restart.
+    val saved = rememberSaveableStateHolder()
+    val seen = remember { mutableSetOf<Tab>() }
+    seen += navigator.tab
+    val switch = updateTransition(navigator.tab)
     Floor(floating = { TabBar(navigator) }) {
         CompositionLocalProvider(LocalBottomSpace provides TabBarHeight + 12.dp) {
-            AnimatedContent(
-                navigator.tab,
-                transitionSpec = { Motion.sideways(targetState > initialState) },
-            ) { tab ->
-                pages.SaveableStateProvider(tab) { Tabs.getValue(tab).page() }
-            }
+            for (tab in Tab.entries) if (tab in seen)
+                key(tab) {
+                    val alpha by
+                        switch.animateFloat({
+                            if (targetState == tab) tween(200, delayMillis = 60)
+                            else Motion.leave(90)
+                        }) {
+                            if (it == tab) 1f else 0f
+                        }
+                    // A tab waits on the side it has in the bar.
+                    val side by
+                        switch.animateFloat({
+                            if (targetState == tab) Motion.arrive(320) else snap(delayMillis = 90)
+                        }) {
+                            tab.compareTo(it).sign.toFloat()
+                        }
+                    val chosen = tab == navigator.tab
+                    val hidden by remember(chosen) { derivedStateOf { !chosen && alpha == 0f } }
+                    Kept(
+                        shown = { !hidden },
+                        top = chosen,
+                        front = chosen,
+                        alpha = { alpha },
+                        move = { translate(left = side * size.width / 14) },
+                    ) {
+                        saved.SaveableStateProvider(tab) { Tabs.getValue(tab).page() }
+                    }
+                }
         }
     }
 }
@@ -132,20 +154,5 @@ private fun BoxScope.TabBar(navigator: Navigator) {
         val look = Tabs.getValue(Tab.entries[index])
         Icon(painterResource(if (lit) look.lit else look.icon), null, Modifier.size(24.dp))
         Text(look.label, style = MaterialTheme.typography.labelSmall)
-    }
-}
-
-private val LocalShared = compositionLocalOf<SharedTransitionScope> { error("No shared scope") }
-
-/** An avatar that flies from a list to the top of the page it opens. */
-@Composable
-internal fun Modifier.shared(key: String): Modifier {
-    val page: AnimatedVisibilityScope = LocalNavAnimatedContentScope.current
-    return with(LocalShared.current) {
-        sharedElement(
-            rememberSharedContentState(key),
-            page,
-            boundsTransform = { _, _ -> Motion.move() },
-        )
     }
 }

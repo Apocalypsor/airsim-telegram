@@ -64,6 +64,7 @@
 
 - 只留 Telegram 用得上的功能，不加局域网、蓝牙直连这类第二条通道。
 - 音频、机型适配和重连代码没有真机证据不要动。
+- 页面放在 `ui/app/Pages.kt` 的容器里，被盖住时仍然存活。只该在看得见时做的事，用 `polled`、`provided` 或 `LocalOnTop` 控制。
 - 界面照 [DESIGN.md](apps/android/DESIGN.md) 做：颜色、动效和玻璃只用 `ui/theme`、`ui/glass` 和 `ui/common` 里现成的，不在页面里写死，不用 Toast。
 - `ui` 按页面分目录，但和 `src` 同一个包 `moe.dov.telesim.phonecontrol`，因为那边的类只在包内可见。声明都用 `internal` 或 `private`。
 - 会打电话、发短信、花钱的动作不能因为界面重建再做一次。

@@ -135,7 +135,7 @@ internal fun ThreadPage(route: Route.Thread) {
                         log?.name.orEmpty(),
                         conversation.peer,
                         40.dp,
-                        Modifier.shared("avatar ${LocalPhonePresentation.peer(route.address)}"),
+                        Modifier.arriving(LocalPhonePresentation.peer(route.address)),
                     )
             }
             Composer(conversation, Modifier.onSizeChanged { composer = it.height })
@@ -201,8 +201,10 @@ internal fun ThreadPage(route: Route.Thread) {
 @Composable
 private fun rememberLog(conversation: Conversation): Log? {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val inbox = LocalNavigator.current.inbox
+    val known = remember { if (inbox == null) null else conversation.known(inbox) }
     val log by
-        produceState<Log?>(null, conversation.recipient, conversation.version) {
+        produceState(known, conversation.recipient, conversation.version) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {
                     val log = conversation.read()
@@ -307,6 +309,9 @@ private fun Message(
 
 /** The text with its web addresses and phone numbers as links. */
 private fun linked(text: String): AnnotatedString {
+    // The search takes longer than everything else about a message, and most have nothing to find.
+    if ('.' !in text && "://" !in text && text.count(Char::isDigit) < 5)
+        return AnnotatedString(text)
     val spans = SpannableString(text)
     Linkify.addLinks(spans, Linkify.WEB_URLS or Linkify.PHONE_NUMBERS)
     val style = TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))

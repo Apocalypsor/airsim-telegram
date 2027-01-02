@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,8 +41,9 @@ import androidx.compose.ui.unit.dp
 import java.util.Locale
 import moe.dov.telesim.R
 
-private class Inbox(
+internal data class Inbox(
     val messages: List<LocalPhonePresentation.Message>,
+    val threads: List<LocalPhonePresentation.ThreadRow>,
     val names: Map<String, String>,
     val cards: Map<Int, String>,
 )
@@ -55,6 +57,7 @@ internal fun MessagesPage() {
     val allowed = polled { context.granted(Manifest.permission.READ_SMS) }
     val askForMessages = permissionRequest(Manifest.permission.READ_SMS)
     val inbox = provided(Uri.parse("content://mms-sms"), allowed) { read(it) }
+    SideEffect { navigator.inbox = inbox?.getOrNull() }
 
     Screen(
         "短信",
@@ -115,6 +118,7 @@ private fun read(context: Context): Inbox {
     val messages = LocalPhoneData.messages(context)
     return Inbox(
         messages,
+        LocalPhonePresentation.threads(messages),
         messages.map { it.address() }.distinct().associateWith { LocalContacts.name(context, it) },
         cards(context, messages),
     )
@@ -128,7 +132,6 @@ internal fun cards(context: Context, messages: List<LocalPhonePresentation.Messa
         .associateWith { LocalSubscriptions.incoming(context, it).slot() }
 
 private fun Inbox.matching(query: String): List<LocalPhonePresentation.ThreadRow> {
-    val threads = LocalPhonePresentation.threads(messages)
     if (query.isEmpty()) return threads
     val hits =
         messages
@@ -163,7 +166,7 @@ private fun ThreadRow(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Avatar(name, thread.address(), 48.dp, Modifier.shared("avatar ${thread.key()}"))
+        Avatar(name, thread.address(), 48.dp, Modifier.departing(thread.key()))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // The name gives way first, so card and time always stay in view.

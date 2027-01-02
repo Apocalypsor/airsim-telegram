@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import moe.dov.telesim.R
 
@@ -138,7 +139,8 @@ internal fun rememberDialer(number: TextFieldState): Dialer {
     val context = LocalContext.current
     val overlays = LocalOverlays.current
     val askForRole = dialerRequest()
-    val dialer = remember { Dialer(context, overlays, askForRole, number) }
+    // A call dialled here opens its screen only while the user stays.
+    val dialer = remember(LocalOnTop.current) { Dialer(context, overlays, askForRole, number) }
     DisposableEffect(dialer) { onDispose { dialer.close() } }
     return dialer
 }
@@ -146,7 +148,7 @@ internal fun rememberDialer(number: TextFieldState): Dialer {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun Keypad(open: Boolean, onDismiss: () -> Unit, dialer: Dialer) {
-    val progress = polled(interval = 500) { dialer.progress() }
+    val progress = polled(interval = 500, on = Dispatchers.Main) { dialer.progress() }
     var choosing by remember { mutableStateOf(false) }
     Sheet(Unit.takeIf { open }, "拨号", onDismiss) {
         Display(dialer.number)
