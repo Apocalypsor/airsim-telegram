@@ -91,19 +91,26 @@ private val Routes =
 @Composable
 internal fun CallPage(wanted: String, actions: CallActions, onEnded: () -> Unit) {
     val context = LocalContext.current
-    val now = polled(wanted, interval = 500) { CallView.of(context, wanted) }
+    val now = polled(wanted, interval = 500) { CallView.of(wanted) }
     // The last look stays on screen while the activity closes.
     var call by remember { mutableStateOf(now) }
     LaunchedEffect(now) {
-        if (now == null) return@LaunchedEffect onEnded()
+        if (now == null) {
+            // Another call may have come in since, and Android hands it to this very screen.
+            while (LocalCallController.liveIDs().isNotEmpty()) delay(100)
+            return@LaunchedEffect onEnded()
+        }
         call = now
         if (now.id != wanted) actions.onSwitch(now.id)
     }
-    call?.let { CallScene(it, actions) }
+    call?.let {
+        val caller = remember(it.id, it.number, it.account) { Caller(context, it) }
+        CallScene(it, caller, actions)
+    }
 }
 
 @Composable
-private fun CallScene(call: CallView, actions: CallActions) {
+private fun CallScene(call: CallView, caller: Caller, actions: CallActions) {
     var keypad by rememberSaveable { mutableStateOf(false) }
     val keys = keypad && call.active
     var controls by remember { mutableIntStateOf(0) }
@@ -145,7 +152,7 @@ private fun CallScene(call: CallView, actions: CallActions) {
         }
     ) {
         // The caller's colour fills the room, which also gives the glass something to bend.
-        val (light) = avatarColors(call.name, call.number.ifEmpty { call.name })
+        val (light) = avatarColors(caller.name, caller.number)
         BoxWithConstraints(
             Modifier.fillMaxSize()
                 .background(
@@ -165,9 +172,9 @@ private fun CallScene(call: CallView, actions: CallActions) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 AnimatedVisibility(!keys && left > 110.dp) {
-                    CallerArt(call, left.coerceIn(110.dp, 260.dp))
+                    CallerArt(call, caller, left.coerceIn(110.dp, 260.dp))
                 }
-                CallerFacts(call)
+                CallerFacts(call, caller)
                 for ((id, label) in call.others) PlainButton(
                     label,
                     { actions.onSwitch(id) },
@@ -187,7 +194,7 @@ private enum class Controls {
 }
 
 @Composable
-private fun CallerArt(call: CallView, height: Dp) {
+private fun CallerArt(call: CallView, caller: Caller, height: Dp) {
     val avatar = height * 0.45f
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Rings(call.ringing, height, avatar)
@@ -206,24 +213,23 @@ private fun CallerArt(call: CallView, height: Dp) {
                 Modifier.fillMaxWidth().height(64.dp),
             )
         }
-        Avatar(call.name, call.number.ifEmpty { call.name }, avatar)
+        Avatar(caller.name, caller.number, avatar)
     }
 }
 
 @Composable
-private fun CallerFacts(call: CallView) {
+private fun CallerFacts(call: CallView, caller: Caller) {
     Text(
-        call.name,
+        caller.name,
         Modifier.padding(horizontal = 24.dp),
         style = MaterialTheme.typography.headlineLarge,
         textAlign = TextAlign.Center,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
     )
-    val facts = listOf(call.number, call.card).filter { it.isNotEmpty() }.joinToString(" · ")
-    if (facts.isNotEmpty())
+    if (caller.facts.isNotEmpty())
         Text(
-            facts,
+            caller.facts,
             Modifier.padding(top = 4.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

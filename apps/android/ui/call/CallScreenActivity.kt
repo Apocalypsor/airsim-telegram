@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.telecom.Call
+import android.telecom.PhoneAccountHandle
 import android.telecom.VideoProfile
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
@@ -107,11 +108,11 @@ internal class CallActions(
 /** One look at a call, as Telecom reports no changes that the page could observe. */
 internal data class CallView(
     val id: String,
-    val name: String,
     val number: String,
+    val account: PhoneAccountHandle?,
+    val conference: Boolean,
     val state: Int,
     val seconds: Long,
-    val card: String,
     val muted: Boolean?,
     val route: Int,
     val routes: Int,
@@ -127,25 +128,20 @@ internal data class CallView(
 
     companion object {
         /** The call [wanted], or the next one when it has ended. Null when none is left. */
-        fun of(context: Context, wanted: String): CallView? {
+        fun of(wanted: String): CallView? {
             val live = LocalCallController.liveIDs()
             val id = if (wanted in live) wanted else live.firstOrNull() ?: return null
             val call = CallRepository.localCall(id) ?: return null
             val state = CallRepository.state(id)
-            val number = CallRepository.number(id)
-            val name =
-                if (number.isNotEmpty()) LocalContacts.name(context, number)
-                else if (call.children.isEmpty()) "未知号码" else "电话会议"
             val since = call.details?.connectTimeMillis ?: 0
-            val slot = DefaultCallAccount.slotIndex(context, call.details?.accountHandle)
             val audio = TeleSIMInCallService.localAudioState()
             return CallView(
                 id,
-                name,
-                number.takeIf { it != name }.orEmpty(),
+                CallRepository.number(id),
+                call.details?.accountHandle,
+                call.children.isNotEmpty(),
                 state,
                 if (since > 0) (System.currentTimeMillis() - since).coerceAtLeast(0) / 1000 else 0,
-                if (slot >= 0) "SIM ${slot + 1}" else "",
                 audio?.isMuted,
                 audio?.route ?: 0,
                 audio?.supportedRouteMask ?: 0,
@@ -168,5 +164,28 @@ internal data class CallView(
                     Call.STATE_HOLDING -> " · 已保持"
                     else -> " · 通话中"
                 }
+    }
+}
+
+/** Who is calling on which card. Looked up once, as it asks the contacts and the system. */
+internal class Caller(context: Context, call: CallView) {
+    val name =
+        when {
+            call.number.isNotEmpty() -> LocalContacts.name(context, call.number)
+            call.conference -> "电话会议"
+            else -> "未知号码"
+        }
+
+    /** The same as [name] for someone who is not in the contacts. */
+    val number = call.number.ifEmpty { name }
+
+    /** What the name does not say yet. */
+    val facts: String
+
+    init {
+        val slot = DefaultCallAccount.slotIndex(context, call.account)
+        facts =
+            listOfNotNull(number.takeIf { it != name }, "SIM ${slot + 1}".takeIf { slot >= 0 })
+                .joinToString(" · ")
     }
 }
