@@ -267,14 +267,21 @@ export class TelegramBot {
 
     const privately = this.bot.chatType("private");
 
-    privately.command("start", async (context) => {
+    this.bot.command("start", async (context, next) => {
+      const { chat, msg } = context;
+      // A conversation is no place for commands.
+      if (topics.at(chat.id, msg.message_thread_id)) return next();
+
+      const inGroup = chat.type !== "private";
       await context.reply(
         phones.list().length === 0
-          ? "还没有绑定手机，先发送 /pair 绑定一台。"
+          ? `还没有绑定手机，先${inGroup ? "在私聊里" : ""}发送 /pair 绑定一台。`
           : topics.usable
             ? "新短信和来电会发到群里，每个联系人一个话题。"
-            : "新短信和来电会发到这里。回复某条短信，就能直接回信。",
-        { reply_markup: this.openButton(this.owner, "打开") },
+            : inGroup
+              ? "这个群现在用不了，新短信和来电会发到私聊。发送 /topics 看原因。"
+              : "新短信和来电会发到这里。回复某条短信，就能直接回信。",
+        { reply_markup: this.openButton(chat.id, "打开") },
       );
     });
 
@@ -582,7 +589,7 @@ export class TelegramBot {
     const word = Buffer.from(String(new URLSearchParams(query)));
     return keyboard.url(
       text,
-      `https://t.me/${this.username}?startapp=${word.toString("base64url")}`,
+      `https://t.me/${this.username}?startapp${word.length > 0 ? `=${word.toString("base64url")}` : ""}`,
     );
   }
 

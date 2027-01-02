@@ -285,7 +285,7 @@ export const startFakeTelegram = (
     group,
     send,
     write(text: string, options: Origin = {}) {
-      const command = /^\/\w+/.exec(text)?.[0];
+      const command = /^\/\w+(@\w+)?/.exec(text)?.[0];
       return send(
         {
           text,

@@ -368,6 +368,22 @@ describe("the group", () => {
     expect(await chatOf("三")).toBe(app.telegram.group.id);
   });
 
+  test("opens the Mini App from its General topic", async () => {
+    await join();
+    // What the command menu of a group sends.
+    app.telegram.write("/start@test_sim_bot", { chat: app.telegram.group.id });
+    const answer = await eventually(() =>
+      app.telegram.messages.find(
+        ({ chat_id, reply_markup }) =>
+          chat_id === app.telegram.group.id && reply_markup,
+      ),
+    );
+    expect(answer.message_thread_id).toBeUndefined();
+    expect(answer.reply_markup?.inline_keyboard[0]?.[0]?.url).toBe(
+      "https://t.me/test_sim_bot?startapp",
+    );
+  });
+
   test("is given up when the bot is removed", async () => {
     await join();
     app.telegram.leaveGroup(BOT_ID);
