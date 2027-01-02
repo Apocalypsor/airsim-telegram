@@ -16,7 +16,6 @@ public final class CoreTests {
         crashReports();
         redaction();
         muteRetriesUntilItWorksOrIsReplaced();
-        statusPollerSurvivesFailures();
         muteIntentSurvivesReconnection();
         bridgeStatusFollowsItsProcess();
         failedBridgeStartCanBeRetried();
@@ -145,37 +144,6 @@ public final class CoreTests {
         queue.now.remove().run();
         queue.later.remove().run();
         equal(List.of(true, false), applied);
-    }
-
-    private static void statusPollerSurvivesFailures() {
-        Runnable[] scheduled = new Runnable[1];
-        AtomicInteger refreshes = new AtomicInteger();
-        LiveStatusPoller poller =
-                new LiveStatusPoller(
-                        () -> {
-                            if (refreshes.incrementAndGet() == 1)
-                                throw new IllegalStateException("status unavailable");
-                        },
-                        new LiveStatusPoller.Scheduler() {
-                            @Override
-                            public void postDelayed(Runnable task, long delayMillis) {
-                                scheduled[0] = task;
-                            }
-
-                            @Override
-                            public void removeCallbacks(Runnable task) {
-                                if (scheduled[0] == task) scheduled[0] = null;
-                            }
-                        },
-                        1_000);
-        poller.start(); // failed refresh
-        scheduled[0].run();
-        equal(2, refreshes.get());
-        Runnable late = scheduled[0];
-        poller.stop();
-        check(scheduled[0] == null, "a hidden page must not poll");
-        late.run();
-        equal(2, refreshes.get());
     }
 
     private static final class FakeTransport implements PrivilegedBridgeCoordinator.Transport {
@@ -500,7 +468,6 @@ public final class CoreTests {
         String line =
                 "2026-10-07T10:11:12Z ERROR [pool-1] call_event_failed"
                         + " error=SocketTimeoutException";
-        equal("2026-10-07T10:11:12Z · ERROR · [pool-1]", MainScreenPresentation.logMetadata(line));
         equal(
                 "call_event_failed error=SocketTimeoutException",
                 MainScreenPresentation.eventBody(line));

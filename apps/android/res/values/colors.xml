@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="launcher_icon_background">#FFFFFF</color>
+    <!-- Ground in ui/theme/Theme.kt; shown until the first frame is drawn. -->
+    <color name="window_background">#F1F4F2</color>
+    <!-- The dark ground, for the call screen in both themes. -->
+    <color name="call_background">#0C100E</color>
 </resources>

@@ -124,7 +124,7 @@ public final class LocalPhoneTests {
         check(store.outgoing().get(0).state().equals("sent"), "confirmed send");
         store.markRead(List.of(a));
         check(
-                store.locallyRead(a.id()) && !store.locallyRead(b.id()),
+                store.readSnapshot().contains(a.id()) && !store.readSnapshot().contains(b.id()),
                 "read only observed IDs, not later messages");
         check(
                 context.getSharedPreferences("standalone_sms", 0)

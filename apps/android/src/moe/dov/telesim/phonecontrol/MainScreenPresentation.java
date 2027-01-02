@@ -74,15 +74,6 @@ public final class MainScreenPresentation {
         return event;
     }
 
-    public static String logMetadata(String line) {
-        if (line == null) return "";
-        String[] fields = line.trim().split("\\s+", 4);
-        if (fields.length >= 3 && isLogLevel(fields[1]) && fields[2].startsWith("[")) {
-            return fields[0] + " · " + fields[1] + " · " + fields[2];
-        }
-        return "原始记录";
-    }
-
     public static String eventBody(String line) {
         if (line == null) return "";
         String value = line.trim();

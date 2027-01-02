@@ -119,14 +119,6 @@ final class LocalPhoneStore {
         }
     }
 
-    boolean locallyRead(String id) {
-        synchronized (LOCK) {
-            JSONArray ids = readIDs();
-            for (int i = 0; i < ids.length(); i++) if (id.equals(ids.optString(i))) return true;
-            return false;
-        }
-    }
-
     Set<String> readSnapshot() {
         synchronized (LOCK) {
             Set<String> ids = new HashSet<>();
